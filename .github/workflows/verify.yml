@@ -160,6 +160,8 @@ jobs:
       # invoke rer verify here: that would execute the complete suite again.
       - run: pnpm run build
       - run: pnpm run typecheck
+      # The agent door against the pinned rer's hosted conformance (agent-surface.json).
+      - run: node node_modules/@runeditrun/rer/cli/agent-door.mjs "$PWD"
       - run: pnpm run test:site
       - run: node tests/email-link.mjs
       # The run site: homepage, /run and the docs from the repository's Markdown,

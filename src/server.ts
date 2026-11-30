@@ -10,6 +10,7 @@ import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { runReplenishmentSchedule } from './pier/scheduled';
 import { pierResponse } from './pier/api'
+import { agentResponse } from './pier/agent-door/index'
 import { seedDemo } from './demo'
 
 const api = new Hono<{ Bindings: Bindings }>()
@@ -29,6 +30,8 @@ const worker = {
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    const door = await agentResponse(request, env)
+    if (door) return door
     const pier = await pierResponse(request, env, execution)
     if (pier) return pier
     const auth = await authResponse(request, env)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 — 2026-11-30
+
+A company's own agent can now connect to Pier: the agent door reads stock positions and answers Pier's live stock questions under the sponsor's current role, with company policy, Pause, audit and idempotency. Adds migrations 0024 to 0028; no shipped migration changes.
+
 ## 0.1.2 — 2026-11-27
 
 The hosted demo starts again: Pier's sample distributor is now seeded under its current roles and the agent's preparation grant, so the first start no longer stops with a sign-in error.

@@ -111,6 +111,12 @@
           "summary": "Check an item against saved stock, demand, receipts and sell-through, then review exact changes."
         },
         {
+          "slug": "agent-access",
+          "label": "Agent access",
+          "file": "docs/agent-access.md",
+          "summary": "Let your company's own agent read stock and ask Pier's live questions for one person, under company policy and Pause."
+        },
+        {
           "slug": "edi",
           "label": "Retail EDI",
           "file": "docs/edi.md",

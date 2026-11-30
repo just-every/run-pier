@@ -1,0 +1,23 @@
+{
+  "schema": "rer-agent-surface/1",
+  "seed": "pier",
+  "specialist": "inventory controller",
+  "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
+  "tools": [
+    { "name": "pier.stock.read", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["STOCK-001", "TRACE-001"] },
+    { "name": "pier.questions.ask", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["AGENT-006"] }
+  ],
+  "notTools": [
+    { "clauses": ["SCAN-001", "SCAN-002", "WMS-001", "WMS-004", "WMS-005"], "reason": "device" },
+    { "clauses": ["UX-001"], "reason": "screen" },
+    { "clauses": ["MIGRATE-001", "MIGRATE-002"], "reason": "import-door" },
+    { "clauses": ["SEC-001", "SEC-002", "API-001", "SCALE-001", "OPS-001", "OPEN-001"], "reason": "installation" }
+  ],
+  "resources": [],
+  "journey": [
+    { "id": "stock", "tool": "pier.stock.read", "args": {}, "expect": [{ "class": "standard" }] },
+    { "id": "orders", "tool": "pier.questions.ask", "args": { "kind": "orders" }, "expect": [{ "class": "standard", "facts": { "measure": 1 } }] }
+  ],
+  "witness": { "tool": "pier.stock.read", "args": {} },
+  "spend": { "none": true }
+}
