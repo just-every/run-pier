@@ -12,7 +12,7 @@ export const notTools = [
   { clauses: ['MIGRATE-001', 'MIGRATE-002'], reason: 'import-door' as const },
   { clauses: ['SEC-001', 'SEC-002', 'API-001', 'SCALE-001', 'OPS-001', 'OPEN-001'], reason: 'installation' as const },
 ]
-const doorPaths = /^\/(?:mcp(?:\/|$)|agents(?:\/|$)|api\/rer\/|\.well-known\/|rer-business)/
+const doorPaths = /^\/(?:mcp(?:\/|$)|agents(?:\/|$)|api\/rer\/|\.well-known\/oauth-protected-resource|rer-business)/
 
 function trust(env: Bindings): Trust | null {
   const issuer = env.RER_OWNER_CLAIM_ISSUER, installationId = env.RER_OWNER_CLAIM_INSTALLATION_ID, keys = env.RER_OWNER_CLAIM_PUBLIC_KEYS

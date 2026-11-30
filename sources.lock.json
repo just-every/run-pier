@@ -3455,7 +3455,7 @@
       "executable": false
     },
     "src/pier/agent-door/index.ts": {
-      "sha256": "9561c9f40fad44cb67b1583d1c8949539edded6335443470283c198056932614",
+      "sha256": "f68bb2d0cb2e243159de324eb8b11a5a60a686cd78185d17ef94d11517f8d4e5",
       "executable": false
     },
     "src/pier/agent-door/people.ts": {
@@ -3467,7 +3467,7 @@
       "executable": false
     },
     "src/pier/agent-door/tools.ts": {
-      "sha256": "a80df9631a1b418aa754ea9bb9a8c3c479ceb23e232bdc420b8d35a66f809c05",
+      "sha256": "d1d1c665e1af7e7c19107cede2eef5394c6be6f6b7c04c47dc6459e029f6a51c",
       "executable": false
     },
     "src/pier/api.ts": {

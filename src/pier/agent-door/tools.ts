@@ -2,7 +2,8 @@ import { ToolRefusal, type JsonSchemaObject, type ToolContext, type ToolDefiniti
 import type { Bindings } from '../../auth.server'
 import { load } from '../storage'
 import { Problem, positions } from '../model'
-import { admitRead } from '../role-reads'
+import { admitRead, commandProjection } from '../role-reads'
+import { customFieldProjection, privateFieldCustody } from '../custom-fields'
 import { physicalState } from '../permissions'
 import { pickFields } from '../physical-documents'
 import { liveQuestion } from '../item-agent/questions'
@@ -49,7 +50,8 @@ function question(env: Bindings, ctx: ToolContext, args: Record<string, unknown>
   return native(async () => {
     const params = new URLSearchParams(Object.entries(args).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
     const { actor, full } = await view(env, ctx, `/api/pier/questions?${params}`)
-    return liveQuestion(full, actor, params)
+    // The same projections the native /api/pier/questions reply applies.
+    return customFieldProjection(commandProjection(liveQuestion(full, actor, params), actor), actor, privateFieldCustody(full))
   })
 }
 
