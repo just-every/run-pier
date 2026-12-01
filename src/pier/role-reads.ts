@@ -5,6 +5,7 @@ import { stockPosition } from './stock-position';
 import { floorState } from './floor';
 import { pickFields } from './physical-documents';
 import { orderView } from './orders';
+import { countReviewState } from './warehouse';
 
 const denied = (actor: Actor) => { throw new Problem(scoped(actor) ? 'SCOPE' : 'FORBIDDEN', 'This private door requires wider current authority.', null, 403); };
 export function admitRead(actor: Actor, url: URL) {
@@ -28,6 +29,7 @@ export function operationalState(full: State, actor: Actor) {
   const s = physicalState(full, physicalActor);
   const c = { s, actor, commandId: '', now: new Date().toISOString() };
   return { ...s, orders: s.orders.map(order => orderView(c, order, false)), actor, ...floorState(c), positions: positions(s), ...stockPosition(s),
+    counts: s.counts.map(count => ({ ...count, ...countReviewState(full, count) })),
     commands: [], operators: [], people: [], bookConnections: [], receiptClosures: [], deliveries: [], auditEvents: [], forecasts: [], reorder: [], tracePositions: [], customerProfiles: [], customerBalances: {} };
 }
 

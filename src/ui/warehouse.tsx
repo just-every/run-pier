@@ -42,7 +42,7 @@ export function Counts({ state, run, busy }: { state: PierState; run: RunCommand
         <Table numeric={[2, 3]} headings={['Item', 'Status', 'Captured expected', 'Physical quantity']}>{count.lines.map((line: any) => <tr key={`${line.itemId}-${line.status}`}><td><ItemName state={state} id={line.itemId} /></td><td>{words(line.status)}</td><td>{line.expected} {unit(state, line.itemId)}</td><td>{line.quantity} {unit(state, line.itemId)}</td></tr>)}</Table>
         {(canRecord || (open && count.awaitingRecount)) && <div className="actions">
           <button disabled={busy} onClick={() => run('count.recount', { countId: count.id })}>Capture a recount</button>
-          {canRecord && count.status === 'review' && <button className="primary" disabled={busy || state.actor.role === 'agent'} onClick={() => run('count.approve', { countId: count.id, version: count.version })}>Approve version {count.version} adjustment</button>}
+          {count.canApprove && <button className="primary" disabled={busy || state.actor.role === 'agent'} onClick={() => run('count.approve', { countId: count.id, version: count.version })}>Approve version {count.version} adjustment</button>}
         </div>}
       </section>
     })}

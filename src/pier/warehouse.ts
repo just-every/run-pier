@@ -20,31 +20,35 @@ import {
   sha256,
   canonicalJson,
 } from "../modules/import-kit/src/provenance/identity";
-const binMovements = (c: Context, locationId: string) =>
-  c.s.movements.filter((movement) => movement.locationId === locationId);
-const binFrontier = (c: Context, locationId: string) =>
-  sha256(canonicalJson(binMovements(c, locationId)));
-const recountHold = (s: State, locationId: string) =>
+const binMovements = (s: State, locationId: string) =>
+  s.movements.filter((movement) => movement.locationId === locationId);
+const binFrontier = (s: State, locationId: string) =>
+  sha256(canonicalJson(binMovements(s, locationId)));
+export const recountHold = (s: State, locationId: string) =>
   s.counts.find((count) => count.locationId === locationId && count.awaitingRecount);
+const hasRecount = (s: State, count: Row) =>
+  s.counts.some((newer) => newer.supersedes === count.id);
 const countLineKey = (line: { itemId: string; status: string }) =>
   line.itemId + ":" + line.status;
 
+export function requireOpenRecountBin(s: State, locationId: string) {
+  const hold = recountHold(s, locationId);
+  if (!hold) return;
+  const bin = get(s, "locations", locationId);
+  fail("BIN_AWAITING_RECOUNT", `Bin ${bin.name} is awaiting recount. Complete the recount in Counts before picking or moving stock here.`, { locationId, countId: hold.id });
+}
+
 export function enforceRecountHolds(c: Context, before: State, type: string, payload: any) {
-  const pick = type === "pick.scan" || type === "pick.short"
-    ? before.waves.find((wave) => wave.id === payload.waveId)?.lines.find((line: Row) => line.id === payload.lineId)
-    : undefined;
-  const destination = type === "transfer.send" ? payload.toLocationId : undefined;
+  if (type === "transfer.send") requireOpenRecountBin(before, payload.toLocationId);
   for (const hold of before.counts.filter((count) => count.awaitingRecount)) {
     const { locationId } = hold;
     // Only the count that resolves this hold may post its reviewed adjustment.
     const resolvedBy = c.s.counts.find((count) => count.id === hold.id)?.resolvedByCountId;
-    const movements = binMovements(c, locationId).filter((movement) => !resolvedBy || movement.documentId !== resolvedBy);
-    const previous = before.movements.filter((movement) => movement.locationId === locationId);
-    if (pick?.locationId === locationId || destination === locationId ||
-        canonicalJson(previous) !== canonicalJson(movements)) {
-      const bin = get(before, "locations", locationId);
-      fail("BIN_AWAITING_RECOUNT", `Bin ${bin.name} is awaiting recount. Complete the recount in Counts before picking or moving stock here.`, { locationId, countId: hold.id });
-    }
+    const movements = binMovements(c.s, locationId).filter((movement) =>
+      movement.documentId !== resolvedBy || movement.commandId !== c.commandId);
+    const previous = binMovements(before, locationId);
+    if (canonicalJson(previous) !== canonicalJson(movements))
+      requireOpenRecountBin(before, locationId);
   }
 }
 
@@ -55,11 +59,21 @@ function resolveRecount(hold: Row, count: Row) {
   hold.version++;
 }
 
+export function countReviewState(s: State, count: Row) {
+  const stale = binFrontier(s, count.locationId) !== count.frontier;
+  const hold = recountHold(s, count.locationId);
+  return {
+    stale,
+    canApprove: count.status === "review" && !stale && !hasRecount(s, count) &&
+      (!hold || count.recountOf === hold.id),
+  };
+}
+
 export function countView(c: Context, count: Row) {
-  const current = binMovements(c, count.locationId);
+  const current = binMovements(c.s, count.locationId);
   return {
     ...count,
-    stale: binFrontier(c, count.locationId) !== count.frontier,
+    ...countReviewState(c.s, count),
     interveningMovements: current.filter(
       (movement) => !count.movementIds.includes(movement.id),
     ),
@@ -179,9 +193,8 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
     const locationId = prior ? prior.locationId : p.locationId;
     get(c.s, "locations", locationId);
     const hold = recountHold(c.s, locationId);
-    if (hold && (!prior || (prior.id !== hold.id && prior.recountOf !== hold.id) ||
-        c.s.counts.some((count) => count.recountOf === hold.id && count.supersedes === prior.id)))
-      fail("COUNT_RECOUNT", "Use the latest count for this held bin to capture a recount.", { countId: hold.id });
+    if ((prior && hasRecount(c.s, prior)) || (hold && (!prior || (prior.id !== hold.id && prior.recountOf !== hold.id))))
+      fail("COUNT_RECOUNT", "Use the latest count for this bin to capture a recount.", { countId: hold?.id });
     const lines = positions(c.s)
       .filter((x) => x.locationId === locationId)
       .map((x) => ({
@@ -200,9 +213,9 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
     }
     return row(c, "counts", {
       locationId,
-      frontier: binFrontier(c, locationId),
-      frontierCount: binMovements(c, locationId).length,
-      movementIds: binMovements(c, locationId).map((movement) => movement.id),
+      frontier: binFrontier(c.s, locationId),
+      frontierCount: binMovements(c.s, locationId).length,
+      movementIds: binMovements(c.s, locationId).map((movement) => movement.id),
       lines,
       status: "captured",
       reason: "",
@@ -215,13 +228,13 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   if (["posted", "matched", "recounted"].includes(count.status))
     fail("COUNT_STATE", "This count is already closed.");
   const hold = recountHold(c.s, count.locationId);
-  if ((hold && count.recountOf !== hold.id) || (count.recountOf && c.s.counts.some((recount) => recount.supersedes === count.id)))
+  if (hasRecount(c.s, count) || (hold && count.recountOf !== hold.id))
     fail("COUNT_RECOUNT", "Use the bin’s active recount to record or approve quantities.", { countId: hold?.id });
   if (type === "count.record") {
     if (!Array.isArray(p.lines))
       fail("LINES", "Physical count lines are required.");
     const seen = new Set();
-    const currentFrontier = binFrontier(c, count.locationId) === count.frontier;
+    const currentFrontier = binFrontier(c.s, count.locationId) === count.frontier;
     const bin = get(c.s, "locations", count.locationId);
     const lines = p.lines.map((l: any) => {
       get(c.s, "items", l.itemId);
