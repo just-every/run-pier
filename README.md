@@ -31,7 +31,9 @@ Open the local URL printed by `rer dev` on this computer and complete the first-
 
 The checkout pins Node 22.20.0 and pnpm 10.12.4. `rer build` builds the production Worker, `rer verify` runs the declared local verification command, `rer check` checks the checkout's declared operations and source selections, and `rer describe` reports command effects. The local verification wall and separate browser evidence are recorded in [ACCEPTANCE.md](ACCEPTANCE.md); they do not establish hosted operation, provider integrations or physical warehouse accuracy.
 
-The full installation archive is separate from the native CSV migration contract:
+For an adapted checkout, follow [Upgrade an adapted Pier checkout](UPGRADING.md). The [operations guide](OPERATIONS.md#backup-and-restore) describes all three export formats and restoring into an independent installation.
+
+The full installation archive uses:
 
 ```sh
 rer export --output exports/pier.rer

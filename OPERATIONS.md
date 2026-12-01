@@ -28,6 +28,14 @@ All public commands use bare `rer` verbs. `rer export`/`rer import` are the inst
 
 ## Backup and restore
 
+| Owner action | Output | Use |
+| --- | --- | --- |
+| Imports → Export business records (JSON), or GET `/api/pier/export` | Pier business JSON with operational records, costs, command results, audit and import provenance | Readable records for handoff, analysis and comparison. The import journal lists retained originals; use each original’s download in Imports for the exact submitted file. |
+| Imports → Export native cutover kit, or GET `/api/pier/native-export` | JSON envelope with cutoff/reconciliation metadata and `files` entries containing each exact CSV as `csv` | Bring opening catalogue, stock and remaining open documents into a reviewed cutover. Extract the CSV text from each entry. Preserve the envelope for its cutoff and totals. |
+| `rer export --output exports/pier.rer` | Installation archive | Restore the local installation’s supported database and history, including retained import originals. Keep the source commit and appearance/setup inputs beside it. |
+
+The archive excludes checkout files such as `src/branding.json`, tracked company extensions and private configuration. Keep the company Git revision available and store any uncommitted appearance inputs separately. Keep these exports private. For release changes, follow [Upgrade an adapted Pier checkout](UPGRADING.md).
+
 Stop local serving before backup, reset or restore so no command can write during transfer. The installation archive is intended to preserve business records and their stock, reservation, approval, command and import-custody evidence. Durable operator, role and approval identities remain audit evidence, never access grants. Native credentials, sessions, tokens and private settings are excluded; establish a fresh native session for the retained owner before operating. The fresh-install restore and new-transaction journey is locally proven by `tests/portable.mjs`, as recorded in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 Restored external connections, workflow/replenishment/recurring policies, delivery verification and embedded send policies are paused. Prior authority is retained as historical evidence; non-owner role assignments restore as viewer evidence. Credentials and native sessions are excluded, payment/Stall access is revoked, and provider checkout/verification URLs are removed from records and recovered command replies. Review the retained records and explicitly reconnect with fresh owner authority before resuming external work. Pending sends never resume because a backup was restored.
@@ -45,11 +53,28 @@ rer setup
 rer dev
 ```
 
-An archive restores with the Pier release that made it: record the commit (`git rev-parse HEAD`) beside each archive and restore into a checkout of that commit. For another empty checkout of that release, run `rer install`, restore with `rer import --input exports/pier.rer --yes`, then run `rer setup` and `rer dev`. Sign in with a fresh native session for the retained owner identity. Review balances, reservations, remaining order and PO quantities, audit links and retained source files before resuming use. A business export or CSV preview alone is not proof of a complete installation restore.
+An archive restores with the Pier release that made it: record the commit (`git rev-parse HEAD`) beside each archive and restore into a checkout of that commit. For an independent restore, create a fresh checkout at the recorded commit, with no existing Pier database. From that checkout, run:
+
+```sh
+rer install
+rer import --input /absolute/private/path/pier.rer --yes
+rer setup --owner-email you@example.com --non-interactive
+rer dev
+```
+
+Use the same owner address as the archived installation. Open the private `RER_OPEN` link in a fresh browser profile. Keep the original archive until reconciliation and a new transaction succeed. Review balances, reservations, remaining order and PO quantities, audit links and retained source files before resuming use. A business export or CSV preview alone is not proof of a complete installation restore.
 
 ## Stock authority and incident handling
 
 The edition roles are `owner`, `buyer`, `operator`, `warehouse`, `viewer` and `agent`. Native sessions establish the actor; the current edition role controls stock and document commands. After signing in with an existing native session, an owner opens Pier at `/app` → Activity → Invite an operator, then assigns a Pier role with Pier's existing operator-role form. A new invitation starts as `viewer`; invitation status is visible in the interface. Base's accepted response confirms the invitation request, not delivery. Locally the invitation mail is suppressed silently; no live email provider is configured. Buyers approve exact purchase commitments; operators approve reservation reallocation; warehouse staff perform and approve physical count/receipt/dispatch work; viewers read; agents prepare proposals. The owner decides source reconciliation. Changing a role or revoking native access must affect the next write.
+
+### Rehearse staff access locally
+
+Local mail is suppressed, so the named invitation path proves that Pier accepted the request. For an end-to-end local role rehearsal, use two independent browser profiles on the development server. In the second profile open the private `RER_OPEN` link with its persona parameter changed from `as=owner` to `as=member`, keeping the rest of the link private. If the link hands you off to a helper, open the original printed link in that profile first, then navigate within the same local origin to `/auth/dev/enter?as=member&returnTo=%2Fapp`. The first entry creates the development-only **Dev member** at viewer access. This persona is for local development. The named-invite flow requires delivery and acceptance through native authentication.
+
+In the owner profile, reload Activity → Operator roles. Choose **Dev member** in **Set an invited operator’s role**, select **Warehouse**, check **Restrict to physical stock and counts**, enter the exact warehouse name and select its allowed bins. A blank bin selection grants all bins in the named warehouses. A blank warehouse list grants no positions. The warehouse role can count and do admitted physical receiving, picking, packing and dispatch when its grant covers the required records. It cannot approve purchases or read costs, prices, private typed fields or ungranted positions. Catalogue identifiers can remain visible. A viewer with the same physical grant can read the permitted positions without posting stock.
+
+Refresh as Dev member and compare Stock and Activity → **Export my operational evidence** with the owner’s Stock and business JSON. Use Counts to capture a count in an allowed bin and confirm that an excluded bin is unavailable. On restore, an archived staff identity is inactive and its Pier role is retained as viewer evidence. Review its history, explicitly reactivate the native identity on Security, and assign its current Pier grant in Activity before asking that person to sign in again.
 
 Trace a position through its append-only movements, source document, actor, reason, command identity and any correction/import link. Retry a response-loss case with the same command identity and same payload. Do not repair a balance by editing a generic record or database row. Receipt reversal, count correction, return restocking and import undo must review downstream dependencies and use linked compensating operations. Already dispatched goods require a real return; restoring a snapshot cannot make them physically available.
 

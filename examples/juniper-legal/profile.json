@@ -1,0 +1,45 @@
+{
+  "appearance": {
+    "APP_NAME": "Juniper Legal",
+    "PRIMARY_COLOR": "#245845"
+  },
+  "business": {
+    "name": "Juniper Legal",
+    "address": "100 Example Street, Suite 2500, Toronto, ON, Canada"
+  },
+  "confirmation": {
+    "kind": "order-confirmation",
+    "version": 0,
+    "title": "Client handout request confirmation",
+    "terms": "Please show this confirmation at reception when collecting printed materials.",
+    "footer": "{{company}} · Toronto Employment Law",
+    "emailSubject": "{{title}} {{reference}}",
+    "emailBody": "Your handout request {{reference}} has been recorded. Please contact reception with pickup questions.",
+    "accentColor": "#245845",
+    "logo": false
+  },
+  "field": {
+    "ownerType": "item",
+    "key": "handout_language",
+    "label": "Handout language",
+    "type": "choice",
+    "options": ["English", "French"]
+  },
+  "item": {
+    "sku": "JL-WORKSHOP-EN",
+    "name": "Workplace Rights Workshop Kit",
+    "unit": "each",
+    "packSize": "1",
+    "customFields": { "handout_language": "English" }
+  },
+  "bin": {
+    "name": "Reception supply closet",
+    "warehouse": "Toronto Office",
+    "kind": "bin"
+  },
+  "purchaseLimit": {
+    "supplierId": null,
+    "exceptionType": "any",
+    "maxSpend": "250"
+  }
+}

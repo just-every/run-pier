@@ -417,7 +417,7 @@ export async function pierResponse(
       if (url.pathname === '/api/pier/custom-fields') return reply(customFieldRead(c,url.searchParams));
       if (url.pathname === '/api/pier/questions') return reply(liveQuestion(full, actor, url.searchParams));
       if (scoped(actor)) {
-        if (url.pathname === '/api/pier/scope-export') return reply({ format: 'pier-scoped-stock-v1', ...s });
+        if (url.pathname === '/api/pier/scope-export') return reply({ format: 'pier-scoped-stock-v1', ...s, positions: positions(s), ...stockPosition(s) });
         if (url.pathname === '/api/pier/state') return reply({ ...operationalState(full, actor), commands: await commandIdentities(env.DB, actor, url.searchParams.get('commandId')) });
       }
       if (url.pathname === '/api/pier/scope-export') return reply({ format: 'pier-scoped-stock-v1', ...operationalState(full, actor) });
