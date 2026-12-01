@@ -25,7 +25,7 @@ test('CAT-001: catalogue references, barcode search, metadata editing and bulk r
     await page.goto(`${origin}/app`); await page.reload()
     await page.getByRole('navigation', { name: 'Stock operations' }).getByRole('link', { name: 'Stock', exact: true }).click()
     await page.getByRole('group', { name: 'Warehouse', exact: true }).getByRole('button', { name: 'All', exact: true }).click()
-    const search = page.getByRole('textbox', { name: 'Search product, barcode or SKU', exact: true })
+    const search = page.getByRole('textbox', { name: 'Search product, barcode, SKU or category', exact: true })
     for (const code of ['MUG-BLUE', '036000291452', '10036000291459', 'INNER-BLUE', 'SUP-BLUE', 'PC-BLUE', 'CAFE-B']) {
       await search.fill(code)
       await expect(page.locator('.stock-table').getByRole('row').filter({ hasText: 'Blue stoneware mug' })).toHaveCount(1)
@@ -37,6 +37,9 @@ test('CAT-001: catalogue references, barcode search, metadata editing and bulk r
     await expect(page.locator('.stock-table tbody').getByRole('row')).toHaveCount(1)
     await expect(page.locator('.stock-table')).toContainText('White stoneware mug')
     await page.getByLabel('Archive filter', { exact: true }).selectOption('')
+    await search.fill('  DRINKWARE  ')
+    await expect(page.locator('.stock-table tbody').getByRole('row')).toHaveCount(2)
+    await expect(page.locator('.stock-table tbody').getByText('Drinkware', { exact: true })).toHaveCount(2)
     await search.fill('CAFE-B')
     await page.getByLabel('Category filter', { exact: true }).selectOption('Drinkware')
     await page.getByLabel('Variant family filter', { exact: true }).selectOption('Stoneware mugs')

@@ -4,8 +4,8 @@
    the run site declares them in public/site/theme.css: near-white harbour
    paper, the mark's navy as ink, cobalt as the one action colour; Pier Display
    headings over Inter (SIL Open Font License 1.1, public/fonts/README.md),
-   self-hosted, so no page asks another site for a font. The app reads the
-   brand palette from public/site/theme.css. */
+   self-hosted, so no page asks another site for a font. Installed pages
+   receive the action colour and its contrast text from setup branding. */
 @font-face {
   font-family: 'Pier Display';
   font-style: normal;
@@ -48,8 +48,6 @@
   --rer-border: #8a90a0;
   --rer-focus: #1c50dc;
   --rer-link: #1746c9;
-  --rer-accent: #1c50dc;
-  --rer-accent-text: #ffffff;
   --rer-radius: 8px;
   --rer-logo: url('/brand/mark.svg');
 }

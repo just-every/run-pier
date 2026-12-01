@@ -7,7 +7,13 @@
           "slug": "getting-started",
           "label": "Getting started",
           "file": "docs/getting-started.md",
-          "summary": "Start Pier on your computer in two lines, finish setup, add your first bins, items and team."
+          "summary": "Start Pier on your computer, then add your first bins, items and team."
+        },
+        {
+          "slug": "adapting",
+          "label": "Adapt a Pier checkout",
+          "file": "docs/adapting.md",
+          "summary": "Set installed branding, edit customer documents, classify items and choose a routing default."
         },
         {
           "slug": "run-beside",
