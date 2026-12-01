@@ -49,7 +49,8 @@ function countAncestors(c: Context, count: Row) {
   let parentId = count.supersedes;
   while (parentId && !seen.has(parentId)) {
     const parent = c.s.counts.find(r => r.id === parentId && r.locationId === count.locationId);
-    if (!parent) break;
+    // Recounting a posted count starts a new discrepancy review.
+    if (!parent || parent.status === 'posted') break;
     ancestors.push(parent);
     seen.add(parent.id);
     parentId = parent.supersedes;

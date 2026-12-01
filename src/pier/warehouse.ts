@@ -170,6 +170,7 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   }
   const count = get(c.s, "counts", p.countId);
   fresh(count, p.version);
+  if (count.status === "posted") fail("COUNT_STATE", "Count already posted.");
   requireCurrentCount(c, count);
   if (type === "count.record") {
     if (!Array.isArray(p.lines))
@@ -246,7 +247,6 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
 }
 
 function requireCurrentCount(c: Context, count: Row) {
-  if (count.status === "posted") fail("COUNT_STATE", "Count already posted.");
   if (c.s.counts.some(recount => recount.supersedes === count.id && recount.locationId === count.locationId))
     fail("COUNT_STATE", "This count was replaced. Open its linked recount.");
 }

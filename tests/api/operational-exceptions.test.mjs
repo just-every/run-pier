@@ -191,6 +191,12 @@ test('scheduled count discrepancy cases deduplicate, escalate once and retain ap
   assert.deepEqual(closed.closure.recount.movementIds, [movements[0].id]);
   assert.equal(state.positions.find(row => row.locationId === b.source.id).quantity, '3');
   assert.equal(state.movements.some(move => move.documentId === original.id), false);
+
+  const followup = await record(await h.command('count.recount', { countId: recount.id }), '2', 'A later count found two units.');
+  await schedule('2026-11-02T13:08:00.000Z');
+  const subsequent = await cases();
+  assert.deepEqual(subsequent.map(row => [row.sourceId, row.status]), [[original.id, 'closed'], [followup.id, 'open']]);
+  assert.deepEqual(subsequent[0].closure, closed.closure, 'a new observation leaves the approved evidence intact');
 });
 
 test('pausing case checks stops count escalation while a human-approved recount still closes the case', async t => {

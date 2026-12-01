@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "5bc84309f5f6575978ef1975e83fa616371d56bb515fce53f7a8bcdbd07a484b",
+      "sha256": "8b03c0a45c2d51447286310d50d547b4bff9f160d25185b52015bcb658cd7597",
       "executable": false
     },
     "base-copies.json": {
@@ -3987,7 +3987,7 @@
       "executable": false
     },
     "src/pier/operational-exceptions.ts": {
-      "sha256": "6edc078f98e25c72af8d5cb38e3645c52b9e844229220e813464692c2b09a5c7",
+      "sha256": "2258aeb71d1f3eb02da7db9df9552962567bdfe98ccb765a2a5bbdbe43d3f5cf",
       "executable": false
     },
     "src/pier/orders.ts": {
@@ -4359,7 +4359,7 @@
       "executable": false
     },
     "src/pier/warehouse.ts": {
-      "sha256": "36e3773484b741e1ee77ad9304739315b94181f4936efc5c579fb7e8643f5c45",
+      "sha256": "d374e51d62e6882f8d6d9d83cba58bf0f521e75bc58d8e39500ef3b49cb25c71",
       "executable": false
     },
     "src/pier/workflow-rules.ts": {
@@ -5319,7 +5319,7 @@
       "executable": false
     },
     "tests/api/operational-exceptions.test.mjs": {
-      "sha256": "b1b0ba34dba10c3638ac07db39d22d2e1ca33996c8bcb8166693bf0c112d52b7",
+      "sha256": "dd78729a5492522758c4211374d7b9868292a48697d6acecdaf83707cb1a99cf",
       "executable": false
     },
     "tests/api/packing-documents.test.mjs": {
