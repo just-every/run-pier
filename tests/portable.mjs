@@ -386,7 +386,7 @@ try {
   const securityGrant=await running.request('/auth/strong-auth/grant','POST',{delegateId:securityAdmin.session.operator.id,operatorId:securityTarget.session.operator.id,minutes:1440});
   assert.equal(securityGrant.status,200,await securityGrant.clone().text());
   assert.equal((await securityGrant.json()).grants.length,1,'source has a live human security grant');
-  const invoiceItem = await running.cmd('item.save', { sku: 'PORTABLE-INVOICE', name: 'Invoice stock', unit: 'each' });
+  const invoiceItem = await running.cmd('item.save', { sku: 'PORTABLE-INVOICE', name: 'Invoice stock', unit: 'each', packSize: '1' });
   const invoicePO = await running.cmd('po.draft', { supplierId: supplier.id, promiseDate: '2026-11-01', reason: 'Invoice archive proof', lines: [{ itemId: invoiceItem.id, quantity: '2', price: '1' }] });
   await running.cmd('po.approve', { poId: invoicePO.id, version: invoicePO.version });
   await running.cmd('po.commit', { poId: invoicePO.id, version: invoicePO.version });

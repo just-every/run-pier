@@ -4987,7 +4987,7 @@
       "executable": false
     },
     "src/ui/orders/invoice-workbench.tsx": {
-      "sha256": "b117441af5048b007b29d65458f9156fb93deb460aafe93868b796f7510bd3ca",
+      "sha256": "272c491fe0c851a1fa95f3cea1b49244bdfad965b30f17cef1edbff3d32ea2de",
       "executable": false
     },
     "src/ui/orders/model.ts": {
@@ -5471,7 +5471,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "e4dcabd9f67e8196458f3c0b85b5f1149bb8b687a5042fc838a3f92906fd5959",
+      "sha256": "dfe230a8cbc28dcb7b206d3174fca96fc481f2fd991136066b49897235a3846d",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
@@ -5831,7 +5831,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "832a8446833d2554a9e83804d1cb2ce53e8683bb15485341688722934fc73522",
+      "sha256": "fc4f193ec3043d7a4c104cd0dbd2ec5cc94c6133833b9324cb0dce8a6389006b",
       "executable": false
     },
     "tests/runtime.mjs": {
