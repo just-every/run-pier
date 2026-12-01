@@ -75,3 +75,18 @@ test('supplier 856 review compares customer promises and commits exactly one dat
   assert.equal(received.purchaseOrders.find(order => order.id === po.id).lines[0].received, '480');
   assert.equal(received.purchaseOrders.filter(order => order.shortShipSource?.poId === po.id).length, 1);
 });
+
+test('a refused short-shipment purchase approval leaves both commitments untouched', async t => {
+  const h = await installation({ now: '2026-10-21T12:00:00Z' });
+  t.after(() => h.close());
+  const { po, upload } = await shortShipScenario(h, '2026-10-21');
+  const owner = (await h.state()).actor.id;
+  // The $84 follow-on fits this ceiling. The $2,016 revised original does not.
+  await h.command('purchaseApproval.save', { limits: [{ maxSpend: '100', approverId: owner, escalationId: owner, exceptionType: 'any' }] });
+  const current = (await h.state()).purchaseOrders.find(order => order.id === po.id);
+  const prepared = await h.command('po.shortShip.prepare', { ...upload, version: current.version });
+  const before = await h.state();
+  await h.command('po.shortShip.approve', { poId: po.id, version: prepared.version, reviewId: prepared.shortShipReview.id, confirm: true }, { error: 'SPEND_LIMIT' });
+  const after = await h.state();
+  for (const key of ['purchaseOrders', 'movements', 'reservations', 'receipts', 'correspondence', 'commands']) assert.deepEqual(after[key], before[key]);
+});

@@ -57,7 +57,9 @@ function reviewDetails(c: Context, po: Row, notice: Notice, promiseDate: string)
     promises: noticePromiseImpact(c, po, arrivalDate, lines),
     purchase: draft && {
       supplierVersion: draft.supplierSnapshot.version as number,
-      termsVersions: draft.lines.map((line: Row) => line.terms?.version ?? null) as (number | null)[],
+      terms: draft.lines.map((line: Row) => line.terms ? {
+        id: line.terms.id as string, version: line.terms.version as number,
+      } : null),
       spend: purchaseSpend(draft), minimumOrderValueUnmet: draft.minimumOrderValueUnmet as boolean, lines: linesToBuy,
     },
   };
@@ -75,7 +77,9 @@ export function purchaseShortShip(c: Context, type: string, p: any): Row | undef
     if (prior?.approval && prior.id === p.reviewId) return po;
   }
   if (type === 'po.shortShip.prepare' && prior?.approval && p.x12 === prior.originalX12 &&
-      p.promiseDate === prior.promiseDate && p.senderId === prior.notice.senderId && p.receiverId === prior.notice.receiverId) return po;
+      text(p.promiseDate, 'Follow-on delivery date') === prior.promiseDate &&
+      text(p.senderId, 'Supplier sender ID') === prior.notice.senderId &&
+      text(p.receiverId, 'Pier receiver ID') === prior.notice.receiverId) return po;
 
   fresh(po, p.version);
   if (po.status !== 'committed' || po.dropshipId) fail('PO_STATE', 'Choose a committed warehouse purchase order.');
@@ -92,7 +96,9 @@ export function purchaseShortShip(c: Context, type: string, p: any): Row | undef
 
   if (!prior || prior.id !== p.reviewId) return fail('STALE', 'Review the current supplier notice before approving it.');
   if (!prior.purchase) return fail('ASN_SHORTFALL', 'The reviewed notice has no shortfall to buy.');
-  const details = reviewDetails(c, po, prior.notice, prior.promiseDate);
+  const notice = mapSupplierNotice(c, po, { x12: prior.originalX12,
+    senderId: prior.notice.senderId, receiverId: prior.notice.receiverId });
+  const details = reviewDetails(c, po, notice, prior.promiseDate);
   const atReview = { promiseDate: prior.promiseDate, arrivalDate: prior.arrivalDate, warehouse: prior.warehouse,
     lines: prior.lines, promises: prior.promises, purchase: prior.purchase };
   if (canonicalJson(atReview) !== canonicalJson(details)) fail('STALE', 'Supply, customer promises or supplier terms changed. Prepare the review again.');

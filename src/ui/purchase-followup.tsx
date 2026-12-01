@@ -1,7 +1,7 @@
 import { ReplenishmentFollowThrough } from './replenishment-comparison';
 import { type PierState, type RecordData, type RunCommand } from './api'
 import { Amount, Facts, Field, Form, Table, text } from './controls'
-import { day, ItemName, when } from './display'
+import { day, ItemName, money, when } from './display'
 import { PurchaseSend } from './purchase-send'
 import { Correspondence } from './correspondence'
 import type { ShortShipReview } from '../pier/purchase-short-ship'
@@ -41,7 +41,7 @@ function SupplierShortShip({ state, po, run, busy }: { state: PierState; po: Rec
       )}</Table> : <p>No open customer lines match the notice.</p>}
       {review.approval ? <p>Approved follow-on <a href={`#purchasing/${review.approval.poId}`}>{review.approval.reference}</a> · due {day(review.promiseDate)}.</p>
         : review.purchase && !po.pendingSupplierChange ? <Form key={review.id} title="Approve the dated follow-on" submit="Approve and commit follow-on PO" busy={busy}
-          note={`Total approved spend is USD ${review.purchase.spend}, with zero freight, duty and tax. Approval moves only the shortfall off the original PO and commits a separate PO. Supplier sending requires separate approval.`}
+          note={`Total approved spend is USD ${money(review.purchase.spend)}, with zero freight, duty and tax. Approval moves only the shortfall off the original PO and commits a separate PO. Supplier sending requires separate approval.`}
           onSubmit={data => run('po.shortShip.approve', { poId: po.id, version: po.version, reviewId: review.id, confirm: data.get('confirm') === 'on' })}>
           <label className="check"><input name="confirm" type="checkbox" required />Approve this exact purchase and reduce the original PO by the shortfall</label>
         </Form> : !review.purchase && <p>This notice has no shortfall to buy.</p>}
