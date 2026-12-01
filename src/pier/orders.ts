@@ -1,5 +1,5 @@
 import { repDefaults } from './customers';
-import { canReviewReroute, customerAllowsSplit, route, sourceKey, routingFrontier } from './routing';
+import { canReviewReroute, route, sourceKey, routingFrontier } from './routing';
 import { quoteLines, quoteTerms, currentQuote } from './sales-quotes';
 import { requireQuoteApproval } from './quote-approval';
 import { reserveTracked } from './trace';
@@ -31,7 +31,7 @@ export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   const decision:any=route(c.s,sourceKey(p),p.shipTo,p.channelLocation,p.warehouse,override);
   o.shipTo=p.shipTo??null;o.channelLocation=p.channelLocation??null;o.routing=decision;
   o.warehouse=decision.eligible[0]??null;
-  const split=decision.shortage==='split'&&customerAllowsSplit(c.s,o);
+  const split=decision.shortage==='split'&&get(c.s,'parties',o.customerId).allowSplit===true;
   if(decision.shortage==='next'||decision.shortage==='split'&&!split){
     const full=decision.eligible.find((w:string)=>{
       const trial:Context={...c,s:structuredClone(c.s)};

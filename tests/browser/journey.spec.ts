@@ -457,6 +457,7 @@ test('sales compares split shipments with waiting at 1440 and 390', async ({ pag
     version: b.customer.version, allowSplit: true, reason: 'Customer accepts separate shipments' });
   await page.reload();
   const split = comparison.getByRole('region', { name: 'Split shipment' });
+  await expect(split.getByText('Owner routing review required.', { exact: true })).toBeVisible();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     const row = (quantity: string) => split.getByRole('row').filter({ has: page.getByText(quantity, { exact: true }) });
@@ -470,11 +471,17 @@ test('sales compares split shipments with waiting at 1440 and 390', async ({ pag
     await expect(alternate).toContainText('Owner routing review required');
     await alternate.click();
     await expect(comparison.getByRole('cell').filter({ hasText: 'No supply date' })).toBeVisible();
-    await expect(comparison.getByText('No freight quotes recorded for this order’s open cartons.')).toBeVisible();
+    await expect(split.getByText('No freight quotes recorded for this option.', { exact: true })).toBeVisible();
     await comparison.scrollIntoViewIfNeeded();
     await h.shot(width, 'shipment-comparison');
     await alternate.click();
   }
+  const currentPo = (await h.state()).purchaseOrders.find((po: any) => po.id === inbound.id);
+  await h.command('po.confirm', { poId: inbound.id, version: currentPo.version, promiseDate: day(-1),
+    source: 'Supplier email', body: 'The confirmed date passed before receipt', confirm: true });
+  await page.reload();
+  await expect(split.getByText(/Overdue since/)).toBeVisible();
+  await expect(comparison.getByText(`${b.name} · No date for full shipment`, { exact: true })).toBeVisible();
   expect((await h.state()).reservations).toEqual(before);
 });
 

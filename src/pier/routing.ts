@@ -31,9 +31,6 @@ export const activeRule = (s: State, source: string) =>
 const warehouses = (s: State) =>
   new Set(s.locations.filter((l) => l.kind === "bin").map((l) => l.warehouse));
 
-export const customerAllowsSplit = (s: State, order: Row) =>
-  s.parties.find((party) => party.id === order.customerId)?.allowSplit === true;
-
 export const canReviewReroute = (s: State, order: Row) =>
   !order.lines.some((line: Row) => decimal(line.dispatched) > 0n) &&
   !s.waves.some((wave) => wave.lines.some((line: Row) =>
@@ -44,12 +41,15 @@ export function shipmentRoutes(s: State, order: Row) {
   const eligible: string[] = (order.routing?.eligible ?? (order.warehouse ? [order.warehouse] : []))
     .filter((warehouse: string) => bins.has(warehouse));
   const canReroute = canReviewReroute(s, order);
-  const splitAllowed = order.routing?.shortage === "split" && customerAllowsSplit(s, order);
+  const splitAllowed = order.routing?.shortage === "split" &&
+    s.parties.find(party => party.id === order.customerId)?.allowSplit === true;
   const authorized: string[] = order.routing?.reserveWarehouses ?? [order.warehouse];
   return {
     eligible,
+    authorized,
     splitAllowed,
-    splitWarehouses: canReroute ? eligible : eligible.filter(warehouse => authorized.includes(warehouse)),
+    splitWarehouses: [order.warehouse, ...eligible.filter(warehouse => warehouse !== order.warehouse)]
+      .filter(warehouse => eligible.includes(warehouse) && (canReroute || authorized.includes(warehouse))),
     canReroute,
   };
 }

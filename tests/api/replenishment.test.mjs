@@ -52,6 +52,7 @@ test('shipment comparison uses eligible stock and dated supply without changing 
   customer = await h.command('customer.splitPolicy', { customerId: customer.id,
     version: customer.version, allowSplit: true, reason: 'Customer accepts a partial delivery' });
   const allowed = plan(await h.state());
+  assert.equal(allowed.splitRoutingReview, true, 'newly granted permission still needs review of retained routing');
   assert.deepEqual(allowed.split[0].now, [north.lines[0].now[0], alternate.lines[0].now[0]]);
   assert.deepEqual(allowed.split[0].later.map(source => [source.warehouse, source.quantity, source.date, source.confirmed]),
     [['North', '2.5', day(14), true]]);
@@ -62,6 +63,18 @@ test('shipment comparison uses eligible stock and dated supply without changing 
   assert.equal(updated.orders.find(row => row.id === order.id).promiseDate, day(2));
   assert.deepEqual(updated.reservations, before.reservations);
   assert.equal(updated.orders.find(row => row.id === competing.id).lines[0].reserved, '4.5');
+  const priorPlan = updated.orders.find(row => row.id === order.id).backorderPlan;
+  delayed = await confirm(delayed, -1);
+  const overdue = await h.state();
+  assert.equal(plan(overdue).wait[0].date, null);
+  assert.deepEqual(plan(overdue).split[0].later.map(source => [source.poId, source.quantity, source.date, source.confirmed, source.overdueDate]),
+    [[tentative.id, '1', day(21), false, undefined], [delayed.id, '1.5', null, false, day(-1)]]);
+  const overdueOrder = overdue.orders.find(row => row.id === order.id);
+  assert.equal(overdueOrder.backorderPlan.expectedDate, null);
+  await h.command('order.repromise', { orderId: order.id, version: overdueOrder.version, fingerprint: priorPlan.fingerprint,
+    recipient: 'buyer@example.test', confirm: true }, { error: 'STALE' });
+  assert.deepEqual(overdue.reservations, before.reservations);
+  assert.deepEqual(overdue.correspondence, before.correspondence);
   await h.command('customer.splitPolicy', { customerId: customer.id,
     version: customer.version, allowSplit: false, reason: 'Customer reverts to one delivery' });
   assert.equal(plan(await h.state()).split, null);

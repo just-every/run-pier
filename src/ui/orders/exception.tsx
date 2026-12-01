@@ -8,6 +8,7 @@ import { isOpen, needsAttention, onHand, orderWarehouses, shipDay, shortage } fr
 import type { ShipmentComparison } from '../../pier/backorders'
 
 type ShipmentLine = NonNullable<ShipmentComparison['split']>[number]
+type FreightQuote = ShipmentComparison['quotes'][number]
 
 function ShipmentQuantities({ state, lines, asOf }: { state: PierState; lines: ShipmentLine[]; asOf: string }) {
   return <Table headings={['Item', 'Warehouse', 'Quantity', 'Availability']} numeric={[2]}>{lines.flatMap(line => {
@@ -17,10 +18,24 @@ function ShipmentQuantities({ state, lines, asOf }: { state: PierState; lines: S
         <td>{row.quantity} {u}</td><td>{row.quantity === '0' ? 'None ready now' : <>{shipDay(asOf)} · Ready now
           <small>{row.reserved} reserved{row.quantity !== row.reserved && ` · ${difference(row.quantity, row.reserved)} to reserve`}</small></>}</td></tr>),
       ...line.later.map((row, index) => <tr key={`${line.orderLineId}-later-${index}`}><td>{item}</td><td>{row.warehouse}</td>
-        <td>{row.quantity} {u}</td><td>{row.date ? `${shipDay(row.date)} · ${row.confirmed ? 'Confirmed' : 'Estimate'}` : 'No supply date'}
+        <td>{row.quantity} {u}</td><td>{row.overdueDate ? `Overdue since ${shipDay(row.overdueDate)}` : row.date ? `${shipDay(row.date)} · ${row.confirmed ? 'Confirmed' : 'Estimate'}` : 'No supply date'}
           <small>{row.basis}{row.poId && records(state, 'purchaseOrders').some(po => po.id === row.poId) && <> · <a href={`#purchasing/${row.poId}`}>{label(records(state, 'purchaseOrders'), row.poId)}</a></>}</small></td></tr>),
     ]
   })}</Table>
+}
+
+function ShipmentFreight({ state, quotes }: { state: PierState; quotes: FreightQuote[] }) {
+  if (!quotes.length) return <p>No freight quotes recorded for this option.</p>
+  return <>
+    <p>Recorded freight prices apply to the cartons below. Additional or repacked cartons need their own rates.</p>
+    {quotes.map(quote => <details key={quote.jobId}>
+      <summary>{quote.warehouse} · Carton {quote.carton}{quote.mode === 'test' && ' · Test rates'}</summary>
+      <p>{quote.contents.map(line => `${line.quantity} ${unit(state, line.itemId)} ${itemLabel(state, line.itemId)}`).join(' · ')}</p>
+      <Table headings={['Carrier', 'Service', 'Quoted amount']} numeric={[2]}>{quote.rates.map(rate =>
+        <tr key={rate.id}><td>{rate.carrier}</td><td>{rate.service}</td><td><Amount value={rate.amount} dollars currency={rate.currency} /></td></tr>)
+      }</Table>
+    </details>)}
+  </>
 }
 
 function CompareShipments({ state, comparison }: { state: PierState; comparison: ShipmentComparison }) {
@@ -29,22 +44,19 @@ function CompareShipments({ state, comparison }: { state: PierState; comparison:
     {comparison.routedWarehouse && <p>Routed warehouse · <strong>{comparison.routedWarehouse}</strong></p>}
     {comparison.split ? <section aria-label="Split shipment">
       <h5>Split shipment</h5>
+      {comparison.splitRoutingReview && <p>Owner routing review required.</p>}
       <ShipmentQuantities state={state} lines={comparison.split} asOf={comparison.asOf} />
+      <ShipmentFreight state={state} quotes={comparison.quotes.filter(quote =>
+        comparison.split?.some(line => line.now.some(row => row.warehouse === quote.warehouse && row.reserved !== '0')))} />
     </section> : <p>{comparison.splitAllowed ? 'No split shipment is currently available.' : 'Split shipment requires a split routing rule and current customer permission.'}</p>}
     <h5>Wait and ship together</h5>
     {comparison.wait.map(option => <details key={option.warehouse} open={option.warehouse === comparison.routedWarehouse || undefined}>
       <summary>{option.warehouse} · {option.date ? `${shipDay(option.date)}${option.estimated ? ' (estimate)' : ''}` : 'No date for full shipment'}{option.routingReview && ' · Owner routing review required'}</summary>
       <ShipmentQuantities state={state} lines={option.lines} asOf={comparison.asOf} />
+      <ShipmentFreight state={state} quotes={comparison.quotes.filter(quote => quote.warehouse === option.warehouse)} />
     </details>)}
     {!comparison.wait.length && <p>Picked or shipped work limits changes to the current warehouse allocations.</p>}
-    <h5>Recorded freight quotes</h5>
-    {comparison.quotes.length ? comparison.quotes.map(quote => <details key={quote.jobId}>
-      <summary>{quote.warehouse} · Carton {quote.carton}{quote.mode === 'test' && ' · Test rates'}</summary>
-      <p>{quote.contents.map(line => `${line.quantity} ${unit(state, line.itemId)} ${itemLabel(state, line.itemId)}`).join(' · ')}</p>
-      <Table headings={['Carrier', 'Service', 'Quoted amount']} numeric={[2]}>{quote.rates.map(rate =>
-        <tr key={rate.id}><td>{rate.carrier}</td><td>{rate.service}</td><td><Amount value={rate.amount} dollars currency={rate.currency} /></td></tr>
-      )}</Table>
-    </details>) : <p>No freight quotes recorded for this order’s open cartons.</p>}
+    {!comparison.split && !comparison.wait.length && comparison.quotes.length > 0 && <ShipmentFreight state={state} quotes={comparison.quotes} />}
     <p className="muted">Dates depend on receipt. Quantities to reserve and routing changes require review before dispatch.</p>
   </section>
 }
@@ -67,7 +79,7 @@ export function Exception({ state, order, run, busy, resolve }: { state: PierSta
   const rest = shipped ? `the remaining ${remaining}` : `all ${line.quantity}`
   // Only moves that can happen now are offered: nothing reserved means no split, no later holder means no reallocation.
   const options = [
-    comparison?.split && reserved !== '0' && { id: 'split', title: 'Review reserved dispatch', detail: 'Open dispatch for quantities already reserved.', facts: [] },
+    comparison?.split?.some(line => line.now.some(row => row.reserved !== '0')) && (order.documentType !== 'quote' || order.acceptedAt) && reserved !== '0' && { id: 'split', title: 'Review reserved dispatch', detail: 'Open dispatch for quantities already reserved.', facts: [] },
     { id: 'backorder', title: `Backorder ${line.backorder}`, detail: expectedDate ? `Review ${rest} for ${shipDay(expectedDate)}` : `Hold ${rest} until supply arrives`, facts: [['Ship date', expectedDate ? shipDay(expectedDate) : 'No supplier date'], ...(expectedDate ? [['Basis', estimated ? 'Estimate' : 'Confirmed supply']] : [])] },
     donor && { id: 'reallocate', title: `Reallocate ${moved}`, detail: `From ${donor.order.reference}, ${label(parties, donor.order.customerId)}`, facts: [[`${donor.order.reference} ships`, donor.order.promiseDate ? shipDay(donor.order.promiseDate) : 'No date']] },
   ].filter(Boolean) as { id: string; title: string; detail: string; facts: string[][] }[]

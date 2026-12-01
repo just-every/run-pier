@@ -1,7 +1,7 @@
 import { effectivePolicy } from './replenishment-scope';
 import { prioritizedOrders } from './backorder-release';
 import { physicalKitAvailable, reservedKits } from './kits';
-import { available, decimal, format, min, SCALE, type Context, type Row } from './model';
+import { available, decimal, format, min, SCALE, type Context, type Row, type State } from './model';
 import { shipmentRoutes } from './routing';
 import { eligible as traceEligible, policyFor } from './trace-core';
 
@@ -17,7 +17,7 @@ type Inbound = {
   itemId: string;
   warehouse: string | null;
   remaining: bigint;
-  date: string;
+  date: string | null;
   confirmed: boolean;
 };
 type DatedQuantity = {
@@ -27,6 +27,7 @@ type DatedQuantity = {
   date: string | null;
   confirmed: boolean;
   basis: string;
+  overdueDate?: string;
 };
 type ShipmentLine = {
   orderLineId: string;
@@ -47,10 +48,14 @@ type FreightQuote = {
 function useInbound(inbound: Inbound, need: bigint, today: string): DatedQuantity {
   const used = min(need, inbound.remaining);
   inbound.remaining -= used;
+  const overdueDate = inbound.date && inbound.date < today ? inbound.date : null;
+  const basis = inbound.transferId ? 'reviewed transfer arrival' : inbound.confirmed ? 'supplier confirmed' :
+    inbound.date ? 'PO date from supplier lead time' : 'unconfirmed PO with no supplier lead time';
   return {
     poId: inbound.poId, transferId: inbound.transferId, quantity: format(used),
-    date: inbound.date < today ? today : inbound.date, confirmed: inbound.confirmed,
-    basis: inbound.transferId ? 'reviewed transfer arrival' : inbound.confirmed ? 'supplier confirmed' : 'PO date from supplier lead time',
+    date: overdueDate ? null : inbound.date, confirmed: inbound.confirmed && !overdueDate,
+    basis: overdueDate ? `${basis}; awaiting a revised date` : basis,
+    ...(overdueDate ? { overdueDate } : {}),
   };
 }
 
@@ -87,22 +92,37 @@ function warehouseStock(c: Context) {
   };
 }
 
-function recordedQuotes(c: Context, order: Row, eligible: string[]): FreightQuote[] {
+function recordedQuotes(c: Context, order: Row, ownedByWarehouse: Map<string, State['reservations']>): FreightQuote[] {
+  const stock = new Map<string, bigint>();
+  const key = (warehouse: string, orderLineId: string, itemId: string) => JSON.stringify([warehouse, orderLineId, itemId]);
+  for (const [warehouse, reservations] of ownedByWarehouse) {
+    for (const reservation of reservations) {
+      const id = key(warehouse, reservation.orderLineId, reservation.itemId);
+      stock.set(id, (stock.get(id) ?? 0n) + BigInt(reservation.quantity));
+    }
+  }
   return c.s.shippingJobs.filter(job => job.orderId === order.id && job.rates?.length).flatMap(job => {
-    const pack = c.s.packs.find(pack => pack.id === job.packId && pack.status === 'packed');
+    const pack = c.s.packs.find(pack => pack.id === job.packId && pack.orderId === order.id && pack.status === 'packed');
     const warehouse = c.s.waves.find(wave => wave.id === pack?.waveId)?.warehouse;
     const carton = pack?.cartons.find((carton: Row) => carton.number === job.carton);
-    if (!carton || !eligible.includes(warehouse)) return [];
+    if (!carton || !ownedByWarehouse.has(warehouse)) return [];
+    // A direct dispatch can consume reservations while the pack still reads as packed.
+    const contents: Row[] = carton.lines;
+    if (contents.some(line => (stock.get(key(warehouse, line.orderLineId, line.itemId)) ?? 0n) < decimal(line.quantity))) return [];
+    for (const line of contents) {
+      const id = key(warehouse, line.orderLineId, line.itemId);
+      stock.set(id, stock.get(id)! - decimal(line.quantity));
+    }
     return [{
       jobId: job.id, warehouse, carton: job.carton, mode: job.mode,
-      contents: carton.lines.map((line: Row) => ({ itemId: line.itemId, quantity: line.quantity })),
+      contents: contents.map(line => ({ itemId: line.itemId, quantity: line.quantity })),
       rates: job.rates.map((rate: Row) => ({ id: rate.id, carrier: rate.carrier, service: rate.service, amount: rate.rate, currency: rate.currency })),
     }];
   });
 }
 
 function shipmentComparison(c: Context, order: Row, supply: Inbound[], stock: ReturnType<typeof warehouseStock>) {
-  const { eligible, splitAllowed, splitWarehouses, canReroute } = shipmentRoutes(c.s, order);
+  const { eligible, authorized, splitAllowed, splitWarehouses, canReroute } = shipmentRoutes(c.s, order);
   if (!eligible.length) return;
   const today = c.now.slice(0, 10);
   const own = c.s.reservations.filter(reservation => reservation.orderId === order.id);
@@ -169,7 +189,9 @@ function shipmentComparison(c: Context, order: Row, supply: Inbound[], stock: Re
   const splitLines = splitAllowed && splitWarehouses.length ? option(splitWarehouses, order.warehouse ?? splitWarehouses[0]) : null;
   const readyWarehouses = new Set(splitLines?.flatMap(line => line.now.filter(row => row.quantity !== '0').map(row => row.warehouse)));
   const split = readyWarehouses.size > 0 && (readyWarehouses.size > 1 || splitLines?.some(line => line.later.length)) ? splitLines : null;
-  return { asOf: today, routedWarehouse: order.warehouse ?? null, splitAllowed, split, wait, quotes: recordedQuotes(c, order, eligible) };
+  const splitRoutingReview = !!split?.some(line => line.now.some(row => row.quantity !== '0' && !authorized.includes(row.warehouse)) ||
+    line.later.some(row => !authorized.includes(row.warehouse)));
+  return { asOf: today, routedWarehouse: order.warehouse ?? null, splitAllowed, split, splitRoutingReview, wait, quotes: recordedQuotes(c, order, ownedByWarehouse) };
 }
 
 export type ShipmentComparison = NonNullable<ReturnType<typeof shipmentComparison>>;
@@ -179,12 +201,13 @@ export type ShipmentComparison = NonNullable<ReturnType<typeof shipmentCompariso
 export function backorderDates(c: Context, compareShipments = false) {
   const today = c.now.slice(0, 10);
   const stock = warehouseStock(c);
+  const sortDate = (source: Inbound) => source.date && source.date >= today ? source.date : '9999-12-31';
   const supply: Inbound[] = c.s.purchaseOrders.filter(po => po.status === 'committed'&&!po.dropshipId).flatMap(po => po.lines.map((line: any) => ({
     poId: po.id, transferId: null as string | null, itemId: line.itemId, warehouse: line.destinationWarehouse ?? po.destinationWarehouse ?? null,
     remaining: decimal(line.quantity) - decimal(line.received),
-    date: po.confirmation?.promiseDate || afterDays(c.now, line.terms?.leadDays ?? 0),
+    date: po.confirmation?.promiseDate ?? (typeof line.terms?.leadDays === 'number' ? afterDays(c.now, line.terms.leadDays) : null),
     confirmed: !!po.confirmation,
-  }))).concat(c.s.transfers.filter(t => t.status === 'transit' && t.expectedDate).map(t => ({ poId: null, transferId: t.id, itemId: t.itemId, warehouse: c.s.locations.find(l => l.id === t.toLocationId)?.warehouse || null, remaining: decimal(t.quantity) - decimal(t.received ?? '0'), date: t.expectedDate, confirmed: true }))).filter(l => l.remaining > 0n).sort((a, b) => a.date.localeCompare(b.date) || String(a.poId ?? a.transferId).localeCompare(String(b.poId ?? b.transferId)));
+  }))).concat(c.s.transfers.filter(t => t.status === 'transit' && t.expectedDate).map(t => ({ poId: null, transferId: t.id, itemId: t.itemId, warehouse: c.s.locations.find(l => l.id === t.toLocationId)?.warehouse || null, remaining: decimal(t.quantity) - decimal(t.received ?? '0'), date: t.expectedDate, confirmed: true }))).filter(l => l.remaining > 0n).sort((a, b) => sortDate(a).localeCompare(sortDate(b)) || String(a.poId ?? a.transferId).localeCompare(String(b.poId ?? b.transferId)));
   const safetyDeficits = new Map<string, bigint>(), safetyWithheld = new Map<string, bigint>();
   for (const inbound of supply) {
     if (!inbound.warehouse) continue;
@@ -209,7 +232,6 @@ export function backorderDates(c: Context, compareShipments = false) {
     const lines = demand.map(({ line, short }: { line: Row; short: bigint }) => {
       let need = short;
       const backorder = need;
-      let expectedDate: string | null = null, estimated = false;
       const sources: DatedQuantity[] = [];
       for (const inbound of supply) {
         if (need <= 0n) break;
@@ -217,16 +239,14 @@ export function backorderDates(c: Context, compareShipments = false) {
         if (inbound.remaining <= 0n) continue;
         const source = useInbound(inbound, need, today);
         need -= decimal(source.quantity);
-        expectedDate = latest(expectedDate, source.date); estimated ||= !source.confirmed;
         sources.push(source);
       }
       if (need > 0n) {
-        const source = estimate(c, line.itemId, warehouse, need), date = source.date;
-        expectedDate = date ? latest(expectedDate, date) : null;
-        estimated = true;
         // The part no purchase order covers is shown with its own quantity and basis.
-        sources.push(source);
+        sources.push(estimate(c, line.itemId, warehouse, need));
       }
+      const expectedDate = sources.some(source => !source.date) ? null : sources.reduce<string | null>((date, source) => latest(date, source.date), null);
+      const estimated = sources.some(source => !source.confirmed);
       return { orderLineId: line.id, itemId: line.itemId, promiseDate: line.backorderPromiseDate ?? order.promiseDate ?? null, backorder: format(backorder), expectedDate,
         estimated, uncovered: format(need), sources, safetyStock: format(stock.safety(line.itemId, warehouse)), safetyStockWithheld: format(safetyWithheld.get(stockKey(line.itemId, warehouse)) ?? 0n),
         explanation: backorder <= 0n ? 'Reserved stock covers this line.' : estimated ? 'Estimate: unconfirmed supply or supplier lead time; receipt is still required.' : 'Confirmed inbound purchase supply; receipt is still required.' };

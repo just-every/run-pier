@@ -25,6 +25,23 @@ test('a short order comparison shows recorded freight for its rated carton only'
   const after = await h.state();
   assert.deepEqual(after.shipmentComparisons[other.id].quotes, []);
   assert.deepEqual(after.reservations, before.reservations);
+
+  const login = await h.request('/auth/dev/enter?as=member', { headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(login.status, 303);
+  const as = login.headers.getSetCookie().map(cookie => cookie.split(';')[0]).join('; ');
+  const session = await (await h.request('/auth/session', { as })).json();
+  const memberState = async () => (await h.request('/api/pier/state', { as })).json();
+  await h.command('role.set', { operatorId: session.operator.id, role: 'sales' });
+  assert.deepEqual((await memberState()).shipmentComparisons[order.id].quotes, comparison.quotes);
+  await h.command('role.set', { operatorId: session.operator.id, role: 'warehouse', permissions: { warehouses: ['South'], locationIds: [] } });
+  assert.equal((await memberState()).shipmentComparisons, undefined);
+  assert.equal((await h.request('/api/pier/state', { as: '' })).status, 401);
+
+  await h.command('dispatch.create', { orderId: order.id, shipmentReference: 'Partial dispatch outside the carton',
+    lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+  const dispatched = await h.state();
+  assert.equal(dispatched.packs.find(row => row.id === pack.id).status, 'packed');
+  assert.deepEqual(dispatched.shipmentComparisons[order.id].quotes, [], 'the old carton exceeds the remaining reserved stock');
   assert.equal(edge.calls.filter(call => call.path.endsWith('/buy')).length, 0);
 });
 
