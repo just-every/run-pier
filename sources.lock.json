@@ -5687,7 +5687,7 @@
       "executable": false
     },
     "tests/browser/stock.spec.ts": {
-      "sha256": "5e3267af9b9925cf8a6a81c5b03ef4fad1e9979e45e1b5b1ff6fb65b8e40a7d1",
+      "sha256": "99fbe2964298c5a3a37dcf3e8f421325ad070c6fab1fa58afaff6c78d528af3b",
       "executable": false
     },
     "tests/browser/supplier-bills.spec.ts": {

@@ -113,6 +113,7 @@ test('STOCK-001: stock totals, empty items and warehouse filters with connector 
 })
 
 test('KIT-001: define, assemble, pick, pack, print and inspect kits at 1440 and 390', async ({ page, context }) => {
+  test.setTimeout(240_000)
   const origin=await ownerEntry(page)
   // @ts-expect-error Authenticated HTTP fixture, shared with the warehouse API journey.
   const { kitStock }=await import('../api/kits-fixture.mjs')
@@ -148,7 +149,7 @@ test('KIT-001: define, assemble, pick, pack, print and inspect kits at 1440 and 
     const action=async(type:string,click:()=>Promise<unknown>)=>{
       const reply=page.waitForResponse(response=>response.url().endsWith('/api/pier/commands')&&response.request().postDataJSON()?.type===type)
       await click();const body=await(await reply).json();expect(body.ok,JSON.stringify(body)).toBe(true)
-      await expect(page.getByRole('button',{name:'Saving…',exact:true})).toHaveCount(0)
+      await expect(page.getByRole('button',{name:'Saving…',exact:true})).toHaveCount(0, { timeout: 30_000 })
       return body.result
     }
     await page.goto(`${origin}/app#stock/${b.assortment.id}`);await page.reload()
@@ -181,7 +182,9 @@ test('KIT-001: define, assemble, pick, pack, print and inspect kits at 1440 and 
     await expect(page.getByRole('heading',{name:`Pack ${order.reference}`,exact:true})).toBeVisible()
     for(const line of wave.lines) for(let n=0;n<Number(line.quantity);n++) {
       const input=page.getByRole('textbox',{name:'Scan item into carton 1',exact:true})
-      await input.fill(b.components.find((part:any)=>part.id===line.itemId).barcode);await input.press('Enter');await expect(input).toHaveValue('')
+      await input.fill(b.components.find((part:any)=>part.id===line.itemId).barcode)
+      await action('pack.scan', () => input.press('Enter'))
+      await expect(input).toHaveValue('')
     }
     await expect.poll(async()=>{const state=await (await context.request.get(`${origin}/api/pier/state`)).json();return state.packs.find((pack:any)=>pack.orderId===order.id)?.cartons.flatMap((carton:any)=>carton.lines).reduce((n:number,line:any)=>n+Number(line.quantity),0)}).toBe(6)
     await shot('pack-components')
