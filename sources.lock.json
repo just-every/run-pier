@@ -3823,7 +3823,7 @@
       "executable": false
     },
     "src/pier/import-csv.ts": {
-      "sha256": "493d9b72b8d871875056dfaa7abf6f7da6634a999612881827239451db433d1b",
+      "sha256": "26178db7bea748bdc5135136acfe23c938650645ae10f4e1e8d751b5200afb9f",
       "executable": false
     },
     "src/pier/import-currency.ts": {
@@ -3831,7 +3831,7 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "507fc66314e0bf3f96c185b7de761f9051585f3d7feb224ee232c74cc254e6f2",
+      "sha256": "873d2fc0494f9b30c8c0d7ce9004c94f373bab0a79a6d48a10dae0814d78c063",
       "executable": false
     },
     "src/pier/import-kit.ts": {
@@ -4863,7 +4863,7 @@
       "executable": false
     },
     "src/ui/import-row-retention.tsx": {
-      "sha256": "c5d3c6c58f4ea65047b5e2e9e2ac6f9f1b05249195d6dde68d76ff9ff81aeb26",
+      "sha256": "2d18e2f6a7aeee0a65d2e97c94d453c55a4d52391abb33f4361e1775036a2995",
       "executable": false
     },
     "src/ui/import-source.tsx": {
@@ -5307,7 +5307,7 @@
       "executable": false
     },
     "tests/api/movein.test.mjs": {
-      "sha256": "0f00822a947a9d30673992ded327b7603402e6cb9a18cfe626c339fd7bcb5e97",
+      "sha256": "8e9dd4ac8024165e95aad1319df71bf42e688f555a9b5d61547d5c1cf4972907",
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {

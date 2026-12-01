@@ -26,15 +26,17 @@ export function incumbentSource(p: any) {
     const artifactHash = sha256(bytes);
     source.artifacts.push({ name, sha256: artifactHash, size: bytes.length, original: { status: 'available', base64: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) } });
     try {
-      const all = parseCSV(file.csv);
+      const sourceRows: number[] = [];
+      const all = parseCSV(file.csv, history ? sourceRows : undefined);
       if (all.length > 1002) fail('CSV_ROWS', 'At most 1000 data rows per export file.');
       const mixed = file.layout === 'fishbowl-purchase';
       if (mixed && (p.provider !== 'fishbowl' || file.kind !== 'purchaseOrders')) fail('CSV_LAYOUT', 'Fishbowl purchase layout requires a Fishbowl purchase-order file.');
       const header = all[0] ?? [];
       if (!mixed && (!header.length || new Set(header).size !== header.length || header.some(h => !h))) fail('CSV_HEADERS', 'Provide unique non-empty column names.');
       const rows: ExportRow[] = mixed ? fishbowlPurchase(all) : all.slice(1).map((cells, i) => {
-        if (cells.length !== header.length) fail('CSV_COLUMNS', `Row ${i + 2} has ${cells.length} cells; expected ${header.length}.`);
-        return { values: Object.fromEntries(header.map((h, n) => [h, cells[n]])), headers: header, row: i + 2 };
+        const row = history ? sourceRows[i + 1] : i + 2;
+        if (cells.length !== header.length) fail('CSV_COLUMNS', `Row ${row} has ${cells.length} cells; expected ${header.length}.`);
+        return { values: Object.fromEntries(header.map((h, n) => [h, cells[n]])), headers: header, row };
       });
       const allowed = moveInFields[file.kind];
       if (!allowed) fail('CSV_KIND', 'Choose the export content type.');
@@ -75,13 +77,13 @@ export function incumbentSource(p: any) {
         if (documentField && row.values['@record'] !== 'PO') documentLines.set(document, ordinal);
         const retainedReason = file.excludedRows?.[String(row.row)];
         if (retainedReason?.trim()) { excluded.push({ location, reason: text(retainedReason, 'Row retention reason'), original: row.values, ...(history ? { kind: file.kind } : {}) }); continue; }
-        if (row.values['@invalid']) { issue('UNMAPPED_ROW', 'Unrecognized Fishbowl record or missing PO/Item header.', location); continue; }
+        if (mixed && row.values['@invalid']) { issue('UNMAPPED_ROW', 'Unrecognized Fishbowl record or missing PO/Item header.', location); continue; }
         if (file.kind === 'archive') { excluded.push({ location, reason: text(file.archiveReason), original: row.values }); continue; }
-        if (row.values['@record'] === 'PO') continue;
+        if (mixed && row.values['@record'] === 'PO') continue;
         try {
           if (mixed && row.values.Status !== '20') fail('OPEN_DOCUMENT', 'Only issued Fishbowl POs (Status 20) may become expected receipts.');
           if (mixed && row.values.POItemTypeID !== '10') fail('UNSUPPORTED_ROW', 'Only Fishbowl purchase item type 10 maps to an open stock purchase line. Retain other line types separately.');
-          if (row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
+          if (!history && row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
           if (p.provider === 'inflow' && row.values.IsCancelled?.trim().toUpperCase() === 'TRUE') fail('OPEN_DOCUMENT', 'A cancelled inFlow line cannot become expected stock. Retain this row without importing it and record the cancellation.');
           if (row.values.PartType && row.values.PartType !== 'Inventory' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only inventory parts are supported in this opening-stock mapping.');
           if (row.values.ItemType && row.values.ItemType !== 'Stockable' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only stockable inFlow products are supported in this opening-stock mapping.');

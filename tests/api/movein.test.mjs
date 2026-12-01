@@ -251,10 +251,10 @@ test('Cin7 history uses the source calendar, retains optional fields, and reject
     files: [{
       name: 'shipments.csv', kind: 'shippedSales', blankBin: 'A1',
       columns: { key: 'Line', orderKey: 'Order', customerKey: 'Buyer', warehouse: 'Warehouse', itemKey: 'Product', date: 'Ship day', quantity: 'Amount', unit: 'UOM' },
-      archivedColumns: { 'Source memo': 'Retained for source reconciliation.' },
-      csv: 'Line,Order,Buyer,Warehouse,Product,Ship day,Amount,UOM,Source memo\n'
-        + 's-old,SO-01,Cedar Workshop,East,CAP-B,2026-09-18,50,ea,Outside the 30-day window\n'
-        + 's-new,SO-02,Cedar Workshop,East,CAP-B,2026-10-18,12,ea,Kept with original\n',
+      archivedColumns: { 'Source memo': 'Retained for source reconciliation.', InventoryStatus: 'Reviewed shipments are fulfilled.' },
+      csv: 'Line,Order,Buyer,Warehouse,Product,Ship day,Amount,UOM,InventoryStatus,Source memo\r\n'
+        + 's-old,SO-01,Cedar Workshop,East,CAP-B,2026-09-18,50,ea,Fulfilled,"Outside the\r\n30-day window"\r\n\r\n'
+        + 's-new,SO-02,Cedar Workshop,East,CAP-B,2026-10-18,12,ea,Fulfilled,Kept with original\r\n',
     }, {
       name: 'credits.csv', kind: 'salesCredits',
       columns: { key: 'Credit ID', saleKey: 'Line', date: 'Credit day', quantity: 'Amount', unit: 'UOM' },
@@ -264,6 +264,7 @@ test('Cin7 history uses the source calendar, retains optional fields, and reject
   assert.deepEqual(history.moveIn.historyPeriod, { from: '2024-10-18', through: '2026-10-18' });
   assert.equal(history.moveIn.coverage.find(c => c.column === 'Source memo').disposition, 'retained only');
   assert.equal(history.moveIn.sourceRows.find(r => r.mapped.key === 's-new').original['Source memo'], 'Kept with original');
+  assert.deepEqual(history.source.records.find(r => r.sourceId === 's-new').location, { artifact: 'shipments.csv', row: 5 });
   assert.equal(history.source.records.find(r => r.sourceId === 'c-new').payload.unit, 'ea');
   assert.match(history.reconciliation.salesHistory.find(r => r.sourceId === 'c-wrong').reason, /base unit/);
   const frozen = await freeze(h, history);
