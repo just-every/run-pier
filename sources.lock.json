@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c99395daf9aa6805a2a7d8edd060d3c2da10ddc83334a064b3fbda0c259f2077",
+      "sha256": "78c96f8813b444cc1afc8ab5f72b04dbbd055ea684ca58d21492f6dea6be17af",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f0fae2aa6f0ac1ef94e51565b17372622b8edf7e9e65e77e0e6db9a99ee595a3",
+      "sha256": "4da8b01b7567c434ebbfb265ea492b021c73c7dd6f41867ddff2e108e0097d4e",
       "executable": false
     },
     "DEMO.md": {
@@ -483,7 +483,7 @@
       "executable": false
     },
     "docs/orders.md": {
-      "sha256": "e1a3debe92c27d956da5439b057c481a75dbdc4dcb4f0f0aa6ba42d01595276e",
+      "sha256": "2ad2126e9ba98139f5d30392bf110e480d92fad5e26c6521b6a869b2ab4915ef",
       "executable": false
     },
     "docs/permissions.md": {
@@ -703,7 +703,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "965e6eedc9084cd0c2d035e9db38bc5f273d6378f154d6bd62b4aa601ebf92b9",
+      "sha256": "32550cfa33bdbd1f7572894167e219696aaa55e12ce9fe6ec321b2ac1146cba7",
       "executable": false
     },
     "packaging.json": {
@@ -3479,7 +3479,7 @@
       "executable": false
     },
     "src/pier/backorder-release.ts": {
-      "sha256": "30107556bad72c129d4ac9339427d69ff5175b0912ec5bb5d6f82e4706d2f2cb",
+      "sha256": "e755e277a9cd143d1f8616d4265fa72a81e9d5f65fdc80462385b270bd98e122",
       "executable": false
     },
     "src/pier/backorders.ts": {
@@ -5343,7 +5343,7 @@
       "executable": false
     },
     "tests/api/replenishment.test.mjs": {
-      "sha256": "9dd3e59629525bd5663dfe6af6dfb59fb937c7de8f6b2547afe9f720746655fc",
+      "sha256": "65868fd5a086f9b53dbe7adc63d6d18fcbecd86003405a5df9f621b84e4140a9",
       "executable": false
     },
     "tests/api/returns.test.mjs": {
@@ -5467,7 +5467,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "380a080223fe21b4fd1f79b3d5dbd956f9b4f64b53e33313a16985988a16d24a",
+      "sha256": "ce453d61bd6342a627688fb8d97dcdb8eec8ceb2878a4e6d7160d53e5ac7b13f",
       "executable": false
     },
     "tests/browser/open.spec.ts": {

@@ -76,7 +76,10 @@ export function receiptAllocationPreview(c: Context, receipt: Row, warehouse: st
 export function applyBackorderRelease(c: Context, release: Row) {
   for (const planned of release.orders) {
     const order = get(c.s, 'orders', planned.orderId); fresh(order, planned.version);
-    for (const allocation of planned.allocations) c.s.reservations.push({ ...allocation, id: allocation.id ?? id() });
+    for (const allocation of planned.allocations) {
+      allocation.id ??= id();
+      c.s.reservations.push({ ...allocation });
+    }
     order.version++;
   }
   return Object.assign(release, { status: 'released', releasedBy: c.actor.id, releasedAt: c.now, version: release.version + 1 });

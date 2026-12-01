@@ -895,6 +895,59 @@ test('warehouse stocktake blind tasks, zone review and retained adjustments at 1
   }
 })
 
+test('owners preview and pause automatic receipt allocations at 1440 and 390', async ({ page, context }) => {
+  const origin = await ownerEntry(page)
+  const command = async (type: string, payload: object) => {
+    const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
+    const body = await response.json()
+    expect(body.ok, JSON.stringify(body)).toBe(true)
+    return body.result
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const warehouse = `Allocation ${width} ${crypto.randomUUID().slice(0, 6)}`
+    const item = await command('item.save', { sku: warehouse, name: `Fasteners ${width}`, unit: 'each', packSize: '1' })
+    const bin = await command('location.save', { name: `${warehouse} bin`, warehouse, kind: 'bin' })
+    const supplier = await command('party.save', { name: `${warehouse} supplier`, kind: 'supplier' })
+    const customer = await command('party.save', { name: `${warehouse} customer`, kind: 'customer' })
+    const route = await command('routing.save', { source: 'manual', mode: 'fixed', shortage: 'hold', eligible: [warehouse] })
+    const preview = await command('routing.preview', { ruleId: route.id, version: route.version })
+    await command('routing.activate', { ruleId: route.id, version: preview.version })
+    const order = await command('order.create', { customerId: customer.id, promiseDate: '2026-12-07', lines: [{ itemId: item.id, quantity: '3' }] })
+    let po = await command('po.draft', { supplierId: supplier.id, destinationWarehouse: warehouse, promiseDate: '2026-12-07', reason: 'Allocation receipt', lines: [{ itemId: item.id, quantity: '2', price: '1' }] })
+    await command('po.approve', { poId: po.id, version: po.version })
+    po = await command('po.commit', { poId: po.id, version: po.version })
+
+    await page.goto(`${origin}/app#sales/${order.id}`)
+    await page.reload()
+    const form = section(page, 'Create receipt allocation rule')
+    await form.getByLabel('Automatic allocation warehouse', { exact: true }).selectOption(warehouse)
+    await submit(page, form, 'Save receipt allocation rule')
+    const rule = section(page, `Receipt allocation · ${warehouse}`)
+    await expect(rule.getByRole('button', { name: 'Enable reviewed rule' })).toHaveCount(0)
+    await submit(page, rule, 'Preview rule')
+    await expect(rule).toContainText('Promise date → Customer priority → Order date')
+    await submit(page, rule, 'Enable reviewed rule')
+    await expect(rule.getByText('Enabled', { exact: true })).toBeVisible()
+
+    const reference = `${warehouse} delivery`
+    await command('receipt.create', { poId: po.id, supplierReference: reference, lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '2', cost: '1' }] })
+    await page.reload()
+    const review = section(page, `Receipt allocation review · ${reference}`)
+    await expect(review.getByText('Scheduled', { exact: true })).toBeVisible()
+    await expect(review.getByRole('row').filter({ hasText: order.reference })).toContainText('2 each')
+    await submit(page, rule, 'Pause rule')
+    await expect(rule.getByText('Paused', { exact: true })).toBeVisible()
+    await expect(review).toContainText('Needs review')
+    await expect(review).toContainText('Human review required')
+    await assertNativeWidth(page)
+    await review.scrollIntoViewIfNeeded()
+    if (shots) await page.screenshot({ path: join(shots, `${width}-automatic-receipt-review.png`) })
+    await submit(page, review, 'Release reviewed backorders')
+    await expect(review.getByText('released', { exact: true })).toBeVisible()
+  }
+})
+
 test('ranked receipt fill lists release once and transfer arrival dates remain reviewed at 1440 and 390', async ({ page, context }) => {
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => { const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } }); const body = await response.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result }
