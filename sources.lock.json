@@ -5631,7 +5631,7 @@
       "executable": false
     },
     "tests/browser/open.spec.ts": {
-      "sha256": "cf4cd7acdbfbd8c5a2881a09125edd4a15a7c27b5ae7436b994c2e328b4038b7",
+      "sha256": "7a874853c209b65087928f597ec35dc5d9078f2bde6f8a65cc3aaea673b66d94",
       "executable": false
     },
     "tests/browser/operational-exceptions.spec.ts": {

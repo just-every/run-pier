@@ -52,6 +52,7 @@ test('OPEN-001: all product areas remain open with three warehouses and 25 staff
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(`${origin}/app#channels`); await page.reload()
     const row = page.locator('.channel-setup-row').filter({ hasText: 'Wholesale store paused' })
+    await row.waitFor({ state: 'visible' })
     await expect(row.getByRole('button', { name: 'Enable Wholesale store paused', exact: true })).toBeVisible()
     await expect(row.getByText('Provider costs.', { exact: false })).toBeVisible()
     if (shots) await row.screenshot({ path: join(shots, `${width}-open-paused.png`) })
