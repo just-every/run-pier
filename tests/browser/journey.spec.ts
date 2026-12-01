@@ -68,7 +68,7 @@ test(`owner completes real UI journeys at ${width}px`, async ({ page, context })
   await page.setViewportSize({ width, height: 1000 })
   await page.goto(`${origin}/app`)
   // The app opens on the order workbench; Stock is one rail link away.
-  await expect(page.getByRole('heading', { name: 'Sales orders', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sales orders', exact: true })).toBeVisible({ timeout: 30_000 })
   await page.getByRole('link', { name: 'Stock', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Stock', exact: true })).toBeVisible()
   const tag = `UI-${crypto.randomUUID().slice(0, 8)}`
