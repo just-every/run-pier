@@ -10,6 +10,74 @@ function signature(request, secret) {
 }
 async function schedule(h) { assert.equal((await (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '* * * * *' })).outcome, 'ok'); }
 
+const stockScope = { name: 'Stock receiver', destination: 'https://receiver.example.com/stock', events: ['stock.changed'], fields: ['quantity', 'available'], secret: signingSecret };
+const subscriptionVersion = s => ({ subscriptionId: s.id, version: s.version });
+const approval = s => ({ ...subscriptionVersion(s), destination: s.destination, fields: s.fields, previewDigest: s.preview.digest, confirm: true });
+const previewStock = (h, s, b) => h.command('webhook.preview', { ...subscriptionVersion(s), itemId: b.item.id, locationId: b.source.id, status: 'sellable' });
+
+test('signed stock notifications share committed bin events, project quantities and stop on revocation', async t => {
+  const edge = receiver('/stock'), h = await installation(edge); t.after(() => h.close());
+  const b = await basics(h), po = await buy(h, b, '20');
+  let subscription = await h.command('webhook.save', stockScope);
+  await h.command('webhook.preview', { ...subscriptionVersion(subscription), itemId: b.item.id, locationId: b.transit.id, status: 'sellable' }, { error: 'WEBHOOK_STOCK' });
+  subscription = await previewStock(h, subscription, b);
+  const labels = { sku: 'BOLT', bin: 'A1', warehouse: 'North', unit: 'each' };
+  assert.deepEqual(subscription.preview.payload.data, { ...labels, quantity: '0', available: '0' });
+  await receive(h, b, po, '12.5');
+  await h.command('webhook.approve', approval(subscription), { error: 'WEBHOOK_APPROVAL' });
+  subscription = await previewStock(h, subscription, b);
+  assert.deepEqual(subscription.preview.payload.data, { ...labels, quantity: '12.5', available: '12.5' });
+  await h.command('webhook.approve', { ...approval(subscription), fields: ['quantity', 'available', 'reserved'] }, { error: 'WEBHOOK_APPROVAL' });
+  subscription = await h.command('webhook.approve', approval(subscription));
+  assert.deepEqual((await h.state()).webhookEvents, []);
+  assert.equal(edge.requests.length, 0);
+
+  const commandId = randomUUID(), payload = orderPayload(b);
+  await h.command('order.create', payload, { commandId });
+  const replay = await h.request('/api/pier/commands', { method: 'POST', body: { commandId, type: 'order.create', payload } });
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).replayed, true);
+  let state = await h.state();
+  assert.equal(state.webhookEvents.length, 1);
+  assert.equal(state.webhookDeliveries.length, 1);
+  const queued = state.webhookDeliveries[0];
+  assert.equal(queued.status, 'queued');
+  const feedResponse = await h.request('/api/pier/stock-changes?consumer=webhook-test');
+  assert.equal(feedResponse.status, 200);
+  const feed = (await feedResponse.json()).events.find(event => event.eventId === queued.eventId);
+  assert.ok(feed);
+  assert.equal(feed.reserved, '2');
+  await h.restart(); await schedule(h); await h.command('webhook.process', {});
+  assert.equal(edge.requests.length, 1);
+  const request = edge.requests[0];
+  assert.equal(request.headers['x-pier-signature'], signature(request, signingSecret));
+  assert.equal(request.headers['x-pier-event-id'], feed.eventId);
+  assert.equal(request.body, queued.body);
+  assert.deepEqual(JSON.parse(request.body), {
+    id: feed.eventId, schema: 'pier-stock-webhook-v1', type: 'stock.changed', occurredAt: feed.at,
+    source: { itemId: b.item.id, locationId: b.source.id, status: 'sellable', commandId },
+    data: { ...labels, quantity: '12.5', available: '10.5' },
+  });
+  let delivered = (await h.state()).webhookDeliveries.find(row => row.id === queued.id);
+  assert.equal(delivered.status, 'delivered');
+  assert.equal(delivered.attempts[0].httpStatus, 204);
+
+  edge.outcome = 'failed';
+  await h.command('order.create', orderPayload(b));
+  await h.command('webhook.process', {});
+  const failed = (await h.state()).webhookDeliveries.find(row => row.status === 'failed');
+  assert.equal(failed.attempts[0].httpStatus, 422);
+  const recovered = await h.command('webhook.recover', { deliveryId: failed.id, version: failed.version, resolution: 'receiver-confirmed-not-accepted', reason: 'Fixture receiver confirmed rejection', confirm: true });
+  assert.equal(recovered.status, 'queued');
+  await h.command('webhook.revoke', subscriptionVersion(subscription));
+  await h.command('order.create', orderPayload(b));
+  await h.command('webhook.process', {}); await schedule(h);
+  assert.equal(edge.requests.length, 2);
+  state = await h.state();
+  assert.equal(state.webhookEvents.length, 2);
+  assert.equal(state.webhookDeliveries.find(row => row.id === failed.id).status, 'revoked');
+});
+
 test('signed order notifications retain exact source bytes through rotation, replay, restart and revocation', async t => {
   const edge = receiver(), h = await installation(edge); t.after(() => h.close());
   const b = await basics(h); await receive(h, b, await buy(h, b, '10'), '10');
@@ -95,7 +163,7 @@ test('owner-only preview and exact scope approval refuse overreach and revoked a
   const edge = receiver(), h = await installation(edge); t.after(() => h.close());
   const b = await basics(h), order = await h.command('order.create', orderPayload(b));
   const beforeScopeRefusals = await h.state(), original = business(beforeScopeRefusals);
-  for (const change of [{ fields: ['customer'] }, { events: ['stock.changed'] }, { action: 'po.approve' }, { destination: 'http://127.0.0.1/private' }, { destination: 'https://127.0.0.1/private' }, { destination: 'https://receiver.example.com/orders?credential=private' }]) {
+  for (const change of [{ fields: ['customer'] }, { events: ['stock.changed'] }, { events: ['order.changed', 'stock.changed'] }, { events: ['shipment.changed'] }, { action: 'po.approve' }, { destination: 'http://127.0.0.1/private' }, { destination: 'https://127.0.0.1/private' }, { destination: 'https://receiver.example.com/orders?credential=private' }]) {
     await h.command('webhook.save', { name: 'Refused', destination: 'https://receiver.example.com/orders', fields: ['status'], secret: signingSecret, ...change }, { error: Object.hasOwn(change, 'destination') ? 'WEBHOOK_DESTINATION' : 'WEBHOOK_SCOPE' });
   }
   const afterScopeRefusals = await h.state();

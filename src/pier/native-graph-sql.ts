@@ -43,8 +43,8 @@ const tables = [
   {
     name: "pier_records",
     columns: ["kind", "id", "version", "data"],
-    rows: (g: Graph) =>
-      g.records.map((x) => [
+    rows: ({ records }: Pick<Graph, "records">) =>
+      records.map((x) => [
         x.kind,
         x.data.id,
         x.data.version,
@@ -153,15 +153,22 @@ export function writeGraph(graph: Graph): D1Sql[] {
       "DELETE FROM pier_reservations WHERE id IN(SELECT value FROM json_each(?))",
       JSON.stringify(graph.removedReservationIds),
     ),
-    ...tables.flatMap((table) =>
-      rowGroups(table.rows(graph)).map(({ rows, direct }) =>
-        sql(
-          `INSERT INTO ${table.name}(${table.columns.join(",")}) ${direct ? `VALUES(${table.columns.map(() => "?").join(",")})` : `SELECT ${table.columns.map((_, index) => extracted(index)).join(",")} FROM json_each(?) expected WHERE true`}${table.name === "pier_records" ? " ON CONFLICT(kind,id) DO UPDATE SET version=excluded.version,data=excluded.data" : ""}`,
-          ...(direct ? rows[0] : [JSON.stringify(rows)]),
-        ),
-      ),
-    ),
+    ...tables.flatMap(table => writeRows(table, table.rows(graph))),
   ];
+}
+
+function writeRows(table: typeof tables[number], values: unknown[][]): D1Sql[] {
+  return rowGroups(values).map(({ rows, direct }) =>
+    sql(
+      `INSERT INTO ${table.name}(${table.columns.join(",")}) ${direct ? `VALUES(${table.columns.map(() => "?").join(",")})` : `SELECT ${table.columns.map((_, index) => extracted(index)).join(",")} FROM json_each(?) expected WHERE true`}${table.name === "pier_records" ? " ON CONFLICT(kind,id) DO UPDATE SET version=excluded.version,data=excluded.data" : ""}`,
+      ...(direct ? rows[0] : [JSON.stringify(rows)]),
+    ),
+  );
+}
+
+export function writeGraphRecords(records: Graph["records"]): D1Sql[] {
+  const table = tables[0];
+  return writeRows(table, table.rows({ records }));
 }
 
 export function checkGraphValues(graph: Graph) {
