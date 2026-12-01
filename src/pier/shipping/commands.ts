@@ -36,6 +36,7 @@ export async function shipping(c: Context, type: string, p: any, env: Bindings):
   if (type === 'shipping.prepare') {
     const pack = get(c.s, 'packs', p.packId);
     if (pack.status !== 'packed') fail('PACK_STATE', 'Mark the order packed before preparing its labels.');
+    if (pack.cartons.some((r: any) => r.externalTracking)) fail('LABELS', 'Clear the external tracking at the pack station before preparing EasyPost labels for this pack.');
     const carton = pack.cartons.find((r: any) => r.number === Number(p.carton));
     if (!carton) fail('CARTON', 'Choose a measured carton from this pack.');
     const existing = c.s.shippingJobs.find(j => j.packId === pack.id && j.carton === carton.number);

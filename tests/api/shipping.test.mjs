@@ -11,6 +11,7 @@ test('packed order → verified rates → label → emailed tracking → deliver
   await h.command('shipping.save', { apiKey: 'synthetic-pier-321', webhookSecret: 'synthetic-pier-323', mode: 'test', fromAddress: { ...destination, name: 'Pier warehouse' } });
   const { order, pack, payload } = await packedOrder(h);
   let job = await h.command('shipping.prepare', { packId: pack.id, carton: 1, address: destination, email: 'buyer@example.test' });
+  await h.command('pack.tracking', { ...payload, carton: 1, version: pack.version, carrier: 'USPS', trackingCode: '00001234' }, { error: 'LABELS' });
   edge.redirectNext();
   await h.command('shipping.verify', { jobId: job.id, version: job.version }, { error: 'TRANSACTION' });
   assert.deepEqual(edge.unapproved, [], 'an upstream redirect cannot send approved customer address data to another destination');

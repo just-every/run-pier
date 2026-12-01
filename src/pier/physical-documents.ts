@@ -1,4 +1,5 @@
 import type { Actor, Row, State } from './model';
+import { externalParcelTracking } from './floor/parcel-tracking';
 
 /** Operational projections are positive field lists, never commercial copies. */
 export const pickFields = (row: Row, keys: string[]) => Object.fromEntries(
@@ -36,7 +37,11 @@ export function physicalDocuments(s: State, actor: Actor, locations: Row[]) {
   const packs = s.packs.filter(pack => orderIds.has(pack.orderId) && waveIds.has(pack.waveId))
     .map(pack => pickFields(pack, ['waveId', 'orderId', 'tote', 'cartons', 'status', 'packedAt', 'shipmentId', 'mergedZones']));
   const shipments = s.shipments.filter(shipment => orderIds.has(shipment.orderId) && shipment.lines.every((line: any) => (line.reservations ?? []).every((link: any) => ids.has(link.locationId))))
-    .map(shipment => pickFields(shipment, ['orderId', 'barcode', 'warehouse', 'reference', 'lines', 'waveId', 'packId']));
+    .map(shipment => {
+      const tracking = externalParcelTracking(shipment.tracking);
+      return { ...pickFields(shipment, ['orderId', 'barcode', 'warehouse', 'reference', 'lines', 'waveId', 'packId']),
+        ...(tracking.length ? { tracking: structuredClone(tracking) } : {}) };
+    });
   return { orders, purchaseOrders, receivings, receipts, waves, packs, shipments,
     carriers: s.carriers.filter(carrier => warehouseAllowed(carrier.warehouse)).map(carrier => pickFields(carrier, ['name', 'warehouse', 'dock', 'cutoff', 'timeZone'])),
     receivingIds, orderIds, waveIds };

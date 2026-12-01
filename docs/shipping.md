@@ -1,5 +1,21 @@
 # Shipping packed orders
 
+## Parcels labelled outside Pier
+
+In **Floor → Pack**, mark the order packed, then save the carrier and tracking
+number from the external label on each applicable carton. Use the name printed
+on the label and keep any leading zeros in the tracking number. To remove an
+entry before dispatch, clear both fields and save. External tracking is available
+on packs without EasyPost shipping records.
+
+After staff confirm physical dispatch, the carton tracking appears under
+**Shipped from the pack station** and in **Shipments and returns** on the sales
+order. **Copy tracking notice** gives staff a customer-ready message for that
+shipment, including when the order ships in parts. Staff can paste it into their
+own message to the customer.
+
+## EasyPost labels
+
 Open **Floor → Shipping** (`/app#floor/shipping`). Setup works on an empty install.
 The owner saves the ship-from address and an EasyPost **Test API key** (`EZTK…`).
 No EasyPost account or carrier credentials are included with Pier. Activate UPS

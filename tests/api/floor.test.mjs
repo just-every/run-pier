@@ -1,7 +1,8 @@
 import { inboundNotice } from './inbound-asn-fixture.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
-import { installation, parse } from "./harness.mjs";
+import { basics, buy, installation, parse, receive } from "./harness.mjs";
+import { destination } from "./shipping-fixtures.mjs";
 
 // The warehouse floor through the public command door: scan-to-receive with an
 // over and a short line, a pick wave whose wrong scans are refused and whose
@@ -9,6 +10,64 @@ import { installation, parse } from "./harness.mjs";
 // day's dispatch summary and close. Barcodes and names are synthetic.
 const zone = "America/Chicago";
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+test("external carton tracking survives a partial dispatch and a retry after restart", async (t) => {
+  const h = await installation();
+  t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, "3"), "3");
+  const order = await h.command("order.create", { customerId: b.customer.id, warehouse: "North", lines: [{ itemId: b.item.id, quantity: "4" }] });
+  const carrier = await h.command("carrier.save", { name: "Parcel pickup", warehouse: "North", dock: "Dock A", cutoff: "16:00", timeZone: zone });
+  const wave = await h.command("wave.release", { carrierId: carrier.id, orderIds: [order.id] });
+  const payload = { waveId: wave.id, orderId: order.id };
+  await h.command("pick.scan", { waveId: wave.id, lineId: wave.lines[0].id, binCode: b.source.name, itemCode: b.item.barcode, quantity: "2" });
+  for (const carton of [1, 2]) {
+    if (carton > 1) await h.command("pack.carton", payload);
+    await h.command("pack.scan", { ...payload, code: b.item.barcode });
+    await h.command("pack.measure", { ...payload, carton, weight: "1", length: "8", width: "6", height: "4" });
+  }
+  const packed = await h.command("pack.close", payload);
+  const first = { ...payload, version: packed.version, carton: 1, carrier: " USPS ", trackingCode: " 00001234 " };
+  const before = await h.state();
+  await h.command("pack.tracking", { ...first, carton: 3 }, { error: "CARTON" });
+  await h.command("pack.tracking", { ...first, carrier: "" }, { error: "TRACKING" });
+  await h.command("pack.tracking", { ...first, trackingCode: "123\n456" }, { error: "TRACKING" });
+  assert.deepEqual((await h.state()).packs, before.packs);
+  let pack = await h.command("pack.tracking", first);
+  await h.command("pack.tracking", first, { error: "STALE" });
+  await h.command("shipping.prepare", { packId: pack.id, carton: 2, address: destination, email: "buyer@example.test" }, { error: "LABELS" });
+  const second = { ...payload, carton: 2, carrier: "Local Parcel", trackingCode: "XY-56" };
+  pack = await h.command("pack.tracking", { ...second, version: pack.version });
+  pack = await h.command("pack.tracking", { ...second, version: pack.version, carrier: "", trackingCode: "" });
+  assert.equal(pack.cartons[1].externalTracking, undefined);
+  pack = await h.command("pack.tracking", { ...second, version: pack.version });
+  const labelled = await h.state();
+  assert.deepEqual(labelled.movements, before.movements);
+  assert.deepEqual(labelled.reservations, before.reservations);
+  assert.deepEqual(labelled.shipments, []);
+  assert.deepEqual(labelled.shippingJobs, []);
+
+  const dispatch = { ...payload, shipmentReference: "Outside handoff" }, commandId = crypto.randomUUID();
+  const shipped = await h.command("pack.dispatch", dispatch, { commandId });
+  await h.restart();
+  assert.deepEqual(await h.command("pack.dispatch", dispatch, { commandId }), shipped);
+  await h.command("pack.dispatch", dispatch, { error: "PACK_STATE" });
+  await h.command("pack.tracking", { ...first, version: shipped.version }, { error: "PACK_STATE" });
+  const state = await h.invariant();
+  assert.equal(state.shipments.length, 1);
+  const shipment = state.shipments[0];
+  assert.equal(shipment.id, shipped.shipmentId);
+  assert.equal(shipment.lines[0].quantity, "2");
+  assert.deepEqual(shipment.tracking, [
+    { source: "external", carton: 1, carrier: "USPS", trackingCode: "00001234" },
+    { source: "external", carton: 2, carrier: "Local Parcel", trackingCode: "XY-56" },
+  ]);
+  assert.equal(shipment.deliveryStatus, undefined);
+  const line = state.orders.find(row => row.id === order.id).lines[0];
+  assert.deepEqual([line.dispatched, line.reserved, line.backorder], ["2", "1", "1"]);
+  assert.equal(state.positions.find(position => position.locationId === b.source.id).quantity, "1");
+  assert.deepEqual(state.movements.filter(movement => movement.documentId === shipment.id).map(movement => movement.quantity), ["-2000000"]);
+});
 
 test("warehouse floor: receive, wave pick, pack and dispatch summary", async (t) => {
   const h = await installation();
