@@ -118,6 +118,7 @@ test('retailer 850 through line decisions, packed SSCC ASN and shipped invoice o
   await h.restart();
   let ediHealth = (await (await h.request('/api/pier/integrations')).json()).connectors.find(row => row.id === partner.id);
   assert.equal(ediHealth.uncertain, 1);
+  assert.equal(ediHealth.lastSuccessfulSync, state.ediDocuments.find(doc => doc.id === invoice.id).sentAt);
   assert.ok(ediHealth.effects.some(row => row.id === uncertain.id && row.state === 'uncertain'));
   assert.ok(ediHealth.attempts.some(row => row.operation === 'provider.edi.send' && row.outcome === 'uncertain'));
   assert.ok(!JSON.stringify(ediHealth).includes('synthetic-network-edge-token'));
@@ -264,6 +265,11 @@ test('owner records external 855 and 856 sends with the bridge disabled and reta
   assert.equal(state.shipments.length, 0, 'recording an ASN transmission must not dispatch stock');
   assert.equal(state.packs.find(row => row.id === pack.id).status, 'packed');
   assert.deepEqual(outbound, []);
+
+  const health = (await (await h.request('/api/pier/integrations')).json()).connectors.find(row => row.id === partner.id);
+  assert.equal(health.lastSuccessfulRequest, null);
+  assert.equal(health.lastSuccessfulSync, null);
+  for (const doc of [sent, sentAsn]) assert.equal(health.effects.find(effect => effect.id === doc.id).state, 'resolved');
 
   const exported = await (await h.request('/api/pier/export')).json();
   assert.deepEqual(exported.ediDocuments, state.ediDocuments);
