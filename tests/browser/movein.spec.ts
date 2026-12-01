@@ -4,7 +4,7 @@ import { ownerEntry } from './session'
 
 test('owners preview, approve and replay an original Cin7 Core workbook on mobile and desktop', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 })
-  await ownerEntry(page)
+  const origin = await ownerEntry(page)
   await page.getByRole('link', { name: 'Imports', exact: true }).click()
   const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/movein/cin7-core/${name}`, import.meta.url))
   const name = 'Product Availability.xlsx'
@@ -47,11 +47,14 @@ test('owners preview, approve and replay an original Cin7 Core workbook on mobil
       await batch.getByLabel('Review reason / evidence').fill('Checked the stock workbook, archive rows and independent controls.')
       const review = commandResponse()
       await batch.getByRole('button', { name: 'Record review' }).click()
-      expect((await (await review).json()).result.status).toBe(stage)
+      const outcome = await (await review).json()
+      expect(outcome.ok, outcome.error?.message).toBe(true)
+      expect(outcome.result.status).toBe(stage)
+      await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false')
     }
     await batch.getByRole('button', { name: /Commit frozen version/ }).click()
     await expect(batch.getByRole('heading', { name: 'cin7-core Committed' })).toBeVisible()
-    const state = await (await page.request.get('/api/pier/state')).json()
+    const state = await (await page.request.get(`${origin}/api/pier/state`)).json()
     expect(state.positions).toHaveLength(12)
     expect(state.movements).toHaveLength(12)
   }
