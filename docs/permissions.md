@@ -8,7 +8,7 @@ the atomic admission that writes stock, documents, audit and a successful result
 | Role | Business reads | Changes |
 | --- | --- | --- |
 | Owner | Complete business records, originals, typed fields, financial views and exports | Current owner commands and explicit provider approvals |
-| Purchasing | Physical stock, supplier identities and purchasing cost evidence | Purchase preparation and exact human approval, subject to owner spend routing |
+| Purchasing | Physical stock, supplier identities, purchasing cost evidence and supplier invoice matching | Purchase preparation and exact human approval, subject to owner spend routing, and supplier invoice review and credit release |
 | Sales and Sales operations | Physical stock, basic customer identities, sales orders and customer prices | Native sales orders and quotes, subject to exact quote approval |
 | Warehouse | Physical stock and operational receipt, pick, pack and dispatch records | Existing warehouse commands; an explicit physical grant narrows the operations below |
 | Finance | Physical stock | No new financial authority; receivables remain owner-only |

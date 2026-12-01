@@ -67,7 +67,7 @@ function SupplierBillMatch({ state, bill }: Pick<Props, 'state'> & { bill: Recor
     {bill.holdReason && <p><strong>Held:</strong> {bill.holdReason}</p>}
     {bill.approval && <p className="muted">Approved {day(bill.approval.at)} by {state.actor.id === bill.approval.actorId ? 'you' : bill.approval.actorId}. The approval retains the exact invoice and evidence reviewed. Current receipt matching above follows later receipts and reversals.</p>}
     {bill.books?.billId && <p><PantryPaymentLink state={state} />. Find {records(state, 'bookJobs').find(job => job.kind === 'bill' && job.sourceId === bill.id)?.reference} under Bills; record payment under Payments, then Sync now in Pier.</p>}
-    {bill.books && <p>Pantry: {words(bill.books.status)}{bill.books.billId ? ` · ${bill.books.billId}` : ''}. Paid <Amount value={bill.books.paid} unknown="Not checked" /> USD · Open <Amount value={bill.books.open} unknown="Not checked" /> USD.</p>}
+    {bill.books && (state.actor.role === 'owner' ? <p>Pantry: {words(bill.books.status)}{bill.books.billId ? ` · ${bill.books.billId}` : ''}. Paid <Amount value={bill.books.paid} unknown="Not checked" /> USD · Open <Amount value={bill.books.open} unknown="Not checked" /> USD.</p> : <p>Pantry: {words(bill.books.status)}</p>)}
   </>
 }
 

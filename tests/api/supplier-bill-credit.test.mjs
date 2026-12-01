@@ -49,9 +49,22 @@ test('BUY-004: a buyer releases the reviewed shortfall credit once and leaves la
   assert.equal(entered.status, 303);
   const as = entered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   const session = await (await pier.request('/auth/session', { as })).json();
+  const memberState = async () => {
+    const response = await pier.request('/api/pier/state', { as });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
   await pier.command('role.set', { operatorId: session.operator.id, role: 'warehouse' });
+  assert.deepEqual((await memberState()).supplierBills, []);
   await pier.command('supplierBill.releaseWithCredit', payload, { as, error: 'FORBIDDEN' });
+  await pier.command('role.set', { operatorId: session.operator.id, role: 'buyer', visibility: { costs: false } });
+  assert.deepEqual((await memberState()).supplierBills, []);
+  await pier.command('supplierBill.releaseWithCredit', payload, { as, error: 'VISIBILITY' });
   await pier.command('role.set', { operatorId: session.operator.id, role: 'buyer' });
+  const review = (await memberState()).supplierBills.find(row => row.id === bill.id);
+  assert.deepEqual(review.creditOffer, bill.creditOffer);
+  assert.equal(review.match.receiptEvidence, held.match.receiptEvidence);
+  assert.equal((await pier.request('/api/pier/books/export.csv', { as })).status, 403);
   await pier.command('supplierBill.releaseWithCredit', { ...payload, amount: '83.99' }, { as, error: 'SUPPLIER_BILL_CREDIT' });
   await pier.command('supplierBill.releaseWithCredit', { ...payload, receiptEvidence: 'stale' }, { as, error: 'SUPPLIER_BILL_STALE' });
   const before = await pier.state();
@@ -62,6 +75,12 @@ test('BUY-004: a buyer releases the reviewed shortfall credit once and leaves la
   const released = await pier.command('supplierBill.releaseWithCredit', payload, { as, commandId });
   assert.deepEqual(await pier.command('supplierBill.releaseWithCredit', payload, { as, commandId }), released);
   assert.equal(released.approval.actorId, session.operator.id);
+  assert.equal(released.approval.supplier, undefined);
+  assert.equal(released.approval.purchaseOrder, undefined);
+  const buyerState = await memberState();
+  assert.deepEqual(buyerState.supplierBills.find(row => row.id === bill.id).shortfallCredit, released.shortfallCredit);
+  assert.deepEqual(buyerState.bookConnections, []);
+  assert.deepEqual(buyerState.bookJobs, []);
   assert.equal(released.status, 'approved');
   assert.equal(released.readyToPay, true);
   assert.equal(released.total, '2100.000000000000');

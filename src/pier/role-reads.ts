@@ -1,10 +1,23 @@
-import { collections, Problem, positions, type Actor, type State } from './model';
+import { collections, Problem, positions, type Actor, type Row, type State } from './model';
 import { physicalState, scoped } from './permissions';
 import { costsVisible, pricesVisible } from './role-visibility';
 import { stockPosition } from './stock-position';
 import { floorState } from './floor';
 import { pickFields } from './physical-documents';
 import { orderView } from './orders';
+
+/** Purchasing can review the invoice and match without opening owner ledger or party records. */
+function buyerBill(bill: Row) {
+  return {
+    ...pickFields(bill, [
+      'poId', 'supplierId', 'reference', 'date', 'currency', 'lines', 'freight', 'tax', 'total',
+      'quantityTolerancePercent', 'priceTolerancePercent', 'documents', 'documentHistory', 'status', 'holdReason',
+      'match', 'creditOffer', 'shortfallCredit', 'received', 'readyToPay', 'currentReceiptEvidence',
+    ]),
+    approval: bill.approval ? pickFields(bill.approval, ['actorId', 'at', 'sequence', 'match']) : null,
+    books: bill.books ? pickFields(bill.books, ['status', 'received', 'readyToPay', 'checkedAt']) : undefined,
+  };
+}
 
 const denied = (actor: Actor) => { throw new Problem(scoped(actor) ? 'SCOPE' : 'FORBIDDEN', 'This private door requires wider current authority.', null, 403); };
 export function admitRead(actor: Actor, url: URL) {
@@ -40,6 +53,7 @@ export function roleState(full: State, actor: Actor, view: any) {
       output.parties = full.parties.filter(party => party.kind === 'supplier').map(party => pickFields(party, ['kind', 'name', 'email']));
       if (costsVisible(actor)) {
         for (const key of ['purchaseOrders', 'supplierItems', 'receipts', 'supplierReturns', 'replenishmentExceptions', 'replenishmentPolicies', 'replenishmentSettings', 'slowStockPolicies', 'slowStockExceptions'] as const) output[key] = view[key];
+        output.supplierBills = view.supplierBills.map(buyerBill);
         output.forecasts = view.forecasts;
         output.reorder = view.reorder;
       } else if (actor.role === 'agent') {
@@ -72,6 +86,9 @@ export function commandProjection(value: any, actor: Actor): any {
   if (actor.role === 'owner' || !value || typeof value !== 'object') return value;
   if (value.kind === 'supplier-substitutes') return pickFields(value, ['kind', 'status', 'preparation']);
   if (Array.isArray(value)) return value.map(entry => commandProjection(entry, actor));
+  if (costsVisible(actor) && value.ok === true && value.result?.poId && typeof value.result.match?.receiptEvidence === 'string') {
+    value = { ...value, result: buyerBill(value.result) };
+  }
   if (!costsVisible(actor) && Array.isArray(value.lines) && (value.supplierId || value.poId)) value = {
     ...pickFields(value, ['reference', 'supplierId', 'approved', 'status', 'promiseDate', 'destinationWarehouse', 'poId', 'supplierReference', 'receivingId', 'variance', 'overReason']),
     lines: value.lines.map((line: any) => pickFields(line, ['itemId', 'poLineId', 'locationId', 'quantity', 'received', 'movementId', 'trace'])),

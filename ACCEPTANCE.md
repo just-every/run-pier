@@ -692,7 +692,7 @@ Core · target · **partial**
 
 Core · target · **partial**
 
-**Requirement.** Purchasing staff match POs, receipts, supplier invoices and bills of lading by item, unit, quantity, price, freight and tax. Tolerances route discrepancies for approval before accounting posting. Before approving an invoice, a buyer can record the supplier's credit memo for unreceived units and release the receipt-backed balance to Pantry, keeping the original invoice, credit and receipt evidence. Scorecards use actual confirmed versus received dates, fill rate, defects and price changes, retaining exclusions and source documents rather than model-invented ratings. Scorecard measures, source matching and freight and tax accounting are defined in [the contract mechanism notes](docs/contract/mechanism.md#buy-004).
+**Requirement.** Purchasing staff match POs, receipts, supplier invoices and bills of lading by item, unit, quantity, price, freight and tax. Tolerances route discrepancies for approval before accounting posting. Before approving an invoice, a buyer with purchasing cost access can record the supplier's credit memo for unreceived units and release the receipt-backed balance to Pantry, keeping the original invoice, credit and receipt evidence. Scorecards use actual confirmed versus received dates, fill rate, defects and price changes, retaining exclusions and source documents rather than model-invented ratings. Scorecard measures, source matching and freight and tax accounting are defined in [the contract mechanism notes](docs/contract/mechanism.md#buy-004).
 
 **Acceptance.**
 1. Attach an invoice/BOL with a wrong pack and freight line, compare against a partial receipt and PO, resolve the discrepancy and post only the approved bill.
