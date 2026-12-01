@@ -37,6 +37,11 @@ export function admitPhysicalCommand(s: State, actor: Actor, locations: State['l
     if (!documents.orderIds.has(p.orderId)) denied();
     return;
   }
+  if (['shipping.freight.pack', 'shipping.freight.discardDraft', 'shipping.freight.pickup'].includes(type)) {
+    const pack = s.packs.find(pack => pack.id === p.packId);
+    if (!pack || !documents.orderIds.has(pack.orderId) || !documents.waveIds.has(pack.waveId)) denied();
+    return;
+  }
   if (type === 'wave.release') {
     if (!documents.carriers.some(carrier => carrier.id === p.carrierId) || !Array.isArray(p.orderIds) || !p.orderIds.every((id: string) => documents.orderIds.has(id))) denied();
     // Pick sequencing and short-pick routing can inspect every bin in the wave.

@@ -1,6 +1,10 @@
 # Shipping packed orders
 
-Open **Floor → Shipping** (`/app#floor/shipping`). Setup works on an empty install.
+Open **Floor → Shipping** (`/app#floor/shipping`) for parcel labels or manual pallet freight.
+
+## Parcel labels
+
+Parcel setup works on an empty install.
 The owner saves the ship-from address and an EasyPost **Test API key** (`EZTK…`).
 No EasyPost account or carrier credentials are included with Pier. Activate UPS
 and FedEx carrier accounts in EasyPost to receive those services. When ready for
@@ -43,6 +47,30 @@ request checks it. ShipStation is not implemented.
    events update the order and shipment. Delivery of every carton closes the
    shipment; an old or duplicate notification cannot reopen a delivered carton.
 
+## Manual pallet freight
+
+1. Mark the order packed in Floor → Pack. In Shipping, select the packed order
+   and open **Set up pallet freight** before creating any parcel shipping records.
+2. Assign each carton to a pallet. Enter each loaded pallet’s weight in pounds
+   and dimensions in inches. Warehouse staff can save this manifest for the owner.
+   The owner saves the carrier’s USD quote, SCAC, PRO number, scheduled pickup
+   date, addresses, commodity, NMFC number and freight class, plus any agreed
+   accessorials.
+3. The owner chooses **Open VICS bill of lading** and prints the saved PDF from
+   the browser. It shows the carton and pallet counts, weights, and a pallet
+   manifest supplement.
+   The carrier and shipper sign at handoff.
+4. Select **Confirm carrier pickup** after handing over the pallets. Pier
+   dispatches the packed cartons against their existing reservations and records
+   one shipment under the PRO number. The pallet record remains in Previous
+   pallet freight. Saving a quote or opening the PDF leaves the stock reserved.
+
+Warehouse staff can prepare pallets and confirm pickup within their warehouse
+grants. The freight quote, addresses and full bill of lading stay with the owner.
+Use **Discard pallet draft** to return an unquoted pack to parcel shipping.
+Arrange the quote and pickup with the carrier directly. This workflow works
+without EasyPost.
+
 A purchase intent is committed before sending the paid request. If its response
 is lost, **Reconcile label purchase** reads the same EasyPost shipment. Pier never
 repeats an uncertain purchase automatically. If EasyPost cannot confirm it, check
@@ -59,7 +87,7 @@ connections.
 
 ## Current limits
 
-EasyPost live labels, carrier charges and physical printers still need acceptance with your own account and equipment. ShipStation, label void/refund and freight/LTL remain unavailable. [Shipping developer notes](shipping-developer.md) list transport and test details.
+EasyPost live labels, carrier charges and physical printers still need acceptance with your own account and equipment. ShipStation, parcel label void/refund, connected freight quoting and booking, pallet SSCC labels, automated freight tracking and freight-invoice reconciliation remain pending. [Shipping developer notes](shipping-developer.md) list transport and test details.
 
 The owner can pause EasyPost from Channels → Integration health → EasyPost
 shipping → Pause shipping. Pier clears its saved carrier credentials and stops

@@ -46,6 +46,7 @@ import { trace, traceState, reconcileTrace, traceReport } from './trace';
 import { kitDocument } from './kit-documents';
 import { packDocument } from './floor/pack-documents';
 import { stockLabelDocument, stockLabelPath } from './floor/stock-labels';
+import { freightBillOfLading } from './shipping/freight-bol';
 import { kits, kitState, validateKitReservations } from './kits';
 import { slotting } from './slotting';
 import { validatePlacements } from './location-capacity';
@@ -479,6 +480,12 @@ export async function pierResponse(
         if (!physical.packs.some(pack => pack.id === packSlip[1])) throw new Problem('SCOPE', 'This pack is outside your current warehouse grant.', null, 403);
         return packDocument(physical, packSlip[1], actor.role !== 'owner');
       }
+      const freightBol = /^\/api\/pier\/packs\/([^/]+)\/bill-of-lading\.pdf$/.exec(url.pathname);
+      if (freightBol) {
+        const pack = s.packs.find(pack => pack.id === freightBol[1]);
+        if (!pack) throw new Problem('NOT_FOUND', 'Pack not found.', null, 404);
+        return await freightBillOfLading(s, pack);
+      }
       const packingSlip = /^\/api\/pier\/orders\/([^/]+)\/packing-slip$/.exec(url.pathname);
       if (packingSlip) {
         const physical = actor.role !== 'owner' ? operationalState(full, actor) : s;
@@ -738,6 +745,7 @@ export async function pierResponse(
       if (!publishesOpening) return reply(outcome);
     }
     if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('po.shortShip.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
+    if (outcome && ['shipping.freight.pack', 'shipping.freight.discardDraft', 'shipping.freight.save'].includes(type)) return reply(outcome);
     if(outcome && ['quote.send','order.confirm','print.send'].includes(type)) await deliverDocument(env,actor,outcome.result.id);
     if (outcome && type === 'print.send' && outcome.result.kind === 'purchase-order') await deliverCorrespondence(env, new Date().toISOString(), outcome.result.id, actor);
     if (outcome && type === 'edi.receive' && outcome.result?.acknowledgmentDocumentId) {

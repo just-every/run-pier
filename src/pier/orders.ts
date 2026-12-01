@@ -102,7 +102,7 @@ export function orderView(c: Context, o: Row, privateCommercial=c.actor.role==='
     }),
   };
 }
-export function orders(c: Context, type: string, p: any): Row | undefined {
+export function orders(c: Context, type: string, p: any, fromPack = false): Row | undefined {
   if (
     ![
       "routing.preview",
@@ -279,6 +279,9 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
   }
   if (type === "dispatch.create") {
     const o = get(c.s, "orders", p.orderId);
+    if (!fromPack && c.s.packs.some(pack => pack.orderId === o.id && pack.status === 'packed' && (pack.palletManifest || pack.palletFreight) &&
+      (!p.warehouse || get(c.s, 'waves', pack.waveId).warehouse === p.warehouse)))
+      fail('FREIGHT_PICKUP', 'Confirm pallet pickup in Shipping to dispatch this order from the freight warehouse.');
     if(o.fulfilment==='dropship')fail('DROPSHIP','Record a direct supplier shipment on the linked dropship.');
     if (o.documentType === 'quote' && !o.acceptedAt) fail('QUOTE_STATE', 'Accept this quote before dispatching it.');
     const reservationWarehouses=[...new Set(c.s.reservations.filter(r=>r.orderId===o.id).map(r=>get(c.s,'locations',r.locationId).warehouse))];

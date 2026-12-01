@@ -48,7 +48,7 @@ export function settleScan(scan: ScanLink | undefined, success: boolean) {
   window.dispatchEvent(new CustomEvent('pier.floor.scans', { detail: scan.key }))
 }
 
-export const floorCommand = (type: string) => /^(receiving|wave|pick|pack)\./.test(type)
+export const floorCommand = (type: string) => /^(receiving|wave|pick|pack)\./.test(type) || type === 'shipping.freight.pickup'
 export const durableCommand = (type: string) => !['webhook.save', 'webhook.rotate', 'channel.save', 'book.connect', 'ai.save', 'shipping.save'].includes(type)
 
 /** Conservative frontier: any warehouse inventory/document change requires a new physical review. */

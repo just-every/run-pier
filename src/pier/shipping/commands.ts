@@ -2,10 +2,12 @@ import type { Bindings } from '../../auth.server';
 import { decimal, fail, fresh, get, requireRole, row, text, type Context, type Row } from '../model';
 import { seal, credentials } from '../channels/secrets';
 import { address, labelUrl } from './easypost';
+import { freightCommand } from './freight';
 export const SETTINGS = 'shipping:easypost';
 export const unavailable = (env: Bindings) => env.RER_OWNER_CLAIM_ISSUER && env.RER_DEMO !== '1' ? 'Shipping provider calls are not available yet on RER Managed.' : null;
 export async function shipping(c: Context, type: string, p: any, env: Bindings): Promise<Row | undefined> {
   if (!type.startsWith('shipping.')) return;
+  if (['shipping.freight.pack', 'shipping.freight.discardDraft', 'shipping.freight.save', 'shipping.freight.pickup'].includes(type)) return freightCommand(c, type, p);
   if (type === 'shipping.disconnect') {
     requireRole(c, []);
     const settings = get(c.s, 'shippingSettings', SETTINGS); fresh(settings, p.version);
@@ -36,6 +38,7 @@ export async function shipping(c: Context, type: string, p: any, env: Bindings):
   if (type === 'shipping.prepare') {
     const pack = get(c.s, 'packs', p.packId);
     if (pack.status !== 'packed') fail('PACK_STATE', 'Mark the order packed before preparing its labels.');
+    if (pack.palletManifest || pack.palletFreight) fail('FREIGHT_STATE', 'This pack is assigned to pallet freight.');
     const carton = pack.cartons.find((r: any) => r.number === Number(p.carton));
     if (!carton) fail('CARTON', 'Choose a measured carton from this pack.');
     const existing = c.s.shippingJobs.find(j => j.packId === pack.id && j.carton === carton.number);

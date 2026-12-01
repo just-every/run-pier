@@ -5,6 +5,14 @@ export const pickFields = (row: Row, keys: string[]) => Object.fromEntries(
   ['id', 'version', 'createdAt', ...keys].filter(key => Object.hasOwn(row, key)).map(key => [key, structuredClone(row[key])]),
 ) as Row;
 
+export function physicalFreight(pack: Row) {
+  return {
+    ...(pack.palletManifest && { palletManifest: pickFields(pack.palletManifest, ['pallets', 'grossWeight', 'cartonWeight']) }),
+    ...(pack.palletFreight && { palletFreight: pickFields(pack.palletFreight, ['pallets', 'grossWeight', 'cartonWeight',
+      'carrier', 'scac', 'proNumber', 'pickupDate', 'freightClass', 'accessorials', 'pickedUpAt', 'pickedUpBy']) }),
+  };
+}
+
 export function physicalDocuments(s: State, actor: Actor, locations: Row[]) {
   const ids = new Set(locations.map(location => location.id));
   const warehouseAllowed = (warehouse: string) => locations.some(location => location.warehouse === warehouse);
@@ -34,7 +42,8 @@ export function physicalDocuments(s: State, actor: Actor, locations: Row[]) {
       lines: wave.lines.map((line: Row) => ({ ...pickFields(line, ['orderId', 'orderLineId', 'itemId', 'locationId', 'zone', 'quantity', 'picked', 'status', 'short']), scans: (line.scans ?? []).map((scan: Row) => pickFields(scan, ['at', 'kind', 'quantity', 'trace'])) })) }));
   const waveIds = new Set(waves.map(wave => wave.id));
   const packs = s.packs.filter(pack => orderIds.has(pack.orderId) && waveIds.has(pack.waveId))
-    .map(pack => pickFields(pack, ['waveId', 'orderId', 'tote', 'cartons', 'status', 'packedAt', 'shipmentId', 'mergedZones']));
+    .map(pack => ({ ...pickFields(pack, ['waveId', 'orderId', 'tote', 'cartons', 'status', 'packedAt', 'shipmentId', 'mergedZones', 'privacyErasedAt']),
+      ...(actor.role === 'warehouse' ? physicalFreight(pack) : {}) }));
   const shipments = s.shipments.filter(shipment => orderIds.has(shipment.orderId) && shipment.lines.every((line: any) => (line.reservations ?? []).every((link: any) => ids.has(link.locationId))))
     .map(shipment => pickFields(shipment, ['orderId', 'barcode', 'warehouse', 'reference', 'lines', 'waveId', 'packId']));
   return { orders, purchaseOrders, receivings, receipts, waves, packs, shipments,

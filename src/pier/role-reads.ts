@@ -3,7 +3,7 @@ import { physicalState, scoped } from './permissions';
 import { costsVisible, pricesVisible } from './role-visibility';
 import { stockPosition } from './stock-position';
 import { floorState } from './floor';
-import { pickFields } from './physical-documents';
+import { physicalFreight, pickFields } from './physical-documents';
 import { orderView } from './orders';
 import { stockLabelPath } from './floor/stock-labels';
 
@@ -71,6 +71,10 @@ const privateCosts = new Set(['cost', 'costs', 'unitCost', 'costTotal', 'costTot
 const moneyFields = new Set(['price', 'unitPrice', 'listPrice', 'freight', 'duty', 'tax', 'total', 'maxSpend', 'approvalRoute', 'priceSnapshot', 'quoteHistory', 'quoteApproval']);
 export function commandProjection(value: any, actor: Actor): any {
   if (actor.role === 'owner' || !value || typeof value !== 'object') return value;
+  if (Array.isArray(value.cartons) && (value.palletFreight || value.palletManifest)) {
+    const { palletFreight, palletManifest, freightBolId, ...pack } = value;
+    value = { ...pack, ...(actor.role === 'warehouse' ? physicalFreight(value) : {}) };
+  }
   if (value.kind === 'supplier-substitutes') return pickFields(value, ['kind', 'status', 'preparation']);
   if (Array.isArray(value)) return value.map(entry => commandProjection(entry, actor));
   if (value.kind === 'supplier-short-ship') {
