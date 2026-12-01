@@ -29,6 +29,8 @@ rer dev
 
 Open the local URL printed by `rer dev` on this computer and complete the first-owner claim at `/setup`. The start page is at `/`; open `/app` for Pier. Keep the printed local open URL private because it carries the development sign-in key; run `rer dev` again for a fresh one-click link. Local mail is suppressed silently. Stop the server with `rer dev --stop`.
 
+If you cloned with Git already, including in a coding-agent container, follow [Run an existing checkout](RUN-LOCALLY.md#run-an-existing-checkout) for pinned tools, unattended setup and browser prerequisites.
+
 The checkout pins Node 22.20.0 and pnpm 10.12.4. `rer build` builds the production Worker, `rer verify` runs the declared local verification command, `rer check` checks the checkout's declared operations and source selections, and `rer describe` reports command effects. The local verification wall and separate browser evidence are recorded in [ACCEPTANCE.md](ACCEPTANCE.md); they do not establish hosted operation, provider integrations or physical warehouse accuracy.
 
 The full installation archive is separate from the native CSV migration contract:
