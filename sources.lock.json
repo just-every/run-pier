@@ -5495,7 +5495,7 @@
       "executable": false
     },
     "tests/browser/purchase-short-ship.spec.ts": {
-      "sha256": "e34c20f17302b81d6c07e60d077c453a26a65e0ab506bb53f8954db299faf3fd",
+      "sha256": "3481a53d9bcb297123ba6833e2c1c21f797d89689c531eedab090119e2cc908c",
       "executable": false
     },
     "tests/browser/reorder-list.spec.ts": {
