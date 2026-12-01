@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "183fa1ffd12d16efa5f3b43505db64c0459ee3977e5c48122157a0a6a329c8c8",
+      "sha256": "5e61c14181fbd0be1621d34512403f8d6a23b6a31138236fbf8e1c793c84fd21",
       "executable": false
     },
     "agent-surface.json": {
@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "5f9dbe65f59ce4d4a6d337cf25ba57683b9549c628f628445d36e8942ffd0ff5",
+      "sha256": "129e53a9789aaf74157b33e8e030e1f6046c1d8c37c854fa7672c7ea07069c48",
       "executable": false
     },
     "base-copies.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3588fdb3e00e6c7297b6ed3bcc15e956bcae9758254ff3e82d73b20d4ad3a0c3",
+      "sha256": "6d51c1f892e87ab3344190393dc2f341a5a2aa7f8415c5ffa7f77d0913f07050",
       "executable": false
     },
     "DEMO.md": {
@@ -4223,7 +4223,7 @@
       "executable": false
     },
     "src/pier/reports.ts": {
-      "sha256": "15d5fa26166e16987e980152190bac638f00bc49e80374710ccee12cf5a8ca11",
+      "sha256": "0528602f0bc0481a6a5c43a7934a0097b598b9dccab78818d84c540ade027a3c",
       "executable": false
     },
     "src/pier/returns-cost.ts": {
@@ -4267,7 +4267,7 @@
       "executable": false
     },
     "src/pier/saved-reports.ts": {
-      "sha256": "00ee2efc5a6e6dab30a5ea5c087d41267c3b266ac1950bbe04a0f31dbb091de8",
+      "sha256": "d08352281e1c076d4a9260e1f40372ffe9c5f9f134c60b64f6e0c800ca893d42",
       "executable": false
     },
     "src/pier/scheduled.ts": {
@@ -5075,7 +5075,7 @@
       "executable": false
     },
     "src/ui/reports.tsx": {
-      "sha256": "9004d499c3f67c99de4415646da0f9ee92ec1657e761d59f593c6fdb1a65b2a4",
+      "sha256": "9dea3ef451430d871cbbad8f99905972ada425256669d5c1791f8c68448a59b9",
       "executable": false
     },
     "src/ui/shell.tsx": {
@@ -5286,6 +5286,10 @@
       "sha256": "b4581ef79e27d80547f489627c3ac7189782b1e9d26fe0f46f3c2c64dc3390e6",
       "executable": false
     },
+    "tests/api/inventory-aging.test.mjs": {
+      "sha256": "ba05e4099e468b508c008517788935e78015396214074bb3ec0254fccf6a11e1",
+      "executable": false
+    },
     "tests/api/item-agent.test.mjs": {
       "sha256": "75c6dc55b8d9b5f7b2114d2ef0a1ccdee8edcb829c0f1e7961c0adabeffd0078",
       "executable": false
@@ -5467,7 +5471,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "380a080223fe21b4fd1f79b3d5dbd956f9b4f64b53e33313a16985988a16d24a",
+      "sha256": "1b63c125fc23de27a37042681226cc82c412492ef696d6762ce743ea3818a5c9",
       "executable": false
     },
     "tests/browser/open.spec.ts": {

@@ -788,8 +788,8 @@ Core · target · **partial**
 2. A restricted user cannot infer another warehouse’s figures.
 3. Each named report’s figures meet the REPORT-002 acceptance.
 
-**Evidence.** `src/pier/reports.ts`; `src/ui/reports.tsx`; `tests/api/costing.test.mjs`
-**Gap.** Valuation, shipment margin by SKU/channel/customer, dead stock, UTC date filters, source links and exact CSV exports are implemented. Owner saved filters, retained as-of snapshots, scheduled once-only private snapshots, warehouse/customer/channel/variant filters and exact server CSV exports now pass tests/api/costing.test.mjs (saved warehouse reports retain exact as-of snapshots and scheduled exports without exposing foreign stock). Restricted grants cannot read report/snapshot doors. Full catalog, complete REPORT-002 reconciliation/definitions, financial scope projections and PIER-SCALE-1 capacity measurement remain; filtered reports omit installation-wide reconciliation rather than expose global totals.
+**Evidence.** `src/pier/reports.ts`; `src/ui/reports.tsx`; `tests/api/costing.test.mjs`; `tests/api/inventory-aging.test.mjs`
+**Gap.** Valuation, shipment margin by SKU/channel/customer, inventory aging, dead stock, UTC date filters, source links and exact CSV exports are implemented. The saved warehouse report journey covers retained as-of snapshots and once-only private schedules. Inventory aging adds saved SKU selection and bucket cutoffs to the existing warehouse filter and CSV exports. Restricted grants cannot read report or snapshot doors. Filtered reports omit installation-wide reconciliation. The full catalog, complete REPORT-002 reconciliation, financial scope projections and PIER-SCALE-1 capacity measurement remain.
 
 #### REPORT-002 — Report definitions and independent reconciliation
 
@@ -821,8 +821,8 @@ Core · target · **partial**
 7. Sales and margin by rep credit each invoice to its rep.
 8. Turnover equals COGS over average inventory, and overdue lists the late PO by its confirmed date and the late order by its promise date.
 
-**Evidence.** `src/pier/reports.ts`; `src/pier/valuation-ledger.ts`; `tests/api/costing.test.mjs`
-**Gap.** Kits, aging, turnover and the other target reports remain; margin excludes tax and financial credits. Implemented: UTC as-of native valuation and operational receipt/return/adjustment/COGS reconciliation, shipment margin and N-day SKU/bin dead stock; stock first ages from arrival, then from a sale/transfer, and receipts and status changes preserve an existing clock (`src/pier/stock-inactivity.ts`; `tests/api/slow-stock.test.mjs`). The current low-stock report shares BUY-005’s exact scope and trigger (`tests/api/reorder-list.test.mjs`).
+**Evidence.** `src/pier/reports.ts`; `src/pier/valuation-ledger.ts`; `tests/api/costing.test.mjs`; `tests/api/inventory-aging.test.mjs` — “dated FIFO layers, transferred stock and assembled kits reconcile to aging, valuation and saved CSV”; `tests/browser/journey.spec.ts` — “inventory aging filters, private snapshots and CSV at 1440 and 390”
+**Gap.** UTC as-of inventory aging reports quantity and USD value by SKU using remaining valuation layers. The independent fixture checks receipt dates after transfer, assembly dates for kits, warehouse and SKU filters, and ties bucket totals to movements, valuation and CSV under the default and 30/90/360-day cutoffs. The browser journey runs aging at a past date, changes cutoffs, saves the filters and downloads both current and retained CSV at 1440 and 390 pixels. Operational valuation reconciliation and shipment margin are implemented. Dead stock ages from arrival or the latest qualifying sale, kit consumption or transfer out (`src/pier/stock-inactivity.ts`; `tests/api/slow-stock.test.mjs`). The current low-stock report shares BUY-005’s exact scope and trigger (`tests/api/reorder-list.test.mjs`). Turnover, financial sales and margin dimensions, complete reconciliation across the report catalog and the PIER-SCALE-1 run remain.
 
 #### REPORT-003 — Reports across cutover, as-of dates and ledger tie-out
 
