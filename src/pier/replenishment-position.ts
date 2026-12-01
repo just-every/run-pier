@@ -56,10 +56,16 @@ export function supplyPosition(c: Context, itemId: string, warehouse: string) {
     }
   }
   let inboundTransfers = 0n, outboundTransfers = 0n;
+  const transferArrivals: { quantity: string; expectedDate: string }[] = [];
   for (const transfer of c.s.transfers) {
     if (transfer.itemId !== itemId || !['transit', 'committed'].includes(transfer.status)) continue;
     const remaining = positive(decimal(transfer.quantity) - decimal(transfer.received ?? '0'));
-    if (locationIds.has(transfer.toLocationId)) inboundTransfers += remaining;
+    if (locationIds.has(transfer.toLocationId)) {
+      inboundTransfers += remaining;
+      if (remaining > 0n && transfer.expectedDate) transferArrivals.push({
+        quantity: format(remaining), expectedDate: transfer.expectedDate,
+      });
+    }
     // Dispatch already removed stock for in-transit transfers.
     if (transfer.status === 'committed' && locationIds.has(transfer.fromLocationId)) outboundTransfers += remaining;
   }
@@ -69,7 +75,7 @@ export function supplyPosition(c: Context, itemId: string, warehouse: string) {
     onHand: format(onHand), reserved: format(reserved), backorders: format(backorders),
     openDemand: format(openDemand), onOrder: format(onOrder), expected: format(onOrder),
     inboundTransfers: format(inboundTransfers), outboundTransfers: format(outboundTransfers),
-    position: format(position), draftQuantity: format(draftQuantity), drafts, receipts,
+    position: format(position), draftQuantity: format(draftQuantity), drafts, receipts, transferArrivals,
   };
 }
 

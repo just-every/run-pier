@@ -4,6 +4,62 @@ import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { ownerEntry } from './session'
 
+test('BUY-001: buyers see the reorder deadline move after an early PO at 1440 and 390', async ({ page, context }) => {
+ const origin = await ownerEntry(page)
+ const command = async (type: string, payload: object) => {
+  const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
+  const body = await response.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result
+ }
+ const supplier = await command('party.save', { name: 'Deadline supplier', kind: 'supplier' })
+ const alternateSupplier = await command('party.save', { name: 'Alternate deadline supplier', kind: 'supplier' })
+ const customer = await command('party.save', { name: 'Deadline customer', kind: 'customer' })
+ const warehouse = 'Deadline warehouse'
+ const bin = await command('location.save', { name: 'Deadline bin', warehouse, kind: 'bin' })
+ await command('location.save', { name: 'Secondary deadline bin', warehouse: 'Secondary deadline warehouse', kind: 'bin' })
+ const item = await command('item.save', { sku: 'DEADLINE-1', name: 'Desk lamp', unit: 'each', packSize: '1' })
+ await command('supplierItem.save', { itemId: item.id, supplierId: supplier.id, code: item.sku, packSize: '1', minimum: '0', price: '2', leadDays: 3 })
+ await command('supplierItem.save', { itemId: item.id, supplierId: alternateSupplier.id, code: item.sku, packSize: '1', minimum: '0', price: '2', leadDays: 5 })
+ const today = new Date()
+ const date = (offset: number) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset))
+ const purchase = async (quantity: string, offset: number) => {
+  const po = await command('po.draft', { supplierId: supplier.id, destinationWarehouse: warehouse, promiseDate: date(offset).toISOString().slice(0, 10), reason: 'Review order deadline', lines: [{ itemId: item.id, quantity, price: '2' }] })
+  await command('po.approve', { poId: po.id, version: po.version })
+  return command('po.commit', { poId: po.id, version: po.version })
+ }
+ const opening = await purchase('40', 0)
+ await command('receipt.create', { poId: opening.id, supplierReference: 'Opening stock', lines: [{ poLineId: opening.lines[0].id, locationId: bin.id, quantity: '40', cost: '2' }] })
+ const sale = await command('order.create', { customerId: customer.id, warehouse, lines: [{ itemId: item.id, quantity: '30', price: '5' }] })
+ await command('dispatch.create', { orderId: sale.id, shipmentReference: 'Observed demand', lines: [{ orderLineId: sale.lines[0].id, quantity: '30' }] })
+ await command('replenishment.save', { itemId: item.id, warehouse, version: 0, supplierId: supplier.id, method: 'fixed', safetyStock: '4', reorderPoint: '20', reorderQuantity: '20' })
+
+ const orderBy = (offset: number) => `Order by ${date(offset).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })}`
+ const checkDeadline = async (offset: number, leadDays = 3, safetyStock = 4) => {
+  for (const width of [1440, 390]) {
+   await page.setViewportSize({ width, height: 1000 })
+   await page.goto(`${origin}/app#purchasing`); await page.reload()
+   const row = page.getByRole('row').filter({ hasText: item.sku })
+    .filter({ has: page.getByText(warehouse, { exact: true }) })
+    .filter({ has: page.getByRole('button', { name: 'Review policy', exact: true }) })
+   await expect(row.getByText(orderBy(offset), { exact: true })).toBeVisible()
+   await row.getByRole('button', { name: 'Review policy', exact: true }).click()
+   await expect(page.getByText(`${orderBy(offset)}. This allows for the ${leadDays}-day supplier lead time before projected stock falls below the safety stock of ${safetyStock} each.`, { exact: true })).toBeVisible()
+  }
+ }
+ await checkDeadline(3)
+ await purchase('4', 5)
+ await checkDeadline(7)
+
+ const policy = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save buyer policy', exact: true }) })
+ const safetyStock = policy.getByLabel('Safety stock (each)', { exact: true })
+ await safetyStock.fill('5')
+ await policy.getByLabel('Replenishment supplier', { exact: true }).selectOption(alternateSupplier.id)
+ await expect(policy.getByLabel('Lead time (days)', { exact: true })).toHaveValue('5')
+ await expect(safetyStock).toHaveValue('5')
+ await policy.getByRole('button', { name: 'Save buyer policy', exact: true }).click()
+ await expect(page.getByText(orderBy(4), { exact: true })).toBeVisible()
+ await checkDeadline(4, 5, 5)
+})
+
 test('BUY-005: buyer selects suppliers and quantities, saves SKU defaults, changes planning scope and reads matching reports at 1440 and 390', async ({ page, context }) => {
  test.setTimeout(360_000)
  const origin = process.env.PIER_BOOTSTRAP ? process.env.PIER_BASE_URL! : await ownerEntry(page)

@@ -68,6 +68,58 @@ test('shipment comparison uses eligible stock and dated supply without changing 
   await h.invariant();
 });
 
+test('BUY-001: dated arrivals move the reorder deadline only before the first safety-stock shortage', async t => {
+  const h = await installation({ now: '2026-11-01T12:00:00.000Z' });
+  t.after(() => h.close());
+  const b = await basics(h);
+  const { item, supplier, customer, source, destination, transit } = b;
+  await h.command('supplierItem.save', { itemId: item.id, supplierId: supplier.id, code: 'BOLT', packSize: '1', price: '2', minimum: '0', leadDays: 3 });
+  await h.command('replenishment.save', { itemId: item.id, warehouse: 'North', version: 0, supplierId: supplier.id, method: 'fixed', safetyStock: '4', windowDays: 30 });
+  const getForecast = async () => (await h.state()).forecasts.find(f => f.itemId === item.id && f.warehouse === 'North');
+  assert.equal((await getForecast()).reorderDeadline, '2026-10-29', 'an existing safety-stock shortage has a past deadline');
+  await receive(h, b, await buy(h, b, '40'), '40');
+  assert.equal((await getForecast()).reorderDeadline, null, 'no deadline with sufficient stock and no demand');
+  const sale = await h.command('order.create', { customerId: customer.id, warehouse: 'North', lines: [{ itemId: item.id, quantity: '30', price: '5' }] });
+  await h.command('dispatch.create', { orderId: sale.id, shipmentReference: 'Observed demand', lines: [{ orderLineId: sale.lines[0].id, quantity: '30' }] });
+  const baseline = await getForecast();
+  assert.equal(baseline.soldPerDay, '1');
+  assert.equal(baseline.projectedStockoutDate, '2026-11-11');
+  assert.equal(baseline.reorderDeadline, '2026-11-04', '10 on hand reach 4 safety stock in 6 days, less 3 days of supplier lead time');
+
+  const draftPo = (quantity, warehouse, promiseDate) => h.command('po.draft', { supplierId: supplier.id, destinationWarehouse: warehouse, promiseDate, reason: 'Deadline fixture', lines: [{ itemId: item.id, quantity, price: '2' }] });
+  const commitPo = async po => {
+    await h.command('po.approve', { poId: po.id, version: po.version });
+    return h.command('po.commit', { poId: po.id, version: po.version });
+  };
+  const draft = await draftPo('4', 'North', '2026-11-06');
+  assert.equal((await getForecast()).reorderDeadline, baseline.reorderDeadline, 'a draft is not expected supply');
+  let po = await commitPo(await h.command('po.revise', { ...draft, poId: draft.id, promiseDate: '2026-11-08' }));
+  const latePurchase = await getForecast();
+  assert.equal(latePurchase.reorderDeadline, baseline.reorderDeadline, 'a PO after the safety breach cannot defer it');
+  assert.equal(latePurchase.projectedStockoutDate, '2026-11-15', 'the same PO still arrives before the stockout');
+  po = await h.command('po.confirm', { poId: po.id, version: po.version, promiseDate: '2026-11-06', source: 'Supplier update', body: 'Earlier delivery confirmed.', confirm: true });
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'the confirmed date arrives before the breach and adds four days');
+  await receive(h, b, po, '1');
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'received PO units count once, as on-hand stock');
+
+  const southPo = await commitPo(await draftPo('5', 'South', '2026-11-03'));
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'a PO for another warehouse is excluded');
+  await receive(h, { ...b, source: destination }, southPo, '5');
+  let transfer = await h.command('transfer.send', { itemId: item.id, fromLocationId: destination.id, toLocationId: source.id, transitLocationId: transit.id, quantity: '5', reason: 'Move stock to North' });
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'undated transit cannot defer the deadline');
+  const promise = (version, expectedDate) => h.command('transfer.promise', { transferId: transfer.id, version, expectedDate, reason: 'Carrier estimate' });
+  transfer = await promise(transfer.version, '2026-11-12');
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'a late transfer cannot defer the deadline');
+  transfer = await promise(transfer.version, '2026-11-10');
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-13', 'the timely transfer adds five more days');
+  const receipt = await h.command('transfer.receive', { transferId: transfer.id, version: transfer.version, quantity: '2' });
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-13', 'received units count once, as on-hand stock');
+  await h.command('replenishment.configure', { version: 0, mode: 'company', warehouses: ['North', 'South'], destinationWarehouse: 'North' });
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-13', 'company scope also counts the remaining inbound transfer once');
+  await promise(receipt.version, '2026-10-31');
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-10', 'overdue transit contributes only what has actually been received');
+});
+
 // Only the paid network edge is fake. Every business action uses authenticated
 // HTTP through the real Worker, D1 admission and configured provider adapter.
 test('sell-through drafts an approved supplier PO and re-promises backorders by email', async t => {

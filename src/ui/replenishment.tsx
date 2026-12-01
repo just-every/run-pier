@@ -23,11 +23,11 @@ export function Replenishment({ state, run, busy }: Props) {
     <section className="panel"><h2>Demand and replenishment</h2>
       <p className="muted">Observed demand proposes reorder points and quantities. A buyer applies the parameters; planning creates supplier purchase drafts for exact approval.</p>
       <div className="actions"><button className="primary" disabled={busy || !canBuy(state)} onClick={() => run('replenishment.plan', {})}>Create replenishment drafts</button></div>
-      {!rows.length ? <Empty>Define an item and a warehouse bin to plan replenishment.</Empty> : <Table numeric={[1, 3, 5]} headings={['Item / warehouse', 'Demand per day', 'Cover / stockout', 'Supply position', 'Applied rule', 'Suggested purchase', '']}>
+      {!rows.length ? <Empty>Define an item and a warehouse bin to plan replenishment.</Empty> : <Table numeric={[1, 3, 5]} headings={['Item / warehouse', 'Demand per day', 'Cover / timing', 'Supply position', 'Applied rule', 'Suggested purchase', '']}>
         {rows.map(row => <tr key={JSON.stringify([row.itemId, row.warehouse])}>
           <td><ItemName state={state} id={row.itemId} /><small>{row.warehouse}</small>{row.autoDraft && <Badge>Automatic drafts enabled</Badge>}</td>
           <td>{perDay(row.soldPerDay)} {unit(state, row.itemId)}<small>{row.observedSold} observed / {row.windowDays} days</small>{!row.hasHistory && <small>No observed demand in this window</small>}</td>
-          <td>{row.daysOfCover === null ? 'No sales rate' : coverDays(row.daysOfCover)}<small>{row.projectedStockoutDate ? `Projected stockout ${day(row.projectedStockoutDate)}` : 'No stockout date projected'}</small></td>
+          <td>{row.daysOfCover === null ? 'No sales rate' : coverDays(row.daysOfCover)}<small>{row.projectedStockoutDate ? `Projected stockout ${day(row.projectedStockoutDate)}` : 'No stockout date projected'}</small>{row.reorderDeadline && <small>Order by {day(row.reorderDeadline)}</small>}</td>
           <td>{row.position} {unit(state, row.itemId)}<small>On hand {row.onHand} − demand {row.openDemand}</small><small>+ purchases {row.onOrder} + transit {row.inboundTransfers} − outbound {row.outboundTransfers}</small></td>
           <td>{row.configured ? <><Badge>{row.low ? 'At or below point' : 'Above point'}</Badge><small>Point {row.applied.reorderPoint}; {row.applied.method === 'upTo' ? `maximum ${row.applied.maximum}` : `fixed ${row.applied.reorderQuantity}`}</small></> : 'Awaiting buyer parameters'}</td>
           <td>{row.suggestedQuantity} {unit(state, row.itemId)}<small>Expected landed USD <Amount value={row.expectedLandedCost} unknown={decimalZero(row.suggestedQuantity) ? "None to buy yet" : "No supplier price"} /></small>{row.drafts.map((draft: any) => <small key={draft.poId}><a href={`#purchasing/${draft.poId}`}>{draft.reference}</a> · {draft.quantity} covered by draft</small>)}</td>
@@ -44,6 +44,7 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
   const [supplierId, setSupplierId] = useState<string>(f.supplierId ?? '');
   const terms = records(state, 'supplierItems').filter(term => term.itemId === f.itemId);
   const supplierTerms = terms.find(term => term.supplierId === supplierId);
+  const supplierChanged = supplierId !== f.supplierId;
   const suppliers = records(state, 'parties').filter(party => party.kind === 'supplier' && terms.some(term => term.supplierId === party.id));
   const learned = f.learned;
   return <div className="replenishment-review">
@@ -72,6 +73,7 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
           {window.channelOrderIds.map((id: string) => { const source = records(state, 'channelOrders').find(order => order.id === id); return <small key={id}><a href={`#sales/${source?.orderId}`}>Channel order {source?.reference ?? id}</a></small> })}
         </td></tr>)}
       </Table>
+      {f.reorderDeadline && <p>Order by {day(f.reorderDeadline)}. This allows for the {f.leadDays}-day supplier lead time before projected stock falls below the safety stock of {f.safetyStock} {unit(state, f.itemId)}.</p>}
       <p className="muted">{f.projectionBasis}</p><p className="muted">{f.assumption}</p>
       {f.receipts.length > 0 && <><h3>Expected purchase receipts in the position</h3><Table headings={['Purchase order', 'Remaining quantity', 'Expected date', 'Supplier confirmation']}>
         {f.receipts.map((receipt: any) => <tr key={receipt.poId}><td><a href={`#purchasing/${receipt.poId}`}>{reference(records(state, 'purchaseOrders').find(po => po.id === receipt.poId))}</a></td><td>{receipt.quantity} {unit(state, f.itemId)}</td><td>{day(receipt.promiseDate)}</td><td>{receipt.confirmed ? 'Confirmed by supplier' : 'Unconfirmed estimate'}</td></tr>)}
@@ -87,7 +89,7 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
       {f.draftIds.length > 0 && <p>Purchase drafts: {f.draftIds.map((id: string) => <a key={id} href={`#purchasing/${id}`}>{reference(records(state, 'purchaseOrders').find(po => po.id === id))} </a>)}</p>}
     </section>
     <ReplenishmentComparison state={state} run={run} busy={busy} forecast={f} />
-    <Form key={`${f.policyVersion}-${supplierId}`} title="Replenishment policy" submit="Save buyer policy" busy={busy} disabled={!canBuy(state)} note="Policies are versioned per item and warehouse. Enabling automatic drafts never approves or commits a purchase. Leave the point and quantity/maximum blank to save planning settings without a reorder trigger. Freight and duty are total USD estimates contributed by this item to each generated supplier draft."
+    <Form title="Replenishment policy" submit="Save buyer policy" busy={busy} disabled={!canBuy(state)} note="Policies are versioned per item and warehouse. Enabling automatic drafts never approves or commits a purchase. Leave the point and quantity/maximum blank to save planning settings without a reorder trigger. Freight and duty are total USD estimates contributed by this item to each generated supplier draft."
       onSubmit={data => { const asDefault = data.get('skuDefault') === 'on', saved = asDefault ? f.defaults : f.localPolicy; return run('replenishment.save', {
         ...(saved ? { id: saved.id } : {}), version: saved?.version ?? 0, itemId: f.itemId, warehouse: f.warehouse, scope: asDefault ? 'sku' : 'location', companyReorderPoint: text(data, 'companyReorderPoint'),
         supplierId: text(data, 'supplierId'), safetyStock: text(data, 'safetyStock'), leadDays: text(data, 'leadDays'),
@@ -99,7 +101,7 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
       }) }}>
       <Select label="Replenishment supplier" name="supplierId" rows={suppliers} value={supplierId} onChange={setSupplierId} />
       <Field label={`Safety stock (${unit(state, f.itemId)})`} name="safetyStock" defaultValue={policy?.safetyStock ?? '0'} inputMode="decimal" />
-      <Field label="Lead time (days)" name="leadDays" defaultValue={String(policy?.leadDays ?? supplierTerms?.leadDays ?? 0)} inputMode="numeric" />
+      <Field key={supplierId} label="Lead time (days)" name="leadDays" defaultValue={String((supplierChanged ? supplierTerms?.leadDays : f.leadDays) ?? '')} inputMode="numeric" />
       <Field label="Sales window (days)" name="windowDays" defaultValue={String(f.windowDays)} inputMode="numeric" />
       <Field label="Review period (days)" name="reviewDays" defaultValue={String(f.reviewDays)} inputMode="numeric" />
       <Select label="Replenishment method" name="method" defaultValue={f.applied.method} rows={[{ id: 'fixed', version: 1, label: 'Fixed reorder quantity' }, { id: 'upTo', version: 1, label: 'Order up to maximum' }]} />
