@@ -55,10 +55,10 @@ test('signed stock notifications share committed bin events, project quantities 
   assert.equal(request.body, queued.body);
   assert.deepEqual(JSON.parse(request.body), {
     id: feed.eventId, schema: 'pier-stock-webhook-v1', type: 'stock.changed', occurredAt: feed.at,
-    source: { itemId: b.item.id, locationId: b.source.id, status: 'sellable', commandId },
+    source: { itemId: b.item.id, locationId: b.source.id, status: 'sellable', commandId, stateVersion: state.version },
     data: { ...labels, quantity: '12.5', available: '10.5' },
   });
-  let delivered = (await h.state()).webhookDeliveries.find(row => row.id === queued.id);
+  const delivered = (await h.state()).webhookDeliveries.find(row => row.id === queued.id);
   assert.equal(delivered.status, 'delivered');
   assert.equal(delivered.attempts[0].httpStatus, 204);
 
@@ -69,13 +69,17 @@ test('signed stock notifications share committed bin events, project quantities 
   assert.equal(failed.attempts[0].httpStatus, 422);
   const recovered = await h.command('webhook.recover', { deliveryId: failed.id, version: failed.version, resolution: 'receiver-confirmed-not-accepted', reason: 'Fixture receiver confirmed rejection', confirm: true });
   assert.equal(recovered.status, 'queued');
-  await h.command('webhook.revoke', subscriptionVersion(subscription));
+  await h.command('order.create', orderPayload(b));
+  const pending = (await h.state()).webhookDeliveries.filter(row => row.status === 'queued');
+  assert.equal(pending.length, 2);
+  subscription = await h.command('webhook.revoke', subscriptionVersion(subscription));
+  await h.command('webhook.approve', approval(subscription), { error: 'WEBHOOK_REVOKED' });
   await h.command('order.create', orderPayload(b));
   await h.command('webhook.process', {}); await schedule(h);
   assert.equal(edge.requests.length, 2);
   state = await h.state();
-  assert.equal(state.webhookEvents.length, 2);
-  assert.equal(state.webhookDeliveries.find(row => row.id === failed.id).status, 'revoked');
+  assert.equal(state.webhookEvents.length, 3);
+  for (const delivery of pending) assert.equal(state.webhookDeliveries.find(row => row.id === delivery.id).status, 'revoked');
 });
 
 test('signed order notifications retain exact source bytes through rotation, replay, restart and revocation', async t => {

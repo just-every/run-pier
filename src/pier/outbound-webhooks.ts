@@ -39,10 +39,10 @@ function orderEvent(order: Row, commandId: string, at: string) {
     source: { orderId: order.id, orderVersion: order.version, commandId, channelId: order.channelId ?? null, importId: order.importId ?? null },
     data: { status: order.lines.every((line: any) => decimal(line.dispatched) + decimal(line.cancelled) === decimal(line.quantity)) ? 'closed' : order.lines.some((line: any) => decimal(line.dispatched) > 0n) ? 'partly-shipped' : 'open', lines: order.lines.map((line: any) => ({ id: line.id, itemId: line.itemId, quantity: line.quantity, dispatched: line.dispatched, cancelled: line.cancelled })) } };
 }
-function stockEvent(position: StockPosition, item: Row, bin: Row, commandId: string, at: string, eventId: string) {
+function stockEvent(position: StockPosition, item: Row, bin: Row, commandId: string, at: string, eventId: string, stateVersion: number) {
   const { itemId, locationId, status, quantity, reserved, held, available } = position;
   return { schema: 'pier-stock-webhook-v1', id: eventId, type: 'stock.changed', occurredAt: at,
-    source: { itemId, locationId, status, commandId },
+    source: { itemId, locationId, status, commandId, stateVersion },
     data: { sku: item.sku, bin: bin.name, warehouse: bin.warehouse, unit: item.unit, quantity, reserved, held, available } };
 }
 function projected<T extends { data: Record<string, unknown> }>(event: T, selected: string[]) {
@@ -57,7 +57,7 @@ function stockPreview(s: State, sample: { itemId: string; locationId: string; st
     fail('WEBHOOK_STOCK', 'Choose a physical bin and a sellable or quarantine stock status.');
   const position = positions(s).find(p => p.itemId === item.id && p.locationId === bin.id && p.status === sample.status)
     ?? emptyPosition(item.id, bin.id, sample.status);
-  return stockEvent(position, item, bin, commandId, at, commandId);
+  return stockEvent(position, item, bin, commandId, at, commandId, s.version);
 }
 function currentSubscription(c: Context, p: any) {
   const subscription = get(c.s, 'webhookSubscriptions', p.subscriptionId);
@@ -82,7 +82,7 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
     const fingerprint = sha256(secret);
     Object.assign(subscription, { name: text(p.name, 'Subscription name'), destination: target, fields: selected, events,
       scopeVersion: (subscription.scopeVersion ?? 0) + 1, secretVersion: (subscription.secretVersion ?? 0) + 1,
-      secretFingerprint: fingerprint, enabled: false, approvedBy: null, preview: null, restorePaused: false });
+      secretFingerprint: fingerprint, enabled: false, approvedBy: null, preview: null, restorePaused: false, revokedAt: null });
     subscription.version++;
     c.channelSecrets = [{ channelId: secretId(subscription.id), secret: await seal(env, secretId(subscription.id), { signingSecret: secret }) }];
     return subscription;
@@ -106,6 +106,7 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
   const subscription = currentSubscription(c, p);
   const eventType = subscriptionType(subscription);
   if (subscription.restorePaused && type !== 'webhook.revoke') fail('WEBHOOK_RESTORE', 'Save fresh scope and a fresh secret after restore before approving delivery.');
+  if (subscription.revokedAt && type !== 'webhook.revoke') fail('WEBHOOK_REVOKED', 'Save a fresh signing secret before approving this revoked subscription.');
   if (type === 'webhook.preview') {
     const scope = { destination: subscription.destination, fields: subscription.fields, scopeVersion: subscription.scopeVersion };
     if (eventType === 'stock.changed') {
@@ -121,7 +122,7 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
     return subscription;
   }
   if (type === 'webhook.approve') {
-    if (p.confirm !== true || !subscription.preview || p.previewDigest !== subscription.preview.digest ||
+    if (p.confirm !== true || !subscription.preview || subscription.preview.scopeVersion !== subscription.scopeVersion || p.previewDigest !== subscription.preview.digest ||
         p.destination !== subscription.destination || canonicalJson(p.fields) !== canonicalJson(subscription.fields))
       fail('WEBHOOK_APPROVAL', 'Review the exact destination, fields and payload, then explicitly approve them.');
     if (eventType === 'stock.changed') {
@@ -187,7 +188,7 @@ export function stockWebhookRecords(c: Context, before: State, changes: StockCha
   for (const change of changes) {
     const item = items.get(change.itemId), bin = locations.get(change.locationId);
     if (!item || bin?.kind !== 'bin') continue;
-    const event = stockEvent(change.data, item, bin, c.commandId, change.at, change.id);
+    const event = stockEvent(change.data, item, bin, c.commandId, change.at, change.id, before.version + 1);
     records.push({ kind: 'webhookEvents', data: { ...event, version: 1 } });
     for (const subscription of subscriptions) records.push({ kind: 'webhookDeliveries', data: {
       ...queuedDelivery(subscription, projectStock(event, subscription.fields), change.at), eventType: event.type,

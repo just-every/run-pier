@@ -79,4 +79,4 @@ Receiving only part of a purchase, confirming a supplier date or receiving a pro
 
 ## Signed order notifications
 
-Owners configure the native order webhook under Activity → Settings → Order webhooks. Preview exact fields and destination before approving, coordinate signing-secret rotation with the receiver and reconcile uncertain event identities before explicitly recovering. See [Signed order webhooks](docs/webhooks.md) for the public commands, signed-byte protocol, revocation and inactive restore behavior.
+Owners configure signed order and stock notifications under Activity → Settings → Outbound webhooks. Preview exact fields and destination before approving, coordinate signing-secret rotation with the receiver and reconcile uncertain event identities before explicitly recovering. See [Signed order and stock webhooks](docs/webhooks.md) for the public commands, signed-byte protocol, revocation and inactive restore behavior.

@@ -7,6 +7,7 @@ import { documentOriginal } from './document-original.mjs';
 import { readFile } from 'node:fs/promises';
 import { installation, basics, buy, receive, parse } from "./harness.mjs";
 import { scopedWarehouseWork, commercialRoleMatrix } from './role-scenarios.mjs';
+import { signingSecret } from './webhook-fixture.mjs';
 
 test('scoped warehouse receipts, picks, packs, slips and dispatch retain physical authority after revocation', scopedWarehouseWork);
 test('commercial role reads, downloads and recovered results enforce current cost and price restrictions', commercialRoleMatrix);
@@ -57,6 +58,29 @@ async function post(h, input = native()) {
   b = await freeze(h, b);
   return h.command("import.commit", { batchId: b.id, version: b.version });
 }
+
+test('stock webhooks capture native import publication and undo with the same bin identity', async t => {
+  const h = await installation(); t.after(() => h.close());
+  const b = await basics(h);
+  let scope = await h.command('webhook.save', { name: 'Import receiver', destination: 'https://receiver.example.com/stock', events: ['stock.changed'], fields: ['quantity'], secret: signingSecret });
+  scope = await h.command('webhook.preview', { subscriptionId: scope.id, version: scope.version, itemId: b.item.id, locationId: b.source.id, status: 'sellable' });
+  await h.command('webhook.approve', { subscriptionId: scope.id, version: scope.version, destination: scope.destination, fields: scope.fields, previewDigest: scope.preview.digest, confirm: true });
+  const draft = await freeze(h, await h.command('import.stage', native('1.25')));
+  assert.deepEqual((await h.state()).webhookDeliveries, []);
+  const committed = await h.command('import.commit', { batchId: draft.id, version: draft.version });
+  const undo = { batchId: committed.id, version: committed.version, reason: 'Owner reviewed removal of this opening balance' };
+  const commandId = randomUUID();
+  await h.command('import.undo', undo, { commandId });
+  await h.command('import.undo', undo, { commandId });
+  const { webhookDeliveries, positions } = await h.state();
+  assert.equal(positions.length, 0);
+  const events = webhookDeliveries.map(delivery => JSON.parse(delivery.body));
+  assert.equal(events.length, 2);
+  const opening = events.find(event => event.data.quantity === '1.25'), removed = events.find(event => event.data.quantity === '0');
+  assert.deepEqual(opening.data, { sku: 'IMPORT', warehouse: 'Main', bin: 'Import bin', unit: 'each', quantity: '1.25' });
+  assert.deepEqual(removed.data, { ...opening.data, quantity: '0' });
+  assert.deepEqual(removed.source, { ...opening.source, commandId, stateVersion: opening.source.stateVersion + 1 });
+});
 
 test("native import graph revisions, grouped lines, frontier and safe undo", async (t) => {
   const h = await installation();

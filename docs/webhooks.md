@@ -1,14 +1,17 @@
-# Signed order webhooks
+# Signed order and stock webhooks
 
-An installation owner opens Activity → Settings → Order webhooks. Save a draft with an exact public HTTPS destination, the permitted order fields and a private randomly generated signing secret of at least 32 characters. Keep the same secret securely at the receiver: Pier never returns it in state, exports, history or saved command replies. A draft sends nothing.
+An installation owner opens **Activity → Settings → Outbound webhooks**. Choose one event type, select the allowed fields and save a draft with an exact public HTTPS destination and a private randomly generated signing secret of at least 32 characters. Store the same secret securely at the receiver.
 
-Preview an existing accepted sales order, inspect the destination and payload, then explicitly approve that exact scope. Future order changes queue notifications. The supported event is `order.changed`; its versioned envelope identifies the event, source order, source order version and command. The optional fields are fulfillment status (open, partly shipped or closed) and line quantities. Customer identities, contacts, addresses, prices and arbitrary custom fields are excluded. The native connection supplies no subscriber actions, purchase approvals, stock writes, receipt authority, Zapier connector or service credential.
+- **Order changes** (`order.changed`). Preview an existing accepted sales order. The envelope identifies the order, order version and command. Choose fulfillment status (open, partly shipped or closed), line quantities or both.
+- **Stock changes** (`stock.changed`). Preview a SKU, physical bin and sellable or quarantine position. The sample shows the current quantities, including zero for an empty position. Approve the scope for future changes across the installation's physical bins. Each changed position queues one event. The event includes the SKU, bin name, warehouse and base unit, plus your selection of on-hand (`quantity`), `reserved`, `held` and `available` quantities as decimal strings. Its source identifies the item, location, stock status, committing command and resulting `stateVersion`. When keeping a stock mirror, apply only newer state versions for each item, location and status. A position removed by a reviewed import undo publishes zero. The event ID matches the corresponding entry in the [stock change feed](../API.md#incremental-stock-changes-and-acknowledged-resume).
 
-Use `webhook.save`, `webhook.preview`, `webhook.approve`, `webhook.rotate`, `webhook.revoke` and `webhook.recover` at the authenticated `/api/pier/commands` door with a unique command identity. Repeat an interrupted command with the identical identity and payload to recover its existing result. `webhook.process` processes approved queued work; the ordinary schedule also processes it. Both paths recheck the approving owner's current authority, the exact subscription scope, destination and signing key before transmission. Only future changes are captured; previewing an existing order does not queue it.
+Inspect the payload and destination, then explicitly approve. Only changes committed after approval queue notifications. See each attempt and its result under **Delivery outcomes**.
+
+Use `webhook.save`, `webhook.preview`, `webhook.approve`, `webhook.rotate`, `webhook.revoke` and `webhook.recover` at the authenticated `/api/pier/commands` door with a unique command identity. For stock, pass `events: ["stock.changed"]` on save and `itemId`, `locationId` and `status` on preview. Pass the subscription version, exact destination, fields, preview digest and `confirm: true` on approval. Repeat an interrupted command with the identical identity and payload to recover its existing result. Use `webhook.process` to process approved queued work immediately. Scheduled processing also checks the approving owner's current authority, exact scope, destination and key.
 
 ## Receiver verification
 
-The POST body is UTF-8 JSON, with schema `pier-order-webhook-v1`. Verify its exact received bytes before parsing or acting:
+The POST body is UTF-8 JSON with schema `pier-order-webhook-v1` or `pier-stock-webhook-v1`. Verify its exact received bytes before parsing or acting.
 
 - `x-pier-timestamp` is the timestamp used to sign this attempt. Check a bounded timestamp window at the receiver.
 - Compute HMAC SHA-256 with the current signing secret over the timestamp, a literal period and the exact body bytes. Compare the hexadecimal result in constant time with `x-pier-signature`, whose prefix is `v1=`.
@@ -23,4 +26,4 @@ Inspect the event identity at the receiver before recovering a delivery. Record 
 
 Revocation stops queued work and removes the signing credential. It cannot retract bytes already transmitted. A removed owner's authority blocks delivery even when the subscription was approved earlier. Restoring an archive pauses subscriptions and pending deliveries and excludes signing credentials. Save fresh scope and a fresh secret, then preview and approve again; restored deliveries never resume automatically.
 
-This native order connection is only part of API-002. The Zapier low-stock workflow and action permissions, and the other business event families, remain unfinished. The receiver fixture used by tests establishes the native protocol, not a live Zapier or subscriber-account qualification.
+The API-002 acceptance record lists the remaining Zapier and event-family work. Local tests use a simulated receiver to verify the signed protocol and delivery outcomes.

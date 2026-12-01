@@ -117,7 +117,9 @@ The response contains `events`, `pageToken`, the last acknowledged `checkpoint`,
 
 After durably processing the entire page, send same-origin JSON `POST /api/pier/stock-changes/ack` with `{ "consumer": "barrow", "checkpoint": "PAGE_TOKEN" }`. Only this call advances the persisted resume frontier. The latest acknowledgement is safely repeatable; older or foreign tokens return `CHECKPOINT` with HTTP 409. An unprocessed fetched page must never be acknowledged. Fetch again without a token to resume from the last acknowledged checkpoint; the optional `checkpoint` query accepts only that checkpoint or the outstanding replay token and never advances it. A crash between processing and acknowledgement replays the page, so the consumer must commit its event-ID deduplication together with its own business effects.
 
-`lagSeconds` is the non-negative age of the newest event in this page at `observedAt`, or zero for an empty page; `hasMore` indicates a journal frontier beyond this page, which may include inaccessible events. It is not a provider delivery guarantee. A retained page keeps its original freshness observation when replayed. Concurrent changes or acknowledgements can return the ordinary unconfirmed transaction response; retry the same request. The journal and consumer state persist in D1 and travel with the full installation archive. This source does not send outbound notices or authorize a consumer to mutate Pier.
+`lagSeconds` is the non-negative age of the newest event in this page at `observedAt`, or zero for an empty page; `hasMore` indicates a journal frontier beyond this page, which may include inaccessible events. It is not a provider delivery guarantee. A retained page keeps its original freshness observation when replayed. Concurrent changes or acknowledgements can return the ordinary unconfirmed transaction response; retry the same request. The journal and consumer state persist in D1 and travel with the full installation archive.
+
+Owners can also approve [signed stock webhooks](docs/webhooks.md) for committed physical-bin changes. The webhook and the corresponding feed entry share the event ID.
 
 
 ## Owner-defined typed fields

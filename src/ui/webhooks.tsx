@@ -52,14 +52,17 @@ function Subscription({ subscription: s, state, run, busy }: { subscription: Rec
   const args = { subscriptionId: s.id, version: s.version }
   const stock = s.events?.[0] === 'stock.changed'
   const eventName = stock ? 'stock' : 'order'
+  const canPreview = !s.enabled && !s.revokedAt && !s.restorePaused
   const deliveries = records(state, 'webhookDeliveries').filter(row => row.subscriptionId === s.id).slice().reverse()
   const events = new Map(records(state, 'webhookEvents').map(event => [event.id, event]))
+  const items = new Set(records(state, 'items').map(item => item.id))
   return <>
     <section className="panel" aria-label="Current subscription"><h2>{s.name}</h2><Facts values={[
-      { label: 'Status', value: s.enabled ? 'Approved' : s.revokedAt ? 'Revoked' : 'Draft' }, { label: 'Destination', value: s.destination },
+      { label: 'Status', value: s.enabled ? 'Approved' : s.revokedAt ? 'Revoked' : s.restorePaused ? 'Paused after restore' : 'Draft' }, { label: 'Destination', value: s.destination },
       { label: 'Fields', value: s.fields.join(', ') }, { label: 'Signing key version', value: s.secretVersion },
     ]} /><p>{stock ? 'Each notification contains the selected quantities after a committed change to a SKU and bin position.' : 'Each notification identifies the source order, its version and the command that changed it.'}</p></section>
-    {!s.enabled && <Form title="Preview exact payload" submit={`Preview ${eventName} payload`} busy={busy} onSubmit={data => run('webhook.preview', {
+    {(s.revokedAt || s.restorePaused) && <p>Save the subscription with a fresh signing secret to preview and approve it again.</p>}
+    {canPreview && <Form title="Preview exact payload" submit={`Preview ${eventName} payload`} busy={busy} onSubmit={data => run('webhook.preview', {
       ...args, ...(stock ? { itemId: text(data, 'itemId'), locationId: text(data, 'locationId'), status: text(data, 'status') } : { orderId: text(data, 'orderId') }),
     })}>
       {stock ? <>
@@ -69,7 +72,7 @@ function Subscription({ subscription: s, state, run, busy }: { subscription: Rec
       </> : <Select label="Preview order" name="orderId" rows={records(state, 'orders').filter(row => row.documentType !== 'quote' || row.acceptedAt).map(row => ({ ...row, name: row.reference }))} />}
     </Form>}
     {s.preview && <section className="panel" aria-label="Payload preview"><h2>Payload preview</h2><p>Exact destination: {s.preview.destination}</p><pre className="webhook-payload">{JSON.stringify(s.preview.payload, null, 2)}</pre>
-      {!s.enabled && <><label><input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} /> I approve this destination and these fields for future {eventName} events.</label><button className="primary" disabled={busy || !checked} onClick={() => void run('webhook.approve', { ...args, destination: s.destination, fields: s.fields, previewDigest: s.preview.digest, confirm: checked })}>Approve exact destination</button></>}
+      {canPreview && <><label><input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} /> I approve this destination and these fields for future {eventName} events.</label><button className="primary" disabled={busy || !checked} onClick={() => void run('webhook.approve', { ...args, destination: s.destination, fields: s.fields, previewDigest: s.preview.digest, confirm: checked })}>Approve exact destination</button></>}
     </section>}
     {s.enabled && <>
       <Form title="Rotate signing secret" submit="Rotate signing secret" busy={busy} onSubmit={data => run('webhook.rotate', { ...args, secret: text(data, 'secret'), confirm: data.get('confirm') === 'on' })}>
@@ -80,13 +83,14 @@ function Subscription({ subscription: s, state, run, busy }: { subscription: Rec
     </>}
     <section className="panel"><h2>Delivery outcomes</h2><p>A delivered result means an HTTP acceptance, not a shipment, stock change or accounting result. Failed, uncertain and interrupted attempts never resend automatically.</p>
       <button disabled={busy || !s.enabled} onClick={() => void run('webhook.process', {})}>Process approved deliveries</button>
-      {!deliveries.length ? <Empty>No {eventName} changes have been queued since approval.</Empty> : deliveries.map(delivery => <Delivery key={delivery.id} delivery={delivery} event={events.get(delivery.eventId)} enabled={s.enabled} run={run} busy={busy} />)}
+      {!deliveries.length ? <Empty>No {eventName} changes have been queued since approval.</Empty> : deliveries.map(delivery => <Delivery key={delivery.id} delivery={delivery} event={events.get(delivery.eventId)} itemExists={items.has(delivery.itemId)} enabled={s.enabled} run={run} busy={busy} />)}
     </section>
   </>
 }
-function Delivery({ delivery: d, event, enabled, run, busy }: { delivery: RecordData; event?: RecordData; enabled: boolean; run: RunCommand; busy: boolean }) {
+function Delivery({ delivery: d, event, itemExists, enabled, run, busy }: { delivery: RecordData; event?: RecordData; itemExists: boolean; enabled: boolean; run: RunCommand; busy: boolean }) {
+  const sku = event?.data?.sku ?? 'Source SKU'
   return <article className="panel webhook-delivery" aria-label={`Delivery ${d.eventId}`}><h3>{d.status}</h3>
-    {d.eventType === 'stock.changed' ? <p><a href={`#stock/${d.itemId}`}>{event?.data?.sku ?? 'Source SKU'}</a> · {event?.data?.warehouse} · {event?.data?.bin} · {event?.source?.status}</p> : <p><a href={`#sales/${d.orderId}`}>Source order</a> · version {d.orderVersion}</p>}
+    {d.eventType === 'stock.changed' ? <p>{itemExists ? <a href={`#stock/${d.itemId}`}>{sku}</a> : sku} · {event?.data?.warehouse} · {event?.data?.bin} · {event?.source?.status}</p> : <p><a href={`#sales/${d.orderId}`}>Source order</a> · version {d.orderVersion}</p>}
     <p>Event <code>{d.eventId}</code></p><p>{d.problem}</p>
     <details><summary>Retained payload and attempts</summary><pre className="webhook-payload">{d.body}</pre>{d.attempts.map((attempt: any) => <p key={attempt.id}>{attempt.status} · key {attempt.secretVersion} · {attempt.httpStatus ? `HTTP ${attempt.httpStatus}` : 'No confirmed response'} · attempt {attempt.id}</p>)}{d.reviews?.map((review: any, index: number) => <p key={index}>{review.resolution} · {review.reason}</p>)}</details>
     {enabled && ['failed','uncertain','sending','blocked'].includes(d.status) && <Form title="Reviewed delivery recovery" submit="Record receiver review" busy={busy} onSubmit={data => run('webhook.recover', { deliveryId: d.id, version: d.version, resolution: text(data, 'resolution'), reason: text(data, 'reason'), confirm: data.get('confirm') === 'on' })}>
