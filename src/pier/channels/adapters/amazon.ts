@@ -40,7 +40,8 @@ export function createAmazonAdapter(config: ChannelConfig): Adapter {
             const product = object(line.product)
             const price = product.price === undefined ? undefined : object(object(product.price).unitPrice)
             if (price && price.currencyCode !== currency) throw new Error('Amazon item currency differs from order currency')
-            return [{ externalId: string(line.orderItemId), sku: product.sellerSku === undefined ? '' : string(product.sellerSku, 'Amazon order SKU', true), quantity: String(quantity), ...(price ? { price: decimal(price.amount) } : {}) }]
+            const sku = product.sellerSku === undefined ? '' : string(product.sellerSku, 'Amazon order SKU', true)
+            return [{ externalId: string(line.orderItemId), ...(sku ? { listingExternalId: sku } : {}), sku, quantity: String(quantity), ...(price ? { price: decimal(price.amount) } : {}) }]
           })
           unique(lines, line => line.externalId)
           if (!lines.length) continue
@@ -55,17 +56,14 @@ export function createAmazonAdapter(config: ChannelConfig): Adapter {
       unique(orders, order => order.externalId)
       return orders
     },
-    async stock(listing, quantity, admission) {
+    async stock(listing, quantity) {
       const count = stockQuantity(quantity)
       const path = `/listings/2021-08-01/items/${encodeURIComponent(sellerId)}/${encodeURIComponent(listing.externalId)}`
       const item = await api(path, { marketplaceIds: marketplaceId, includedData: 'summaries,fulfillmentAvailability' })
       if (item.sku !== listing.externalId) throw new Error('Amazon returned a different listing identity')
       const summary = marketplaceSummary(item, marketplaceId)
       const availability = array(item.fulfillmentAvailability, 'Amazon fulfillment availability').map(entry => object(entry))
-      const merchant = availability.find(row => row.fulfillmentChannelCode === 'DEFAULT')
-      if (!merchant) throw new Error('Amazon listing has no merchant-fulfilled inventory; FBA inventory cannot be published here')
-      if (admission && merchant.quantity === count) return
-      await admission?.beforeWrite()
+      if (!availability.some(row => row.fulfillmentChannelCode === 'DEFAULT')) throw new Error('Amazon listing has no merchant-fulfilled inventory; FBA inventory cannot be published here')
       const result = await api(path, { marketplaceIds: marketplaceId }, 'PATCH', {
         productType: string(summary.productType, 'Amazon product type'),
         patches: [{ op: 'merge', path: '/attributes/fulfillment_availability', value: [{ fulfillment_channel_code: 'DEFAULT', quantity: count }] }],

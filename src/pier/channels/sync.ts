@@ -30,6 +30,15 @@ export async function syncChannels(env: Bindings, resync?: Resync) {
   if (!lease.meta.changes) return { busy: true };
   const summary: { channelId: string; imported?: number; published?: number; problem?: string }[] = [];
   try {
+    if (resync) {
+      const { actor, commandId, approval } = resync;
+      const accepted = await env.DB.prepare(`SELECT 1 FROM pier_audit
+        WHERE command_id=? AND actor_id=? AND event_type='provider.channel.stock' AND outcome='accepted'
+        AND json_extract(data,'$.connectorId')=? AND json_extract(data,'$.approval.documentId')=?
+        AND json_extract(data,'$.phase')='outcome' LIMIT 1`)
+        .bind(commandId, actor.id, approval.channelId, approval.channelOrderId).first();
+      if (accepted) return { channels: [{ channelId: approval.channelId, imported: 0, published: 1 }] };
+    }
     const initial = await load(env.DB), actors = await activeAutomationActors(env.DB);
     if (resync && !currentReview(initial, actors, resync)) return { channels: summary, reviewChanged: true };
     const live = initial.channels.filter(ch => ch.enabled && actors[ch.approvedBy] === 'owner' && (!resync || ch.id === resync.approval.channelId));
@@ -42,13 +51,13 @@ export async function syncChannels(env: Bindings, resync?: Resync) {
       const auth = sessions.get(ch.id)!;
       return execute(env, auth.actor, `channel-${crypto.randomUUID()}`, type, { channelId: ch.id, ...payload }, undefined, auth.policy);
     };
-    const audit = (ch: Row, state: typeof initial, operation: string, direction: ProviderAudit['direction'], listing?: Row): ProviderAudit => {
+    const audit = (ch: Row, state: typeof initial, operation: string, direction: ProviderAudit['direction'], listing?: Row, providerAttemptId?: string): ProviderAudit => {
       const auth = sessions.get(ch.id)!;
       const affected = listing ? [listing] : state.channelListings.filter(row => row.channelId === ch.id);
       const actor = resync ? { actor: resync.actor, commandId: resync.commandId, approval: { actorId: resync.actor.id,
         documentId: resync.approval.channelOrderId, version: resync.approval.version, policyVersion: ch.version } }
         : { ...auth, commandId: `channel-${crypto.randomUUID()}` };
-      return { ...actor, connectorId: ch.id, operation, direction, state,
+      return { ...actor, connectorId: ch.id, operation, direction, state, providerAttemptId,
         sources: [{ collection: 'channels', row: ch }, ...(listing ? [{ collection: 'channelListings' as const, row: listing }] : [])],
         itemIds: affected.map(row => row.itemId).filter(Boolean), documentIds: affected.map(row => row.id), externalIds: affected.map(row => row.externalId) };
     };
@@ -120,12 +129,14 @@ export async function syncChannels(env: Bindings, resync?: Resync) {
               // Check current authority, mappings and stock again after provider readback,
               // immediately before the consequential write. Uncertainty keeps its identity.
               if (resync) await beforeWrite(snapshot);
-              await providerOperation(env.DB, audit(current, snapshot, 'channel.stock', 'outbound', source), () =>
+              await providerOperation(env.DB, audit(current, snapshot, 'channel.stock', 'outbound', source, publication.id), () =>
                 remote.stock({ ...source, locationId: publication.locationId, externalId: source.externalId, sku: source.sku, title: source.title }, publication.quantity,
                   { idempotencyKey: publication.id, beforeWrite: () => beforeWrite(snapshot) }));
               await record(ch, 'channel.published', { listingId: listing.id, publicationId, quantity: publication.quantity, acceptanceMs: Date.now() - start });
               result.published!++;
             } catch {
+              if (resync && !currentReview(await load(env.DB), await activeAutomationActors(env.DB), resync))
+                return { channels: summary, reviewChanged: true };
               result.problem = 'One or more location stock updates need attention.';
               // Revocation may also refuse completion. The already retained uncertain
               // intent stays inspectable and cannot bypass current authority on retry.
@@ -141,12 +152,15 @@ export async function syncChannels(env: Bindings, resync?: Resync) {
         const start = Date.now();
         try {
           if (resync) await beforeWrite(state);
+          const reconcile = resync || ch.provider === 'woocommerce' && currentListing.stockProblemAt;
           await providerOperation(env.DB, audit(current, state, 'channel.stock', 'outbound', currentListing),
             () => remote.stock({ ...currentListing, externalId: currentListing.externalId, sku: currentListing.sku, title: currentListing.title }, quantity,
-              resync && { idempotencyKey: resync.commandId, beforeWrite: () => beforeWrite(state) }));
-          await record(ch, 'channel.published', { listingId: listing.id, target: target ?? null, quantity, acceptanceMs: Date.now() - start });
+              reconcile ? { idempotencyKey: resync?.commandId ?? crypto.randomUUID(), beforeWrite: () => beforeWrite(state) } : undefined));
+          await record(ch, 'channel.published', { listingId: listing.id, target: target ?? null, quantity, reviewed: !!resync, acceptanceMs: Date.now() - start });
           result.published!++;
         } catch {
+          if (resync && !currentReview(await load(env.DB), await activeAutomationActors(env.DB), resync))
+            return { channels: summary, reviewChanged: true };
           await record(ch, 'channel.failed', { listingId: listing.id, problem: 'Stock update was not confirmed by the channel API. Check access and sync again.' });
           result.problem = 'One or more stock updates need attention.';
         }

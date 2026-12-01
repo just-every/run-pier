@@ -3,7 +3,7 @@ import { array, credential, decimal, integer, object, stockQuantity, string, uni
 import { connectionPages, shopifyClient } from './shopify-client'
 
 const PAGE_INFO = 'pageInfo { hasNextPage endCursor }'
-const LINE_FIELDS = 'id sku requiresShipping unfulfilledQuantity originalUnitPriceSet { shopMoney { amount currencyCode } }'
+const LINE_FIELDS = 'id sku variant { id } requiresShipping unfulfilledQuantity originalUnitPriceSet { shopMoney { amount currencyCode } }'
 
 export function createShopifyAdapter(config: ChannelConfig): Adapter {
   const graphql = shopifyClient(config)
@@ -59,7 +59,9 @@ export function createShopifyAdapter(config: ChannelConfig): Adapter {
           if (!quantity || !row.requiresShipping) return []
           const money = object(object(row.originalUnitPriceSet).shopMoney)
           if (money.currencyCode !== currency) throw new Error('Shopify line currency differs from order currency')
-          return [{ externalId: string(row.id), sku: row.sku === null ? '' : string(row.sku, 'Shopify line SKU', true), quantity: String(quantity), price: decimal(money.amount) }]
+          const listingExternalId = row.variant == null ? undefined : string(object(row.variant).id, 'Shopify order variant identity')
+          return [{ externalId: string(row.id), ...(listingExternalId ? { listingExternalId } : {}),
+            sku: row.sku === null ? '' : string(row.sku, 'Shopify line SKU', true), quantity: String(quantity), price: decimal(money.amount) }]
         })
         unique(lines, line => line.externalId)
         if (!lines.length) continue
@@ -83,8 +85,8 @@ export function createShopifyAdapter(config: ChannelConfig): Adapter {
       const available = array(level.quantities).map(entry => object(entry)).find(row => row.name === 'available')
       const current = available?.quantity
       if (typeof current !== 'number' || !Number.isSafeInteger(current)) throw new Error('Shopify did not return the current available quantity')
-      if (current === count) return // The provider read itself confirms the desired quantity.
       await admission?.beforeWrite();
+      if (current === count) return // The provider read itself confirms the desired quantity.
       const result = await graphql(`mutation PierStock($input: InventorySetQuantitiesInput!, $idempotencyKey: String!) {
         inventorySetQuantities(input: $input) @idempotent(key: $idempotencyKey) {
           inventoryAdjustmentGroup { changes { name quantityAfterChange } }

@@ -4,7 +4,7 @@ const fixture = async name => JSON.parse(await readFile(`tests/fixtures/channels
 
 /** Only the network edge is synthetic. Business state is always read over HTTP. */
 export function channelEdge() {
-  const publications = [], extraOrders = [];
+  const publications = [], extraOrders = [], wooInventory = new Map();
   let readState, stallReservation;
   return { publications, extraOrders, setState: fn => { readState = fn; }, setStallOrder: order => { stallReservation = order; },
     async outbound(request) {
@@ -15,8 +15,11 @@ export function channelEdge() {
         if (request.method === 'PUT') {
           const body = await request.json(), id = Number(url.pathname.split('/').at(-1));
           publications.push({ provider: 'woocommerce', quantity: String(body.stock_quantity), at: Date.now() });
-          return reply({ id, ...body });
+          const product = { id, ...body };
+          wooInventory.set(url.pathname, product);
+          return reply(product);
         }
+        if (wooInventory.has(url.pathname)) return reply(wooInventory.get(url.pathname));
         if (url.pathname.endsWith('/products')) return reply(await fixture(`woocommerce-products-page-${page}`), { 'X-WP-TotalPages': '2' });
         if (url.pathname.endsWith('/variations')) return reply(await fixture(`woocommerce-variations-page-${page}`), { 'X-WP-TotalPages': '2' });
         if (url.pathname.endsWith('/orders')) return reply([...(await fixture(`woocommerce-orders-page-${page}`)), ...(page === '1' ? extraOrders : [])], { 'X-WP-TotalPages': '2' });
@@ -65,15 +68,17 @@ export function channelEdge() {
 export function locationEdge(sku = 'BOLT') {
   const page = nodes => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
   const inventory = new Map(), accepted = new Map(), writes = [], mutations = [], orders = [];
+  const variants = [{ id: 'gid://shopify/ProductVariant/1', sku, title: 'Default', product: { title: 'Synthetic Pier stock' }, inventoryItem: { id: 'gid://shopify/InventoryItem/1' } }];
+  const inventoryAt = (item, location) => item === variants[0].inventoryItem.id ? location : `${item}/${location}`;
   const reject = new Set(), lose = new Set();
-  const edge = { inventory, writes, mutations, orders, reject, lose, afterRead: null,
+  const edge = { inventory, writes, mutations, orders, variants, reject, lose, afterRead: null,
     async outbound(request) {
       const { query, variables } = await request.json();
       const reply = data => Response.json({ data }, { headers: { 'X-Shopify-API-Version': '2026-10' } });
-      if (query.includes('query PierListings')) return reply({ productVariants: page([{ id: 'gid://shopify/ProductVariant/1', sku, title: 'Default', product: { title: 'Synthetic Pier stock' }, inventoryItem: { id: 'gid://shopify/InventoryItem/1' } }]) });
+      if (query.includes('query PierListings')) return reply({ productVariants: page(variants) });
       if (query.includes('query PierOrders')) return reply({ orders: page(orders) });
       if (query.includes('query PierInventory')) {
-        const quantity = inventory.get(variables.locationId) ?? 0;
+        const quantity = inventory.get(inventoryAt(variables.id, variables.locationId)) ?? 0;
         const callback = edge.afterRead; edge.afterRead = null;
         if (callback) await callback(variables.locationId);
         return reply({ inventoryItem: { inventoryLevel: { quantities: [{ name: 'available', quantity }] } } });
@@ -85,8 +90,9 @@ export function locationEdge(sku = 'BOLT') {
         assert.equal(variables.input.reason, 'correction');
         if (reject.has(row.locationId)) return reply({ inventorySetQuantities: { inventoryAdjustmentGroup: null, userErrors: [{ code: 'INVALID', field: ['input'], message: 'Synthetic location refusal' }] } });
         if (!accepted.has(key)) {
-          assert.equal(row.changeFromQuantity, inventory.get(row.locationId) ?? 0);
-          inventory.set(row.locationId, row.quantity);
+          const position = inventoryAt(row.inventoryItemId, row.locationId);
+          assert.equal(row.changeFromQuantity, inventory.get(position) ?? 0);
+          inventory.set(position, row.quantity);
           writes.push({ ...row, key });
           accepted.set(key, { inventorySetQuantities: { inventoryAdjustmentGroup: { changes: [{ name: 'available', quantityAfterChange: row.quantity }] }, userErrors: [] } });
         }

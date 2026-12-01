@@ -18,8 +18,11 @@ function Shortage({ line, state, run, busy, showListing }: ChannelProps & { line
   const quantity = (value: string, itemId = line.itemId) => `${value} ${unit(state, itemId)}`.trim()
   const { current, intake, mapping, resync } = line
   const listing = mapping && listings(state).find(row => row.id === mapping.listingId)
-  const mappedLocation = listing?.publications?.length
-    ? current?.target?.locationId ?? listing.publicationLocations?.[0]?.locationId : null
+  const listingLocations = listing?.publications?.length ? [
+    ...(listing.publicationLocations ?? []), ...(listing.unconfirmedPublications ?? []),
+  ] : []
+  const evidenceLocation = current?.target?.locationId ?? intake?.target?.locationId
+  const mappedLocation = listingLocations.find(row => row.locationId === evidenceLocation)?.locationId ?? listingLocations[0]?.locationId
   const anchor = mapping && listingAnchor(mapping.listingId, mappedLocation)
   const confirm = () => {
     if (!resync) return
@@ -38,13 +41,14 @@ function Shortage({ line, state, run, busy, showListing }: ChannelProps & { line
     {mapping && <p>Listing {anchor && listing ? <a href={`#${anchor}`} onClick={() => showListing(anchor)}>{mapping.sku || mapping.externalId}</a> : mapping.sku || mapping.externalId}
       {mapping.sku && mapping.sku !== mapping.externalId && <> · {mapping.externalId}</>}{mapping.matchedBy && <> · Matched by {mapping.matchedBy}</>}</p>}
     {intake ? <>
-      <p>{intake.accepted ? <>Last accepted at intake {quantity(intake.accepted.quantity)} · {when(intake.accepted.acceptedAt)}</> : 'No accepted publication recorded at intake.'}</p>
+      <p>{intake.accepted ? <>Last accepted at intake {quantity(intake.accepted.quantity)} · {when(intake.accepted.acceptedAt)}
+        {intake.accepted.warehouses.length > 0 && <> · {intake.accepted.warehouses.join(', ')}</>}</> : 'No accepted publication recorded at intake.'}</p>
       {intake.target && <p>Publishable at intake {quantity(intake.target.quantity)} · {intake.target.warehouses.join(', ')}</p>}
       {intake.updateProblem && <p className="channel-problem">{when(intake.updateProblem.at)} · {intake.updateProblem.message}</p>}
     </> : <p>Publication evidence at intake is unavailable.</p>}
     <p>Requested {quantity(line.requested)} · Reserved now {quantity(line.reserved)}</p>
     {line.reservations.length > 0 && <ul>{line.reservations.map(row => <li key={row.id}>{quantity(row.quantity, row.itemId)} · {label(locations, row.locationId)}</li>)}</ul>}
-    {line.competingReservations.length > 0 && <><p>Other orders reserving this SKU in the mapped warehouses</p>
+    {line.competingReservations.length > 0 && <><p>Other orders reserving this SKU in the shortage’s warehouse scope</p>
       <ul>{line.competingReservations.map(row => <li key={row.id}>{quantity(row.quantity)} · {label(locations, row.locationId)} · <a href={`#sales/${encodeURIComponent(row.orderId)}`}>{label(orders, row.orderId)}</a></li>)}</ul>
     </>}
     {current?.target && <p>Publishable now {quantity(current.target.quantity)} · {current.target.warehouses.join(', ')}

@@ -20,7 +20,7 @@ export type ChannelOrder = RecordData & {
 }
 type StockEvidence = {
   target: { locationId: string | null; warehouses: string[]; quantity: string } | null
-  accepted: { id: string | null; quantity: string; acceptedAt: string } | null
+  accepted: { id: string | null; quantity: string; acceptedAt: string; warehouses: string[] } | null
   updateProblem: { id: string | null; at: string; message: string } | null
 }
 export type OrderDiagnosis = {

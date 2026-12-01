@@ -67,7 +67,10 @@ export function createWooCommerceAdapter(config: ChannelConfig): Adapter {
           const quantity = integer(line.quantity)
           // WooCommerce encodes price as a JSON number; convert only its exact JSON decimal representation.
           const price = typeof line.price === 'number' && Number.isFinite(line.price) ? String(line.price) : line.price
-          return { externalId: id(line.id), sku: string(line.sku, 'WooCommerce order SKU', true), quantity: String(quantity), price: decimal(price) }
+          const productId = line.product_id ? id(line.product_id) : undefined
+          const listingExternalId = productId && (line.variation_id ? `${productId}:${id(line.variation_id)}` : productId)
+          return { externalId: id(line.id), ...(listingExternalId ? { listingExternalId } : {}),
+            sku: string(line.sku, 'WooCommerce order SKU', true), quantity: String(quantity), price: decimal(price) }
         }).filter(line => line.quantity !== '0')
         if (!lines.length) continue
         const address=order.shipping?object(order.shipping):null;
@@ -84,8 +87,8 @@ export function createWooCommerceAdapter(config: ChannelConfig): Adapter {
       if (admission) {
         const current = object((await request(url, { headers }, 'WooCommerce stock readback')).body)
         if (id(current.id) !== expectedId) throw new Error('WooCommerce returned a different listing identity')
-        if (current.manage_stock === true && current.stock_quantity === count) return
         await admission.beforeWrite()
+        if (current.manage_stock === true && current.stock_quantity === count) return
       }
       const { body } = await request(url, { method: 'PUT', headers, body: JSON.stringify({ manage_stock: true, stock_quantity: count }) }, 'WooCommerce stock update')
       const result = object(body)

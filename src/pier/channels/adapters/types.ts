@@ -21,7 +21,7 @@ export interface ChannelOrder {
   reference: string
   customer: string
   currency: string
-  lines: { externalId: string; sku: string; quantity: string; price?: string }[]
+  lines: { externalId: string; listingExternalId?: string; sku: string; quantity: string; price?: string }[]
 }
 
 /** stock resolves on provider acceptance, which is not proof of asynchronous processing. */
