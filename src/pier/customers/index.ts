@@ -7,21 +7,29 @@ export function repDefaults(s: State, customerId: string) {
   const rep = s.salesReps.find(r => r.id === s.parties.find(p => p.id === customerId)?.salesRepId);
   return { salesRepId: rep?.id ?? null, salesRep: rep ? structuredClone(rep) : null };
 }
-export function customerViews(s: State, now: string) {
+export function customerReceivables(s: State, customerId: string, now: string) {
   const today = now.slice(0, 10);
-  return s.parties.filter(p => p.kind === 'customer').map(customer => {
-    const aging: Record<string, Record<string, bigint>> = {};
-    const invoices = s.invoices.filter(i => i.customerId === customer.id && i.status === 'authorized').map(invoice => {
-      const balance = nativeBalance(s, invoice.id), n = amount(balance);
-      const overdueDays = Math.max(0, Math.floor((Date.parse(today) - Date.parse(invoice.dueDate)) / 86400000));
-      const bucket = n < 0n || overdueDays === 0 ? 'current' : overdueDays <= 30 ? '1-30' : overdueDays <= 60 ? '31-60' : overdueDays <= 90 ? '61-90' : 'over90';
-      aging[invoice.currency] ??= { current: 0n, '1-30': 0n, '31-60': 0n, '61-90': 0n, over90: 0n };
-      aging[invoice.currency][bucket] += n;
-      return { invoiceId: invoice.id, reference: invoice.reference, currency: invoice.currency, dueDate: invoice.dueDate, balance, overdueDays, bucket, salesRep: invoice.salesRep };
-    });
-    return { customerId: customer.id, asOf: today, balance: customerBalance(s, customer.id), aging: Object.fromEntries(Object.entries(aging).map(([currency, buckets]) => [currency, Object.fromEntries(Object.entries(buckets).map(([bucket, value]) => [bucket, money(value)]))])), invoices,
-      orderIds: s.orders.filter(o => o.customerId === customer.id).map(o => o.id), shipmentIds: s.shipments.filter(sh => s.orders.some(o => o.id === sh.orderId && o.customerId === customer.id)).map(sh => sh.id) };
+  const aging: Record<string, Record<string, bigint>> = {};
+  const invoices = s.invoices.filter(i => i.customerId === customerId && i.status === 'authorized').map(invoice => {
+    const balance = nativeBalance(s, invoice.id), n = amount(balance);
+    const overdueDays = Math.max(0, Math.floor((Date.parse(today) - Date.parse(invoice.dueDate)) / 86400000));
+    const bucket = n < 0n || overdueDays === 0 ? 'current' : overdueDays <= 30 ? '1-30' : overdueDays <= 60 ? '31-60' : overdueDays <= 90 ? '61-90' : 'over90';
+    aging[invoice.currency] ??= { current: 0n, '1-30': 0n, '31-60': 0n, '61-90': 0n, over90: 0n };
+    aging[invoice.currency][bucket] += n;
+    return { invoiceId: invoice.id, reference: invoice.reference, currency: invoice.currency, dueDate: invoice.dueDate, balance, overdueDays, bucket, salesRep: invoice.salesRep };
   });
+  return {
+    customerId, asOf: today, balance: customerBalance(s, customerId),
+    aging: Object.fromEntries(Object.entries(aging).map(([currency, buckets]) => [currency, Object.fromEntries(Object.entries(buckets).map(([bucket, value]) => [bucket, money(value)]))])),
+    invoices,
+  };
+}
+export function customerViews(s: State, now: string) {
+  return s.parties.filter(p => p.kind === 'customer').map(customer => ({
+    ...customerReceivables(s, customer.id, now),
+    orderIds: s.orders.filter(o => o.customerId === customer.id).map(o => o.id),
+    shipmentIds: s.shipments.filter(sh => s.orders.some(o => o.id === sh.orderId && o.customerId === customer.id)).map(sh => sh.id),
+  }));
 }
 export function customers(c: Context, type: string, p: any): Row | undefined {
   if (!['customer.profile', 'customer.rep', 'salesRep.save', 'order.salesRep'].includes(type)) return;

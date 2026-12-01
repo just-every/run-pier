@@ -6,6 +6,17 @@ import { fail, get, type Context } from '../model';
 import { itemLine } from './order-sources';
 import { money, amount } from '../money';
 import { nativeBalance } from '../invoices/index';
+import { invoiceApplications } from '../invoices/state';
+import { customerReceivables } from '../customers';
+
+const agingLabels = {
+  current: 'Current',
+  '1-30': '1–30 days',
+  '31-60': '31–60 days',
+  '61-90': '61–90 days',
+  over90: 'Over 90 days',
+};
+
 export function otherSource(c:Context,kind:string,sourceId:string):DocumentSource|undefined{
   if(kind==='purchase-order'){
     const po=get(c.s,'purchaseOrders',sourceId),supplier=get(c.s,'parties',po.supplierId);
@@ -34,11 +45,44 @@ export function otherSource(c:Context,kind:string,sourceId:string):DocumentSourc
       totals:[{label:'Tax',value:record.tax?.amount??record.taxTotal??'Not committed'},{label:`Total ${record.currency}`,value:record.total},{label:'USD value',value:record.usdTotal??record.total},...(!credit?[{label:'Open balance',value:nativeBalance(c.s,record.id)}]:[])],
       payNowUrl:!credit?link?.url:undefined};
   }
-  if(kind==='customer-statement'){
-    const customer=get(c.s,'parties',sourceId);if(customer.kind!=='customer')fail('CUSTOMER','Choose a customer.');
-    const invoices=c.s.invoices.filter(i=>i.customerId===customer.id&&i.status==='authorized');
-    const lines=invoices.flatMap(invoice=>[{invoiceId:invoice.id,description:`${invoice.reference} · due ${invoice.dueDate}`,total:nativeBalance(c.s,invoice.id),payNowUrl:(c.s.invoicePayLinks.find(l=>l.invoiceId===invoice.id&&l.status==='active')??(amount(nativeBalance(c.s,invoice.id))===0n?c.s.invoicePayLinks.filter(l=>l.invoiceId===invoice.id).at(-1):undefined))?.url},...invoice.lines.map((line:any)=>({...itemLine(c,line,customer.id),description:`${invoice.reference}: ${get(c.s,'items',line.itemId).sku} · invoiced quantities`}))]);
-    return {source:{...customer,invoices:structuredClone(invoices),payments:structuredClone(c.s.invoicePayments.filter(p=>invoices.some(i=>i.id===p.invoiceId))),credits:structuredClone(c.s.invoiceCredits.filter(r=>r.customerId===customer.id))},sourceKind:'parties',reference:`Statement ${customer.name}`,recipient:customer.name,lines,
-      fields:[{label:'As of',value:c.now.slice(0,10)}],totals:[...new Set(invoices.map(i=>i.currency))].map(currency=>({label:`${currency} outstanding`,value:money(invoices.filter(i=>i.currency===currency).reduce((n,i)=>n+amount(nativeBalance(c.s,i.id)),0n))}))};
+  if (kind === 'customer-statement') {
+    const customer = get(c.s, 'parties', sourceId);
+    if (customer.kind !== 'customer') fail('CUSTOMER', 'Choose a customer.');
+    const receivables = customerReceivables(c.s, customer.id, c.now);
+    const entries = receivables.invoices.map(({ invoiceId, balance }) => ({
+      invoice: get(c.s, 'invoices', invoiceId), balance, ...invoiceApplications(c.s, invoiceId),
+    }));
+    const lines: DocumentSource['lines'] = entries.flatMap(({ invoice, balance, credits, payments }) => {
+      const links = c.s.invoicePayLinks.filter(link => link.invoiceId === invoice.id);
+      const link = links.find(link => link.status === 'active') ?? (amount(balance) === 0n ? links.at(-1) : undefined);
+      return [
+        { description: `Invoice ${invoice.reference} · ${invoice.invoiceDate ?? invoice.date} · due ${invoice.dueDate} · ${invoice.currency}`, total: invoice.total },
+        ...invoice.lines.map((line: any) => ({
+          ...itemLine(c, line, customer.id),
+          description: `${invoice.reference}: ${get(c.s, 'items', line.itemId).sku} · invoiced quantities`,
+        })),
+        ...credits.map(credit => ({
+          description: `Applied credit ${credit.reference} · ${(credit.authorizedAt ?? credit.date).slice(0, 10)} · ${invoice.currency}`,
+          total: money(-amount(credit.total)),
+        })),
+        ...payments.map(payment => ({
+          description: `Payment ${payment.providerPaymentId} · ${payment.paidAt.slice(0, 10)} · ${invoice.currency}`,
+          total: money(-amount(payment.amount)),
+        })),
+        { invoiceId: invoice.id, description: `${invoice.reference} open balance · ${invoice.currency}`, total: balance, payNowUrl: link?.url },
+      ];
+    });
+    const totals = Object.entries(receivables.aging).flatMap(([currency, buckets]) => [
+      ...Object.entries(agingLabels).map(([bucket, label]) => ({ label: `${currency} ${label}`, value: buckets[bucket] })),
+      { label: `${currency} outstanding`, value: receivables.balance[currency] },
+    ]);
+    return {
+      source: {
+        ...customer, asOf: receivables.asOf, invoices: entries.map(entry => entry.invoice),
+        payments: entries.flatMap(entry => entry.payments), credits: entries.flatMap(entry => entry.credits),
+      },
+      sourceKind: 'parties', reference: `Statement ${customer.name}`, recipient: customer.name, lines,
+      fields: [{ label: 'As of', value: `${receivables.asOf} UTC` }], totals,
+    };
   }
 }

@@ -101,6 +101,112 @@ test('business PDFs retain every live document kind, Unicode, aliases, packs and
   await h.invariant();
 });
 
+test('itemized customer statements match receivables and retain their bytes after another payment', async t => {
+  const { pdfText } = await import('./pdf-text.mjs');
+  const checkouts = new Map();
+  const h = await installation({ now: '2026-12-01T12:00:00Z', outboundService: async request => {
+    const url = new URL(request.url);
+    assert.equal(url.hostname, 'api.stripe.com');
+    if (request.method === 'GET') return Response.json(checkouts.get(url.pathname.split('/').at(-1)));
+    assert.equal(url.pathname, '/v1/checkout/sessions');
+    const form = new URLSearchParams(await request.text());
+    const id = `statement-checkout-${checkouts.size + 1}`;
+    const checkout = {
+      id, object: 'checkout.session', mode: 'payment', livemode: false,
+      client_reference_id: form.get('client_reference_id'),
+      metadata: Object.fromEntries(['pier_invoice_id', 'pier_session_id', 'pier_connection_id'].map(key => [key, form.get(`metadata[${key}]`)])),
+      currency: form.get('line_items[0][price_data][currency]'),
+      amount_total: Number(form.get('line_items[0][price_data][unit_amount]')),
+      status: 'open', payment_status: 'unpaid', expires_at: Math.floor(Date.now() / 1000) + 1800,
+      url: `https://checkout.stripe.com/c/pay/${id}`,
+    };
+    checkouts.set(id, checkout);
+    return Response.json(checkout);
+  } });
+  t.after(() => h.close());
+  const { item, customer } = await basics(h);
+  const otherCustomer = await h.command('party.save', { kind: 'customer', name: 'Synthetic separate customer' });
+  await h.command('business.save', { name: 'Synthetic Pier', address: 'Synthetic dock' });
+  await h.command('sales.taxTable', { state: 'CA', rate: '0', reason: 'Reviewed test tax rate' });
+  await h.command('payment.configure', { consent: true, mode: 'test', secretKey: 'synthetic-pier-statement', webhookSecret: 'synthetic-pier-webhook' });
+  const makeInvoice = async (customerId, invoiceDate, currency = 'USD') => {
+    const order = await h.command('order.create', { customerId, shipTo: { country: 'US', state: 'CA' }, lines: [{ itemId: item.id, quantity: '1', price: '20' }] });
+    await h.command('invoice.policy', { orderId: order.id, mode: 'prepay', reason: 'Reviewed prepay terms' });
+    let invoice = await h.command('invoice.draft', { orderId: order.id, invoiceDate, terms: { kind: 'dueReceipt' }, currency,
+      ...(currency === 'CAD' ? { usdRate: '0.75', unitPrices: [{ orderLineId: order.lines[0].id, price: '35' }], priceReason: 'Reviewed CAD price' } : {}) });
+    invoice = await h.command('invoice.review', { invoiceId: invoice.id, version: invoice.version });
+    return h.command('invoice.authorize', { invoiceId: invoice.id, version: invoice.version });
+  };
+  const invoice = await makeInvoice(customer.id, '2026-11-15');
+  const cad = await makeInvoice(customer.id, '2026-12-01', 'CAD');
+  const otherInvoice = await makeInvoice(otherCustomer.id, '2026-12-01');
+  const creditInput = { invoiceId: invoice.id, kind: 'price', reason: 'Reviewed adjustment', lines: [{ invoiceLineId: invoice.lines[0].id, amount: '3' }] };
+  let credit = await h.command('invoice.credit.draft', creditInput);
+  credit = await h.command('invoice.credit.review', { creditId: credit.id, version: credit.version });
+  credit = await h.command('invoice.credit.authorize', { creditId: credit.id, version: credit.version });
+  const draftCredit = await h.command('invoice.credit.draft', creditInput);
+  const currentInvoice = async () => (await h.state()).invoices.find(row => row.id === invoice.id);
+  await h.command('invoice.payLink', { invoiceId: invoice.id, version: (await currentInvoice()).version });
+
+  const pay = async amount => {
+    const session = await h.command('payment.checkout', { invoiceId: invoice.id, version: (await currentInvoice()).version, amount });
+    const checkout = checkouts.get(session.providerSessionId);
+    const paymentId = `payment-${checkouts.size}`;
+    Object.assign(checkout, { status: 'complete', payment_status: 'paid', payment_intent: {
+      id: paymentId, object: 'payment_intent', metadata: checkout.metadata, livemode: false, currency: checkout.currency,
+      amount: checkout.amount_total, amount_received: checkout.amount_total, status: 'succeeded',
+    } });
+    const settled = await h.command('payment.reconcile', { sessionId: session.id, version: session.version });
+    assert.equal(settled.status, 'succeeded');
+    return paymentId;
+  };
+  const firstPayment = await pay('5.25');
+  const statementPayload = { kind: 'customer-statement', sourceId: customer.id };
+  const statement = await h.command('print.generate', statementPayload);
+  const pdfPath = doc => `/api/pier/sales-documents/${doc.id}.pdf`;
+  const read = async doc => {
+    const response = await h.request(pdfPath(doc));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'application/pdf');
+    return Buffer.from(await response.arrayBuffer());
+  };
+  const before = await read(statement);
+  // The parser can concatenate adjacent table cells without inserting spaces.
+  const text = (await pdfText(before)).replace(/\s+/g, ' ').replace(/ · (USD|CAD)\s*(?=-?\d)/g, ' · $1 ');
+  const profile = (await h.state()).customerProfiles.find(row => row.customerId === customer.id);
+  assert.equal(profile.aging.USD['1-30'], '11.750000000000');
+  assert.equal(profile.aging.CAD.current, '35.000000000000');
+  assert.ok(text.includes(`As of: ${profile.asOf} UTC`));
+  assert.ok(text.includes(`Invoice ${invoice.reference} · ${invoice.invoiceDate} · due ${invoice.dueDate} · USD 20.000000000000`));
+  assert.ok(text.includes(`Applied credit ${credit.reference} · ${profile.asOf} · USD -3.000000000000`));
+  assert.ok(text.includes(`Payment ${firstPayment} · ${profile.asOf} · USD -5.250000000000`));
+  for (const row of profile.invoices) assert.ok(text.includes(`${row.reference} open balance · ${row.currency} ${row.balance}`));
+  for (const [currency, buckets] of Object.entries(profile.aging)) {
+    for (const [bucket, label] of [['current', 'Current'], ['1-30', '1–30 days'], ['31-60', '31–60 days'], ['61-90', '61–90 days'], ['over90', 'Over 90 days']]) {
+      assert.ok(text.includes(`${currency} ${label}: ${buckets[bucket]}`));
+    }
+    assert.ok(text.includes(`${currency} outstanding: ${profile.balance[currency]}`));
+  }
+  assert.ok(text.includes(cad.reference));
+  for (const reference of [otherInvoice.reference, otherCustomer.name, draftCredit.reference]) assert.ok(!text.includes(reference));
+  assert.equal((await h.request(pdfPath(statement), { as: '' })).status, 401);
+  const entry = await h.request('/auth/dev/enter?as=member', { as: '', headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(entry.status, 303);
+  const member = entry.headers.getSetCookie().map(cookie => cookie.split(';')[0]).join('; ');
+  assert.equal((await h.request(pdfPath(statement), { as: member })).status, 403);
+  await h.command('print.generate', statementPayload, { as: member, error: 'FORBIDDEN' });
+
+  const laterPayment = await pay('2.00');
+  const updated = await h.command('print.generate', statementPayload);
+  const updatedText = (await pdfText(await read(updated))).replace(/\s+/g, ' ');
+  assert.ok(updatedText.includes(`Payment ${laterPayment}`));
+  assert.ok(updatedText.includes('USD 1–30 days: 9.750000000000'));
+  assert.ok(updatedText.includes('CAD Current: 35.000000000000'));
+  assert.ok(!text.includes(laterPayment));
+  await h.restart();
+  assert.deepEqual(await read(statement), before);
+});
+
 test('explicit quote and invoice PDF sends retain recipients and signed bounces become failed without resending',async t=>{
   const{generateKeyPairSync,sign}=await import('node:crypto'),{pdfText}=await import('./pdf-text.mjs');const mail=[];
   const h=await installation({bindings:{MAIL_PROVIDER:'sendgrid',MAIL_FROM:'sales@example.test',MAIL_API_KEY:'synthetic-pier-1'},outboundService:async request=>{mail.push(await request.json());return new Response(null,{status:202,headers:{'x-message-id':`synthetic-pier-${mail.length+1}`}})}});t.after(()=>h.close());const b=await basics(h);

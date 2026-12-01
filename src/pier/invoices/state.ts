@@ -8,14 +8,20 @@ export function find(s: State, kind: InvoiceCollection, id: string): Row {
 }
 export const append = (c: Context, kind: InvoiceCollection, data: Record<string, any>): Row => row(c, kind as any, data);
 
+export function invoiceApplications(s: State, invoiceId: string) {
+  return {
+    credits: records(s, 'invoiceCredits').filter(r => r.invoiceId === invoiceId && r.status === 'authorized'),
+    payments: records(s, 'invoicePayments').filter(r => r.invoiceId === invoiceId && r.status === 'succeeded'),
+  };
+}
+
 /** Includes customer credit after an already-paid invoice is credited. */
 export function nativeBalance(s: State, invoiceId: string): string {
   const invoice = find(s, 'invoices', invoiceId);
   if (!['authorized', 'voided'].includes(invoice.status)) return money(0n);
   const invoiced = invoice.status === 'voided' ? 0n : amount(invoice.total);
-  const credits = records(s, 'invoiceCredits').filter(r => r.invoiceId === invoiceId && r.status === 'authorized').reduce((n, r) => n + amount(r.total), 0n);
-  const payments = records(s, 'invoicePayments').filter(r => r.invoiceId === invoiceId && r.status === 'succeeded').reduce((n, r) => n + amount(r.amount), 0n);
-  return money(invoiced - credits - payments);
+  const { credits, payments } = invoiceApplications(s, invoiceId);
+  return money(invoiced - credits.reduce((n, r) => n + amount(r.total), 0n) - payments.reduce((n, r) => n + amount(r.amount), 0n));
 }
 export function customerBalance(s: State, customerId: string) {
   const byCurrency: Record<string, bigint> = {};

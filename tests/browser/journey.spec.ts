@@ -989,9 +989,10 @@ test('ranked receipt fill lists release once and transfer arrival dates remain r
   }
 })
 
-test('customer profiles and outside representatives show native aging at 1440 and 390', async ({ page, context }) => {
+test('customer profiles and outside representatives show native aging and retained statement downloads at 1440 and 390', async ({ page, context }) => {
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => { const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } }); const body = await response.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result }
+  await command('business.save', { name: 'Synthetic Pier', address: 'Synthetic dock' })
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     const tag = `synthetic-pier-customer-${width}-${crypto.randomUUID().slice(0, 5)}`
@@ -1031,6 +1032,21 @@ test('customer profiles and outside representatives show native aging at 1440 an
     await expect(panel).toContainText('Synthetic accounts contact')
     await expect(panel).toContainText('Synthetic delivery address')
     await expect(panel).toContainText('Connected ledger reconciliation and refunds remain pending')
+    await customerDetail.getByRole('button', { name: 'Generate statement PDF' }).click()
+    const statementLink = customerDetail.getByRole('link', { name: /Download retained statement PDF/ })
+    await expect(statementLink).toHaveCount(1)
+    const statementPath = (await statementLink.getAttribute('href'))!
+    const downloadEvent = page.waitForEvent('download')
+    await statementLink.click()
+    const download = await downloadEvent
+    expect(download.suggestedFilename()).toContain(tag)
+    expect(download.suggestedFilename()).toMatch(/customer-statement\.pdf$/)
+    expect(await download.failure()).toBeNull()
+    const response = await context.request.get(new URL(statementPath, origin).href)
+    expect(response.headers()['content-type']).toBe('application/pdf')
+    await page.reload()
+    await page.getByText(`${tag} · ${tag}-rep`, { exact: true }).click()
+    await expect(statementLink).toHaveAttribute('href', statementPath)
     await assertNativeWidth(page)
     if (shots) await page.screenshot({ path: join(shots, `${width}-customers-aging.png`), fullPage: true })
   }
