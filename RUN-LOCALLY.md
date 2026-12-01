@@ -29,7 +29,9 @@ export NO_PROXY="127.0.0.1,localhost,${NO_PROXY:-${no_proxy:-}}"
 export no_proxy="$NO_PROXY"
 ```
 
-The first page render can take a few minutes. Wait for the ready event or printed open URL before opening the app. For a headless check, request `/health` at the reported origin and look for `"status":"ok"`. If setup reports a startup failure after saying **First owner claimed**, retry `rer dev --detach` in the same checkout. If the owner claim did not complete, rerun setup with the same owner before dev. Keep the output of `rer dev --json` private too.
+The first page render can take a few minutes. Wait for the ready event or printed open URL before opening the app. For a headless check, request `/health` at the reported origin and look for `"status":"ok"`. Keep the output of `rer dev --json` private too.
+
+Use a reaping init in Linux containers you control, such as Docker's `--init`. On a container whose init leaves exited processes behind, the pinned CLI can return **Your application is running locally failed (Error)** while stopping the temporary setup Worker, after reporting **First owner claimed**. Start `rer dev --detach` in the same checkout and check `/health` and owner entry. If the owner claim did not complete, rerun setup with the same owner before dev.
 
 Node 22.20.0 and pnpm 10.12.4 are pinned. Local D1 data persists under `.wrangler/state`. Private settings, native sessions, dev credentials and installer state are excluded from Git. Setup preserves the saved owner and data. Missing noninteractive answers are reported by manifest field name; pass a private mode-0600 JSON answer file with `rer setup --answers PATH --non-interactive`.
 

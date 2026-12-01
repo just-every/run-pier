@@ -331,11 +331,11 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "b9415dcfbae6cd1d11a58da0754c37bdbee9a9280320384d08ebc8782371f84c",
+      "sha256": "3efc578d292221fc73ef285ef0eb67dfa73e7ee98e1a2b94bd27864456cfd07a",
       "executable": false
     },
     "API.md": {
-      "sha256": "5f9dbe65f59ce4d4a6d337cf25ba57683b9549c628f628445d36e8942ffd0ff5",
+      "sha256": "08a757d840b61a11b825bcfee7259f1424809596ecf0dbf753affbe9083f8e70",
       "executable": false
     },
     "base-copies.json": {
@@ -375,7 +375,7 @@
       "executable": false
     },
     "docs/adapting.md": {
-      "sha256": "3cab9e765f09cdcca310ff140be15769752b4b80f54370ca1fbfb37c5ea60e2f",
+      "sha256": "e69cc3cc9599d87ce19174e3306a8d3b71fd306a3ea3a19385ddeadef786a74e",
       "executable": false
     },
     "docs/agent-access.md": {
@@ -563,7 +563,7 @@
       "executable": false
     },
     "examples/kettle-and-crumb/README.md": {
-      "sha256": "c63dbe107da17bcbe5b298245337cb9b7923bdbdce0694920e681833c3c27868",
+      "sha256": "a02e35a63f0a9a658adb5b93f587a8a32eca716ad577bb66bb90b1dbc1ca10ed",
       "executable": false
     },
     "examples/kettle-and-crumb/setup-answers.json": {
@@ -1031,7 +1031,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "debb6f59f7abda771a9f281a890a7e3caa2f198ac36843a61a1970b34c808bb5",
+      "sha256": "613a3b177608307c64122e0a2f00e05b02f370573064985cbf38086a1c41c720",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {

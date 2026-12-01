@@ -14,7 +14,7 @@ In the checkout, create a private JSON file (mode 0600) with your setup answers:
 }
 ```
 
-Run `rer setup --answers PATH --non-interactive` with a checkout-relative path. If changing a running install, stop it with `rer dev --stop` first. Setup stores the name and six-digit hex accent in `src/branding.json` and rebuilds. The name appears in the installed Lobby, sign-in and the app. The accent applies to primary actions in those views. This is build-time branding. A deliberately customized source checkout can track `src/branding.json` and refresh its source lock. Keep the answer file and local sign-in URL private.
+Run `rer setup --answers PATH --non-interactive` with a checkout-relative path. If changing a running install, stop it with `rer dev --stop` first. Setup stores the name and six-digit hex accent in `src/branding.json` and rebuilds. The name appears in the installed Lobby, sign-in and the app. The accent applies to primary actions in those views. This is build-time branding. To commit the branding in your own edition, stage `src/branding.json`, run `pnpm run source:lock`, and include the refreshed lock. Keep the answer file and local sign-in URL private.
 
 Set the business name and address in **Purchasing → Your business**. Under **Sales orders → Business documents and templates**, select a document kind, open **Edit this document and email template**, and save the new title, terms and footer. Generate a PDF from an order to see the name and wording as the customer will see them. A saved template affects newly generated documents. Reprinting a retained PDF returns its original bytes. See [Business documents and invoices](business-documents.md).
 
@@ -27,3 +27,5 @@ Use **Activity → Settings → Custom fields** for owner-only typed data. Those
 ## Set a default for new orders
 
 Set a warehouse and shortage policy for each relevant order source. Follow [Choose warehouses before reservation](orders.md#choose-warehouses-before-reservation) to draft, dry-run and activate a version as owner. Verify with a new order that leaves the warehouse blank. Check its routing decision, reserved quantity and any backorder before using the policy with live orders.
+
+For a coding agent driving these changes through authenticated commands, [Pier API integration](../API.md) lists the item, document and routing payloads.

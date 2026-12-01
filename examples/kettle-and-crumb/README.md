@@ -15,7 +15,7 @@ rer dev --detach
 
 Open the private link and check that the Lobby, sign-in and inventory workspace use **Kettle & Crumb** and terracotta (`#8d4630`) for primary actions. Setup writes `src/branding.json` in this checkout. The generic seed’s committed branding stays in its own checkout.
 
-As owner, open **Purchasing → Your business** and save the name **Kettle & Crumb** and the fictional address **12 Hearth Lane, Morningside, Auckland 1022, New Zealand**. In **Sales orders → Business documents and templates**, choose **Order confirmation**. Open **Edit this document and email template** and save:
+As owner, open **Purchasing → Your business** and save the name **Kettle & Crumb** and the fictional address **12 Hearth Lane, Morningside, Auckland 1022, New Zealand**. In **Sales orders → Business documents and templates**, choose **Sales order confirmation**. Open **Edit this document and email template** and save these values.
 
 | Field | Value |
 | --- | --- |
@@ -44,6 +44,6 @@ Under **Stock**, create warehouse bins **Café dispatch** at **Morningside Bakeh
 
 Choose **Dry-run last 30 days**, review it, then choose **Activate reviewed rule**. Leave **Order warehouse** blank on a new manual order for Fern & Tui Café, set **Ship-to country** to `NZ`, and request 6 almond croissants. The order routes to Morningside Bakehouse. With no stock, all 6 are backordered. To verify the stock boundary, use Pier’s [purchase receipt flow](../../docs/buying.md#from-terms-to-receipt) to put 2 croissants into **Café dispatch** and 6 into **Retail reserve** in this disposable installation. A second order for 6 reserves 2 from the bakehouse and backorders 4. The retail bin still has 6 available.
 
-Generate and open the second order’s **Order confirmation** under **Business documents and templates**. Check that the PDF names Kettle & Crumb and includes the delivery and freshness wording. This example covers local wholesale allocation and customer wording. Pier’s prices and accounting defaults remain USD. It does not configure NZD, GST or carrier services.
+Generate and open the second order’s **Sales order confirmation** under **Business documents and templates**. Check that the PDF names Kettle & Crumb and includes the delivery and freshness wording. This example covers local wholesale allocation and customer wording with Pier’s USD defaults.
 
 Stop the example server with `rer dev --stop`.
