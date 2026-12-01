@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "26bcba4dfd22be761cb4fd7d758ade1882b96abaed0f34ce9168fec7c74406fb",
+      "sha256": "f203f8bcf89ad355b61ed451ebdc6d4bdb7996be551c4988738fcb78ce48eddc",
       "executable": false
     },
     "agent-surface.json": {
@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "9a2110b4621b55b13aa780c3fc68e18d05d91e40f956e471dce5bc3d46b5267f",
+      "sha256": "c0991a1e25e7d718014cec259dc02b44de6426ce27344cdfdbb380b9f5d55504",
       "executable": false
     },
     "base-copies.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "2e5a754288b3053596cf8aa4ded1f23456e83b7644dacb1e5f33d93300416974",
+      "sha256": "8d326831556f9e20811e3258ea7c5caa28f0704c856b98bf8703b7d73288f350",
       "executable": false
     },
     "DEMO.md": {
@@ -3999,7 +3999,7 @@
       "executable": false
     },
     "src/pier/overdue-lines.ts": {
-      "sha256": "7e7354e773f94a5371d300a0b207f0f564acd43f7db0da6b27ff6b9e8549020c",
+      "sha256": "a0cf457234d8c98e28a37d23ffafed13f4536708a2fe0ed152f62027967a23c2",
       "executable": false
     },
     "src/pier/payments/audit.ts": {
@@ -4227,7 +4227,7 @@
       "executable": false
     },
     "src/pier/reports.ts": {
-      "sha256": "e17ec1dc15512fb0ef37c1755df28f80d8e57634d844040e7873d57e3f8ab04a",
+      "sha256": "c7440e1c9e1a6a654332a75409f4c4b6818f028f2e218baa737aef20f1092453",
       "executable": false
     },
     "src/pier/returns-cost.ts": {
@@ -5079,7 +5079,7 @@
       "executable": false
     },
     "src/ui/reports.tsx": {
-      "sha256": "84a1da2e53a034d5cee2e9461589c09ac1e949960551857b53b960b449b5bc4d",
+      "sha256": "c72820ab7ab575e20478c335cbb3d74a491c0fbcb95824d9aca58da389ac54a8",
       "executable": false
     },
     "src/ui/shell.tsx": {
@@ -5327,7 +5327,7 @@
       "executable": false
     },
     "tests/api/overdue-lines.test.mjs": {
-      "sha256": "a399d91c31ad33c6c5d63cd9e624901f5769ba6e3950a3c578dc15ce634c4e8b",
+      "sha256": "34b6299fb8229bd6071290733318cb97f7f1aa79eefa25e830ec1d8c9f04773f",
       "executable": false
     },
     "tests/api/packing-documents.test.mjs": {

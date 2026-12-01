@@ -58,6 +58,7 @@ test('REPORT-001: open line quantities and due dates follow each warehouse midni
   const before = '2026-11-02T05:59:59.999Z', midnight = '2026-11-02T06:00:00.000Z';
   assert.deepEqual(picked(await report('2026-11-01T14:59:59.999Z')), [], 'Tokyo is still on the due day');
   assert.deepEqual(picked(await report('2026-11-01T15:00:00.000Z')), picked(expected(fixtures[0])), 'Tokyo crosses midnight while it is still November 1 in UTC');
+  assert.deepEqual(await report('2026-11-01T15:00:00.000Z', { asOf: '2026-11-01' }), [], 'explicit November 1 remains historical in Tokyo even when UTC is still on November 1');
   assert.deepEqual(picked(await report(before)), picked(expected(fixtures[0])), 'Chicago is still on the due day after the fall clock change');
   assert.deepEqual(picked(await report(midnight)), picked(fixtures.flatMap(expected)));
 
@@ -94,4 +95,10 @@ test('REPORT-001: open line quantities and due dates follow each warehouse midni
   const path = `/api/pier/report-snapshots/${snapshot.id}.csv`;
   assert.equal((await h.request(path, { as: '' })).status, 401);
   assert.equal((await h.request('/api/pier/reports', { as: '' })).status, 401);
+
+  const separate = await installation();
+  t.after(() => separate.close());
+  const foreign = await separate.request(path);
+  assert.equal((await foreign.json()).error.code, 'NOT_FOUND', 'another installation cannot resolve a retained snapshot ID');
+  assert.deepEqual((await (await separate.request('/api/pier/reports')).json()).overdueLines.rows, []);
 });
