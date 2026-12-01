@@ -519,7 +519,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "f93554e43d8b504f99e9a2b5ed3a6fc070a6c688bf158c7ac93b28df4c3d7ebe",
+      "sha256": "7e244200f08ce4774d6147db5cb8f365672b87c98bc72660e72bc8472e45df2a",
       "executable": false
     },
     "docs/traceability.md": {
@@ -5251,7 +5251,7 @@
       "executable": false
     },
     "tests/api/channels.test.mjs": {
-      "sha256": "8a5a7773aa65d15b64cdb5d713029d2fcf5dd18d781fbfacbeea92b954389901",
+      "sha256": "9a0dcf9d8b8c718f9804d250fc26752df9256e6231743dfc3a17654c72330214",
       "executable": false
     },
     "tests/api/costing.test.mjs": {

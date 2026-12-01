@@ -87,6 +87,11 @@ test('CHANNEL-001: Stall shipment reports dispatch once or wait for warehouse re
   const waiting = await h.state();
   assertPhysicalUnchanged(after, waiting);
   assert.deepEqual(waiting.orders.find(row => row.id === manualOrder.id).stallShipmentReports, [pending]);
+  await h.restart();
+  const exported = await (await h.request('/api/pier/export')).json();
+  assert.deepEqual(exported.orders.find(row => row.id === manualOrder.id).stallShipmentReports, [pending]);
+  assert.equal(exported.channels.find(row => row.id === manual.connection.id).fulfillmentMode, 'manual');
+  assert.deepEqual((await shopState(manual.as)).orders[0].stallShipmentReports, [pending]);
 
   const memberEntry = await h.request('/auth/dev/enter?as=member', { headers: { 'x-rer-dev-key': h.devKey } });
   assert.equal(memberEntry.status, 303);
@@ -142,7 +147,8 @@ test('channel order reserves once and publishes net stock to every channel withi
   const woo = await h.command('channel.save', { name: 'Warehouse shop', provider: 'woocommerce', baseUrl: 'https://woo.example.test', warehouse: 'North', credentials: { consumerKey: 'synthetic-key', consumerSecret: 'synthetic-secret', webhookSecret: 'synthetic-hook-secret' } });
   await h.command('channel.save', { name: 'Shopify account', provider: 'shopify', baseUrl: 'https://shop.example.test', warehouse: 'North', credentials: { accessToken: 'synthetic-shop-token', locationId: 'gid://shopify/Location/1' } });
   await h.command('channel.save', { name: 'Amazon account', provider: 'amazon', baseUrl: 'https://amazon.example.test', warehouse: 'North', credentials: { sellerId: 'SELLER', marketplaceId: 'ATVPDKIKX0DER', accessToken: 'synthetic-amazon-token' } });
-  await h.command('channel.save', { name: 'Stall shop', provider: 'stall', baseUrl: 'https://stall.example.test', warehouse: 'North', credentials: { accessToken: 'synthetic-stall-token' } });
+  const stall = await h.command('channel.save', { name: 'Stall shop', provider: 'stall', baseUrl: 'https://stall.example.test', warehouse: 'North', credentials: { accessToken: 'synthetic-stall-token' } });
+  const stallLink = await h.command('channel.stallKey', { channelId: stall.id, version: stall.version, customerId: b.customer.id });
   let s = await h.state();
   assert.equal(s.channels.filter(c => c.problem).length, 0, JSON.stringify(s.channels));
   assert.ok(s.channelListings.some(l => !l.itemId && l.sku === 'CASE-RED'));
@@ -186,7 +192,7 @@ test('channel order reserves once and publishes net stock to every channel withi
   assert.equal((await h.state()).orders.length, orderCount + 1, 'Webhook replay and reconciliation never reserve twice');
   assert.equal((await fetch(`${h.origin}/api/pier/channels/${woo.id}/webhook`, { method: 'POST', body: raw, headers: { 'x-wc-webhook-signature': 'invalid' } })).status, 401);
   // Stall's paid checkout already owns a native Pier reservation: linking must not duplicate it.
-  const native = await h.command('order.create', { customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '1' }] });
+  const native = await h.command('order.create', { customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '1' }] }, { as: `pier_channel=${stallLink.key}` });
   edge.setStallOrder(native); await h.command('channel.sync', {});
   s = await h.state(); assert.equal(s.orders.length, orderCount + 2);
   assert.equal(s.channelOrders.find(o => o.externalId === 'stall-paid-one').orderId, native.id);
