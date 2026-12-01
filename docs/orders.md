@@ -58,9 +58,9 @@ On an unpicked order, **Reroute an unpicked order** requires an owner reason and
 
 In **Sales orders → Fill backorders**, set the order of promise date, customer priority and order date. Under **Automatic receipt allocation**, save one rule for a warehouse, select **Preview rule**, then choose **Enable reviewed rule**. You can pause the rule at any time. Review the rule again after changing the priority order.
 
-When a receipt posts, its fill list shows the ranked orders, items, bins and quantities. The scheduled check reserves the free sellable quantity up to what the receipt added to each item and bin. Older reservations stay with their orders. For lot, serial or kit demand, open the order and select **Reserve newly available stock**.
+When a receipt posts, its fill list shows the ranked orders, items, bins and quantities. The scheduled check reserves free sellable stock up to what the receipt added to each item and bin. Later stock leaving the bin reduces the quantity available for that receipt’s fill list. Older reservations stay with their orders. For lot, serial or kit demand, open the order and select **Reserve newly available stock**.
 
-If the rule is paused or the allocation changes, the receipt fill list shows why review is needed. Use **Prepare receipt fill list** to review current quantities, then **Release reviewed backorders** to apply them.
+If the rule is paused or the allocation changes, the receipt fill list shows why review is needed. Select **Refresh fill list** when the evidence changes, review the current quantities, then select **Release reviewed backorders** to apply them.
 
 ## Authorize recurring demand
 

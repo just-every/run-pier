@@ -225,6 +225,10 @@ export function purchasing(c: Context, type: string, p: any): Row | undefined {
   if (receipt.lateBills?.length) fail('DEPENDENCY', 'This receipt has approved late bills. Review their accounting and use a physical-count correction instead of reversing its history.');
   if (receipt.replacementFor || c.s.supplierReturns.some(r => r.receiptId === receipt.id))
     fail("DEPENDENCY", "Receipt has supplier-return history. Use a physical-count correction; do not reverse return or replacement history.");
+  const activeReservations = new Set(c.s.reservations.map(reservation => reservation.id));
+  if (c.s.backorderReleases.some(release => release.receiptBound && release.receiptId === receipt.id && release.status === 'released' &&
+    release.orders.some((order: Row) => order.allocations.some((allocation: Row) => activeReservations.has(allocation.id)))))
+    fail('DEPENDENCY', 'Receipt stock is reserved for backorders. Release the dependent reservations or use a physical-count correction.');
   const dependencies = c.s.movements.filter(
     (m) =>
       receipt.lines.some(

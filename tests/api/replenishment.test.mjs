@@ -372,9 +372,14 @@ test('owner-enabled receipt rules reserve new stock once in priority order and r
   assert.match(blocked.reviewProblem, /priority changed/i);
   assert.deepEqual(state.reservations, applied.reservations);
   await h.command('backorder.release', { releaseId: blocked.id, version: blocked.version }, { error: 'STALE' });
-  const refreshed = await h.command('backorder.prepare', { receiptId: stale.id, warehouse: 'North', reason: 'Review current priority' });
+  const refreshed = await h.command('backorder.prepare', { releaseId: blocked.id, version: blocked.version, receiptId: stale.id, warehouse: 'North', reason: 'Review current priority' });
+  const superseded = (await h.state()).backorderReleases.find(r => r.id === blocked.id);
+  assert.equal(superseded.status, 'superseded');
+  assert.equal(superseded.replacementId, refreshed.id);
+  assert.deepEqual(superseded.orders, blocked.orders, 'refresh retains the original preview');
   const released = await h.command('backorder.release', { releaseId: refreshed.id, version: refreshed.version });
   assert.equal(released.status, 'released');
+  await h.command('receipt.reverse', { receiptId: stale.id, reason: 'Older free stock could cover the dependent reservations' }, { error: 'DEPENDENCY' });
   const empty = await h.command('backorder.prepare', { receiptId: stale.id, warehouse: 'North', reason: 'Check remaining receipt stock' });
   assert.deepEqual(empty.orders, [], 'a new preview cannot allocate the same receipt again');
 
@@ -382,12 +387,23 @@ test('owner-enabled receipt rules reserve new stock once in priority order and r
   const changed = await post(po, '1', 'Stock moved after preview');
   const reservedBeforeTransfer = (await h.state()).reservations;
   await h.command('transfer.send', { itemId: b.item.id, fromLocationId: b.source.id, toLocationId: b.destination.id, transitLocationId: b.transit.id, quantity: '0.5', reason: 'Freed stock moved to South' });
+  const beforeTick = (await h.state()).backorderReleases.find(r => r.receiptId === changed.id);
+  assert.match(beforeTick.previewProblem, /receipt, demand or priority changed/i);
+  assert.equal(beforeTick.canRefresh, true, 'stale evidence is visible even before the scheduled check');
   await tick(75);
   state = await h.invariant();
   const moved = state.backorderReleases.find(r => r.receiptId === changed.id);
   assert.equal(state.workflowJobs.find(j => j.releaseId === moved.id).status, 'failed');
   assert.match(moved.reviewProblem, /receipt, demand or priority changed/i);
   assert.deepEqual(state.reservations, reservedBeforeTransfer, 'changed bin evidence prevents automatic release even with enough stock left');
+  const remaining = await h.command('backorder.prepare', { receiptId: changed.id, warehouse: 'North', reason: 'Review after movement' });
+  assert.equal(remaining.orders[0].allocations[0].quantity, '500000', 'later bin outflow reduces the receipt cap');
+  await h.command('transfer.send', { itemId: b.item.id, fromLocationId: b.source.id, toLocationId: b.destination.id, transitLocationId: b.transit.id, quantity: '0.5', reason: 'Remaining receipt allowance left the bin' });
+  await post(await buy(h, b, '1'), '1', 'Different delivery to the same bin');
+  const depleted = await h.command('backorder.prepare', { releaseId: remaining.id, version: remaining.version, receiptId: changed.id, warehouse: 'North', reason: 'Review after a later delivery' });
+  assert.deepEqual(depleted.orders, [], 'later arrivals cannot replenish the allowance of an earlier receipt');
+  await h.command('backorder.release', { releaseId: depleted.id, version: depleted.version }, { error: 'BACKORDER_EMPTY' });
+  assert.deepEqual((await h.invariant()).reservations, reservedBeforeTransfer);
 });
 
 test('captured channel demand retains stockout exposure, reviewed seasonal bounds and a held-out backtest', async t => {

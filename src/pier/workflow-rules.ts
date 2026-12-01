@@ -3,9 +3,7 @@ import { decimal, fail, fresh, get, requireRole, row, text, type Context, type R
 import { amount, money, MONEY_SCALE } from './money';
 import { forecast, draftReplenishment } from './replenishment';
 import { filteredReports } from './saved-reports';
-import { applyBackorderRelease, priorityFields, receiptAllocationPreview, receiptWarehouses } from './backorder-release';
-
-const priorityVersion = (c: Context) => c.s.backorderPolicies[0]?.version ?? 0;
+import { applyBackorderRelease, checkReceiptAllocation, priorityFields, priorityVersion, receiptAllocationPreview, receiptWarehouses } from './backorder-release';
 
 function previewReceiptRule(c: Context, rule: Row) {
   const warehouse = rule.warehouses[0], priority = priorityFields(c);
@@ -37,13 +35,16 @@ export function queueReceiptAllocations(c: Context, receipt: Row) {
 }
 
 export function receiptReleaseView(c: Context, release: Row) {
-  if (!release.workflow || release.status !== 'prepared' || release.reviewProblem) return release;
+  if (!release.receiptBound || release.status !== 'prepared') return release;
+  const { canRefresh, problem: previewProblem } = checkReceiptAllocation(c, release);
+  if (!release.workflow || release.reviewProblem) return { ...release, canRefresh, previewProblem };
   const rule = c.s.workflowRules.find(rule => rule.id === release.workflow.ruleId);
+  let reviewProblem = previewProblem;
   if (!rule?.enabled || rule.killed || rule.version !== release.workflow.ruleVersion)
-    return { ...release, reviewProblem: 'The receipt rule is paused or changed. Review this receipt manually.' };
-  if (c.automationActors?.[rule.approvedBy] !== 'owner')
-    return { ...release, reviewProblem: 'The approving owner no longer has authority. Review this receipt manually.' };
-  return release;
+    reviewProblem = 'The receipt rule is paused or changed. Review this receipt manually.';
+  else if (c.automationActors?.[rule.approvedBy] !== 'owner')
+    reviewProblem = 'The approving owner no longer has authority. Review this receipt manually.';
+  return { ...release, canRefresh, previewProblem, reviewProblem };
 }
 
 function stopJob(c: Context, job: Row, problem: string, status = 'failed') {
@@ -130,10 +131,10 @@ export function workflowRules(c: Context, type: string, p: any) {
   if (receiptRule) {
     if (rule.approvedBy !== c.actor.id) fail('WORKFLOW_POLICY', 'This receipt job runs under the owner who enabled the rule. Use the receipt fill list for manual release.');
     const release = get(c.s, 'backorderReleases', job.releaseId);
-    if (release.status !== 'prepared') return stop('This receipt allocation was handled manually.');
-    const preview = receiptAllocationPreview(c, get(c.s, 'receipts', release.receiptId), release.warehouse);
-    if (preview.problem || preview.fingerprint !== job.sourceDigest || rule.priorityVersion !== priorityVersion(c))
-      return stop(preview.problem ?? 'Receipt, demand or priority changed. Prepare a fresh fill list for human review.');
+    if (release.status !== 'prepared') return stop('This receipt allocation was taken up for manual review.');
+    const change = checkReceiptAllocation(c, release).problem;
+    if (change || release.fingerprint !== job.sourceDigest || rule.priorityVersion !== priorityVersion(c))
+      return stop(change ?? 'Receipt, demand or priority changed. Prepare a fresh fill list for human review.');
     if (type === 'workflow.finish') {
       applyBackorderRelease(c, release);
       return Object.assign(job, { status: 'resolved', result: { releaseId: release.id }, resolvedAt: c.now, version: job.version + 1 });

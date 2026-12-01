@@ -6,6 +6,7 @@ import { policyFor } from './trace-core';
 
 const defaultPriority = ['promiseDate', 'customerPriority', 'orderDate'];
 export function priorityFields(c: Context): string[] { return c.s.backorderPolicies[0]?.priority ?? defaultPriority; }
+export const priorityVersion = (c: Context) => c.s.backorderPolicies[0]?.version ?? 0;
 export function prioritizedOrders(c: Context) {
   const value = (o: Row, field: string): string | number => field === 'promiseDate' ? o.promiseDate || '9999-12-31' : field === 'customerPriority' ? -(c.s.parties.find(p => p.id === o.customerId)?.backorderPriority ?? 0) : o.createdAt;
   return c.s.orders.filter(o => o.fulfilment !== 'dropship').sort((a, b) => {
@@ -22,16 +23,27 @@ export function receiptWarehouses(s: State, receipt: Row) {
 
 export function receiptAllocationPreview(c: Context, receipt: Row, warehouse: string) {
   const bins = new Set(c.s.locations.filter(bin => bin.kind === 'bin' && bin.warehouse === warehouse).map(bin => bin.id));
-  const positions = new Map<string, { itemId: string; locationId: string; received: bigint; free: bigint }>();
+  const positions = new Map<string, { itemId: string; locationId: string; receiptSequence: number; received: bigint; free: bigint }>();
   const positionKey = (itemId: string, locationId: string) => `${itemId}:${locationId}`;
   const items = new Set<string>();
+  const receiptMovements = new Map(c.s.movements.filter(move => move.documentId === receipt.id && move.status === 'sellable' && BigInt(move.quantity) > 0n).map(move => [move.id, move]));
   for (const line of receipt.lines) {
-    if (!bins.has(line.locationId) || policyFor(c.s, line.itemId) || c.s.items.find(item => item.id === line.itemId)?.archived) continue;
+    const movement = receiptMovements.get(line.movementId);
+    if (!movement || !bins.has(line.locationId) || policyFor(c.s, line.itemId) || c.s.items.find(item => item.id === line.itemId)?.archived) continue;
     const key = positionKey(line.itemId, line.locationId);
-    const position = positions.get(key) ?? { itemId: line.itemId, locationId: line.locationId, received: 0n, free: available(c.s, line.itemId, line.locationId) };
-    position.received += decimal(line.quantity);
+    const position = positions.get(key) ?? { itemId: line.itemId, locationId: line.locationId, receiptSequence: movement.sequence, received: 0n, free: available(c.s, line.itemId, line.locationId) };
+    position.receiptSequence = Math.max(position.receiptSequence, movement.sequence);
+    position.received += BigInt(movement.quantity);
     positions.set(key, position);
     items.add(line.itemId);
+  }
+  const movements = c.s.movements.filter(m => positions.has(positionKey(m.itemId, m.locationId)));
+  // Untracked units are interchangeable. Conservatively debit later stock leaving the bin;
+  // later arrivals cannot restore a receipt's allocation allowance.
+  for (const movement of movements) {
+    const position = positions.get(positionKey(movement.itemId, movement.locationId))!;
+    if (movement.sequence > position.receiptSequence && movement.status === 'sellable' && BigInt(movement.quantity) < 0n)
+      position.received += BigInt(movement.quantity);
   }
   for (const release of c.s.backorderReleases.filter(r => r.receiptId === receipt.id && r.warehouse === warehouse && r.status === 'released')) {
     for (const order of release.orders) for (const allocation of order.allocations) {
@@ -42,6 +54,7 @@ export function receiptAllocationPreview(c: Context, receipt: Row, warehouse: st
   const priority = priorityFields(c);
   const candidates = prioritizedOrders(c).filter(order =>
     !(order.documentType === 'quote' && !order.acceptedAt) &&
+    order.routing?.status !== 'waiting' &&
     (order.routing?.reserveWarehouses ?? [order.warehouse]).includes(warehouse) &&
     order.lines.some((line: any) => !line.kit && items.has(line.itemId)));
   const orders = [];
@@ -66,11 +79,19 @@ export function receiptAllocationPreview(c: Context, receipt: Row, warehouse: st
   const frozen = new Set(c.s.stocktakes.filter(take => take.frozen && take.status === 'open').flatMap(take => [...frozenBins(take, c.s)]));
   const problem = receipt.status !== 'posted' ? 'The receipt changed. Review the received stock.' :
     orders.some(order => order.allocations.some(allocation => frozen.has(allocation.locationId))) ? 'A stocktake freezes the planned bins. Review after the count.' : null;
-  const fingerprint = sha256(canonicalJson({ receipt, priority, warehouse, orders, problem,
-    movements: c.s.movements.filter(m => positions.has(positionKey(m.itemId, m.locationId))),
+  const fingerprint = sha256(canonicalJson({ receipt, priority, priorityVersion: priorityVersion(c), warehouse, orders, problem, movements,
     reservations: c.s.reservations.filter(r => positions.has(positionKey(r.itemId, r.locationId))),
+    holds: c.s.channelHolds.filter(hold => !hold.releasedAt).flatMap(hold => hold.allocations
+      .filter((allocation: Row) => positions.has(positionKey(hold.itemId, allocation.locationId)))
+      .map((allocation: Row) => ({ holdId: hold.id, itemId: hold.itemId, locationId: allocation.locationId, quantity: allocation.quantity }))),
   }));
   return { priority, orders, fingerprint, problem };
+}
+
+export function checkReceiptAllocation(c: Context, release: Row) {
+  const preview = receiptAllocationPreview(c, get(c.s, 'receipts', release.receiptId), release.warehouse);
+  const canRefresh = !preview.problem && preview.fingerprint !== release.fingerprint;
+  return { canRefresh, problem: preview.problem ?? (canRefresh ? 'Receipt, demand or priority changed. Prepare a fresh fill list for human review.' : null) };
 }
 
 export function applyBackorderRelease(c: Context, release: Row) {
@@ -83,6 +104,10 @@ export function applyBackorderRelease(c: Context, release: Row) {
     order.version++;
   }
   return Object.assign(release, { status: 'released', releasedBy: c.actor.id, releasedAt: c.now, version: release.version + 1 });
+}
+
+function unsettledReceiptJob(c: Context, release: Row) {
+  return c.s.workflowJobs.find(job => job.releaseId === release.id && ['pending', 'running'].includes(job.status));
 }
 
 export function releaseBackorders(c: Context, type: string, p: any): Row | undefined {
@@ -106,10 +131,22 @@ export function releaseBackorders(c: Context, type: string, p: any): Row | undef
     const warehouse = text(p.warehouse, 'Warehouse');
     const binIds = new Set(receipt.lines.map((l: any) => l.locationId).filter((id: string) => c.s.locations.some(l => l.id === id && l.warehouse === warehouse)));
     if (!binIds.size) fail('WAREHOUSE', 'This receipt has no bins in the selected warehouse.');
+    const previous = p.releaseId ? get(c.s, 'backorderReleases', p.releaseId) : undefined;
+    if (previous) {
+      fresh(previous, p.version);
+      if (!previous.receiptBound || previous.status !== 'prepared' || previous.receiptId !== receipt.id || previous.warehouse !== warehouse)
+        fail('RELEASE_STATE', 'Choose a prepared fill list for this receipt and warehouse.');
+    }
     if (c.s.backorderReleases.some(r => r.receiptBound && r.receiptId === receipt.id && r.warehouse === warehouse)) {
       const { priority, orders, fingerprint, problem } = receiptAllocationPreview(c, receipt, warehouse);
-      return row(c, 'backorderReleases', { receiptId: receipt.id, warehouse, priority, orders, fingerprint, receiptBound: true,
+      const release = row(c, 'backorderReleases', { receiptId: receipt.id, warehouse, priority, orders, fingerprint, receiptBound: true,
         reviewProblem: problem, status: 'prepared', reason: text(p.reason), preparedBy: c.actor.id });
+      if (previous) {
+        Object.assign(previous, { status: 'superseded', replacementId: release.id, version: previous.version + 1 });
+        const job = unsettledReceiptJob(c, previous);
+        if (job) Object.assign(job, { status: 'failed', problem: 'The receipt fill list was refreshed for manual review.', escalatedAt: c.now, version: job.version + 1 });
+      }
+      return release;
     }
     const trial: Context = { ...c, s: structuredClone(c.s) }, originalIds = new Set(c.s.reservations.map(r => r.id));
     trial.s.locations = trial.s.locations.filter(l => binIds.has(l.id));
@@ -130,10 +167,13 @@ export function releaseBackorders(c: Context, type: string, p: any): Row | undef
   if (type === 'backorder.release') {
     const release = get(c.s, 'backorderReleases', p.releaseId); fresh(release, p.version);
     if (release.status !== 'prepared') fail('RELEASE_STATE', 'This release already completed.');
-    const preview = release.receiptBound && receiptAllocationPreview(c, get(c.s, 'receipts', release.receiptId), release.warehouse);
-    if (release.fingerprint !== (preview ? preview.fingerprint : evidence(c)) || preview?.problem) fail('STALE', 'Demand, supply or priority changed. Prepare the fill list again.');
+    const change = release.receiptBound ? checkReceiptAllocation(c, release).problem : release.fingerprint !== evidence(c) ? 'Demand, supply or priority changed. Prepare the fill list again.' : null;
+    if (change) fail('STALE', change);
     if (!release.orders.length) fail('BACKORDER_EMPTY', 'No backorders can be filled from these bins.');
-    return applyBackorderRelease(c, release);
+    applyBackorderRelease(c, release);
+    const job = unsettledReceiptJob(c, release);
+    if (job) Object.assign(job, { status: 'resolved', result: { releaseId: release.id, manual: true }, resolvedAt: c.now, version: job.version + 1 });
+    return release;
   }
   fail('COMMAND', 'Unknown backorder command.');
 }

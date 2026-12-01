@@ -47,11 +47,13 @@ export function BackorderRelease({ state, run, busy }: { state: PierState; run: 
     <Form title="Customer backorder priority" submit="Save customer priority" busy={busy} onSubmit={data => { const customer = records(state, 'parties').find(c => c.id === text(data, 'customerId'))!; return run('backorder.customerPriority', { customerId: customer.id, version: customer.version, priority: Number(text(data, 'priority')), reason: text(data, 'reason') }) }}><Select label="Priority customer" name="customerId" rows={records(state, 'parties').filter(c => c.kind === 'customer')} /><Field label="Customer priority (0 to 100)" name="priority" type="number" min="0" max="100" /><Field label="Customer priority reason" name="reason" /></Form>
     <AutomaticRelease state={state} run={run} busy={busy} warehouses={warehouses} /></>}
     <Form title="Prepare receipt fill list" submit="Review receipt allocations" busy={busy} onSubmit={data => run('backorder.prepare', { receiptId: text(data, 'receiptId'), warehouse: text(data, 'warehouse'), reason: text(data, 'reason') })}><Select label="Received supply" name="receiptId" rows={records(state, 'receipts').map(r => ({ ...r, label: r.supplierReference || r.id }))} /><Select label="Fill warehouse" name="warehouse" rows={warehouses} /><Field label="Allocation review reason" name="reason" /></Form>
-    {records(state, 'backorderReleases').map(release => <section key={release.id} className="record">
+    {records(state, 'backorderReleases').filter(release => release.status !== 'superseded').map(release => <section key={release.id} className="record">
       <h3>Receipt allocation review · {label(records(state, 'receipts').map(r => ({ ...r, name: r.supplierReference })), release.receiptId)}</h3>
-      <Badge>{release.status === 'released' ? 'released' : release.reviewProblem ? 'Needs review' : release.workflow ? 'Scheduled' : 'prepared'}</Badge>
+      <Badge>{release.status !== 'prepared' ? release.status : release.reviewProblem || release.previewProblem ? 'Needs review' : release.workflow ? 'Scheduled' : 'prepared'}</Badge>
       <p>{release.warehouse} · {release.priority.map((field: string) => names[field]).join(' → ')}</p>
       {release.status === 'prepared' && release.reviewProblem && <p>{release.reviewProblem}</p>}
+      {release.status === 'prepared' && release.previewProblem && release.previewProblem !== release.reviewProblem && <p>{release.previewProblem}</p>}
+      {release.status === 'prepared' && !release.orders.length && <p>No backorders can be filled from these bins.</p>}
       {release.receiptBound ? <Table headings={['Rank', 'Order', 'Item', 'Bin', 'Quantity']} numeric={[0, 4]}>
         {release.orders.flatMap((order: any, index: number) => order.allocations.map((allocation: any) => <tr key={`${allocation.orderLineId}:${allocation.locationId}`}>
           <td>{index + 1}</td><td>{order.reference}</td><td>{itemLabel(state, allocation.itemId)}</td><td>{label(records(state, 'locations'), allocation.locationId)}</td>
@@ -60,7 +62,9 @@ export function BackorderRelease({ state, run, busy }: { state: PierState; run: 
       </Table> : <Table headings={['Rank', 'Order', 'New base units']} numeric={[0, 2]}>
         {release.orders.map((order: any, index: number) => <tr key={order.orderId}><td>{index + 1}</td><td>{order.reference}</td><td>{order.added}</td></tr>)}
       </Table>}
-      {release.status === 'prepared' && <button disabled={busy || !release.orders.length} onClick={() => run('backorder.release', { releaseId: release.id, version: release.version })}>Release reviewed backorders</button>}
+      {release.status === 'prepared' && (release.canRefresh
+        ? <button disabled={busy} onClick={() => run('backorder.prepare', { releaseId: release.id, version: release.version, receiptId: release.receiptId, warehouse: release.warehouse, reason: 'Refresh receipt allocation review' })}>Refresh fill list</button>
+        : <button disabled={busy || !!release.previewProblem || !release.orders.length} onClick={() => run('backorder.release', { releaseId: release.id, version: release.version })}>Release reviewed backorders</button>)}
     </section>)}
   </section>
 }

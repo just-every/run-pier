@@ -577,7 +577,7 @@ export async function pierResponse(
         proposals: s.proposals.map(proposal => supplierSubstituteView(c, proposal)),
         people,
         bookConnections,
-        backorderReleases: s.backorderReleases.map(release => receiptReleaseView(c, release)),
+        backorderReleases: actor.role === 'owner' ? s.backorderReleases.map(release => receiptReleaseView(c, release)) : [],
         operationalExceptions: actor.role === "owner" ? s.operationalExceptions.map(record => operationalCaseView(c, record)) : [],
         receiptClosures: receiptBookViews(s, bookConnections.some(row => row.enabled && row.credentialPresent && !row.problem)),
         orders: s.orders.map((o) => ({ ...orderView(c, o),...(actor.role==='owner'?{}:{creditClearance:undefined}), backorderPlan: backorderDates(c).find(r => r.orderId === o.id) })),
