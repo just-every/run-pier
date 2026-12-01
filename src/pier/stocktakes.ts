@@ -7,6 +7,9 @@ import { valuationLedger, takeLayers } from './valuation-ledger';
 
 const frontier = (s: State, locationId: string) => sha256(canonicalJson(s.movements.filter(m => m.locationId === locationId)));
 const zoneOf = (location: Row) => location.zone || 'Unzoned';
+export function frozenBins(take: Row, ...states: State[]) {
+  return new Set<string>([...take.bins.map((bin: any) => bin.locationId), ...states.flatMap(state => state.locations.filter(l => l.kind === 'bin' && l.warehouse === take.warehouse && (!take.scopeZones?.length || take.scopeZones.includes(zoneOf(l)))).map(l => l.id))]);
+}
 const key = (line: any) => `${line.itemId}:${line.status}:${line.identityId ?? ""}`;
 function capture(c: Context, locationId: string) {
   const valued = valuationLedger(c.s, '9999').positions;
@@ -46,7 +49,7 @@ export function stocktakeView(c: Context, take: Row) {
 export function enforceStocktakeFreeze(c: Context, before: State, type: string, payload: any) {
   for (const take of before.stocktakes.filter(t => t.frozen && t.status === 'open')) {
     if (type === 'stocktake.approve' && payload.stocktakeId === take.id) continue;
-    const ids = new Set([...take.bins.map((b: any) => b.locationId), ...[...before.locations, ...c.s.locations].filter(l => l.kind === 'bin' && l.warehouse === take.warehouse && (!take.scopeZones?.length || take.scopeZones.includes(zoneOf(l)))).map(l => l.id)]);
+    const ids = frozenBins(take, before, c.s);
     const physical = (s: State) => canonicalJson({ movements: s.movements.filter(m => ids.has(m.locationId)), reservations: s.reservations.filter(r => ids.has(r.locationId)),
       locations: s.locations.filter(l => ids.has(l.id)), picks: s.waves.flatMap(w => w.lines).filter((l: any) => ids.has(l.locationId)) });
     if (physical(before) !== physical(c.s)) fail('STOCKTAKE_FROZEN', `Stocktake ${take.reference} freezes these bins. Complete or cancel it before moving or picking stock.`, { stocktakeId: take.id });

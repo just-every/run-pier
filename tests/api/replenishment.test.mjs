@@ -284,6 +284,96 @@ test('owner priority ranks dated supply and reviewed receipt releases preserve a
   await h.invariant();
 });
 
+test('owner-enabled receipt rules reserve new stock once in priority order and retain paused or stale previews', async t => {
+  const now = '2026-10-31T00:00:00.000Z';
+  const h = await installation({ now }); t.after(() => h.close());
+  const b = await basics(h);
+  const routing = await h.command('routing.save', { source: 'manual', mode: 'rules', shortage: 'hold', defaultEligible: ['North'], zones: [{ name: 'South zone', states: ['TX'], eligible: ['South'] }] });
+  const routed = await h.command('routing.preview', { ruleId: routing.id, version: routing.version });
+  await h.command('routing.activate', { ruleId: routed.id, version: routed.version });
+  const order = (quantity, promiseDate, state = 'OR') => h.command('order.create', { customerId: b.customer.id, shipTo: { state }, promiseDate, lines: [{ itemId: b.item.id, quantity }] });
+  const post = (po, quantity, reference, bin = b.source, options) => h.command('receipt.create', { poId: po.id, supplierReference: reference, lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity, cost: '0.25' }] }, options);
+  const tick = async minutes => {
+    const scheduled = await (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(Date.parse(now) + minutes * 60000), cron: '*/15 * * * *' });
+    assert.equal(scheduled.outcome, 'ok');
+  };
+  const config = { name: 'North receipt allocation', kind: 'receipt-allocation', warehouses: ['North'], supplierIds: [], perRunBudget: '0', dailyBudget: '0', cadenceMinutes: 15, automaticApproval: false };
+  const enable = async rule => {
+    const payload = { ruleId: rule.id, version: rule.version };
+    const preview = await h.command('workflow.preview', payload);
+    assert.equal(preview.warehouse, 'North');
+    return h.command('workflow.enable', { ...payload, previewHash: preview.previewHash });
+  };
+
+  const po = await buy(h, b, '12');
+  await post(po, '1', 'Opening receipt');
+  const held = await order('1', '2026-11-06');
+  const olderOrder = await order('5', '2026-11-05');
+  const urgentOrder = await order('2.5', '2026-11-02');
+  const southOrder = await order('4', '2026-11-01', 'TX');
+  const before = await h.state();
+  assert.equal(before.reservations.length, 1);
+  assert.equal(before.reservations[0].orderId, held.id);
+  assert.equal(before.orders.find(o => o.id === southOrder.id).warehouse, 'South');
+
+  let rule = await h.command('workflow.save', config);
+  await h.command('workflow.enable', { ruleId: rule.id, version: rule.version, previewHash: 'incorrect' }, { error: 'WORKFLOW_REVIEW' });
+  rule = await enable(rule);
+  const commandId = randomUUID();
+  const first = await post(po, '4', 'North receipt for allocation', b.source, { commandId });
+  assert.deepEqual(await post(po, '4', 'North receipt for allocation', b.source, { commandId }), first);
+  let state = await h.state();
+  const review = state.backorderReleases.find(r => r.receiptId === first.id);
+  const job = state.workflowJobs.find(j => j.releaseId === review.id);
+  assert.equal(job.status, 'pending');
+  assert.deepEqual(review.orders.map(o => [o.orderId, o.allocations[0].quantity]), [[urgentOrder.id, '2500000'], [olderOrder.id, '1500000']]);
+  assert.deepEqual(state.reservations, before.reservations, 'the preview alone does not reserve stock');
+
+  await h.restart();
+  await tick(15);
+  const applied = await h.invariant();
+  assert.deepEqual(applied.reservations.find(r => r.id === before.reservations[0].id), before.reservations[0], 'the existing reservation keeps its exact identity and quantity');
+  assert.equal(applied.orders.find(o => o.id === urgentOrder.id).lines[0].reserved, '2.5');
+  assert.equal(applied.orders.find(o => o.id === olderOrder.id).lines[0].reserved, '1.5');
+  assert.equal(applied.orders.find(o => o.id === southOrder.id).lines[0].reserved, '0');
+  assert.equal(applied.workflowJobs.find(j => j.id === job.id).status, 'resolved');
+  assert.equal(applied.backorderReleases.find(r => r.id === review.id).status, 'released');
+  assert.deepEqual(applied.movements, state.movements, 'release adds no physical movement');
+  await tick(30);
+  assert.deepEqual((await h.state()).reservations, applied.reservations);
+  await h.command('workflow.finish', { ruleId: rule.id, jobId: job.id, version: applied.workflowJobs.find(j => j.id === job.id).version }, { error: 'WORKFLOW_JOB' });
+
+  const pending = await post(po, '2', 'Pause this pending allocation');
+  rule = await h.command('workflow.pause', { ruleId: rule.id, version: rule.version });
+  const paused = await post(po, '1', 'Receipt while paused');
+  const outOfScope = await post(po, '2', 'South receipt', b.destination);
+  await tick(45);
+  state = await h.state();
+  assert.match(state.backorderReleases.find(r => r.receiptId === pending.id).reviewProblem, /paused/i);
+  assert.match(state.backorderReleases.find(r => r.receiptId === paused.id).reviewProblem, /paused/i);
+  assert.equal(state.backorderReleases.some(r => r.receiptId === outOfScope.id), false);
+  assert.deepEqual(state.reservations, applied.reservations);
+
+  rule = await enable(rule);
+  const stale = await post(po, '1', 'Stale allocation preview');
+  const staleReview = (await h.state()).backorderReleases.find(r => r.receiptId === stale.id);
+  assert.equal(staleReview.orders[0].allocations[0].quantity, '1000000', 'older free stock cannot expand the receipt cap');
+  await h.command('backorder.priority', { version: 0, priority: ['orderDate', 'customerPriority', 'promiseDate'], reason: 'Changed priority after receipt' });
+  await tick(60);
+  state = await h.invariant();
+  const blocked = state.backorderReleases.find(r => r.id === staleReview.id);
+  assert.equal(blocked.status, 'prepared');
+  assert.match(blocked.reviewProblem, /priority changed/i);
+  assert.deepEqual(state.reservations, applied.reservations);
+  await h.command('backorder.release', { releaseId: blocked.id, version: blocked.version }, { error: 'STALE' });
+  const refreshed = await h.command('backorder.prepare', { receiptId: stale.id, warehouse: 'North', reason: 'Review current priority' });
+  const released = await h.command('backorder.release', { releaseId: refreshed.id, version: refreshed.version });
+  assert.equal(released.status, 'released');
+  const empty = await h.command('backorder.prepare', { receiptId: stale.id, warehouse: 'North', reason: 'Check remaining receipt stock' });
+  assert.deepEqual(empty.orders, [], 'a new preview cannot allocate the same receipt again');
+  await h.invariant();
+});
+
 test('captured channel demand retains stockout exposure, reviewed seasonal bounds and a held-out backtest', async t => {
   const now = '2026-10-31T00:00:00.000Z';
   const h = await installation({ now, outboundService: async request => {

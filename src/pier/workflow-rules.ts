@@ -1,8 +1,59 @@
 import { canonicalJson, sha256 } from './import-kit';
-import { decimal, fail, format, fresh, get, requireRole, row, text, type Context, type Row } from './model';
+import { decimal, fail, fresh, get, requireRole, row, text, type Context, type Row } from './model';
 import { amount, money, MONEY_SCALE } from './money';
 import { forecast, draftReplenishment } from './replenishment';
 import { filteredReports } from './saved-reports';
+import { applyBackorderRelease, priorityFields, receiptAllocationPreview, receiptWarehouses } from './backorder-release';
+
+const priorityVersion = (c: Context) => c.s.backorderPolicies[0]?.version ?? 0;
+
+function previewReceiptRule(c: Context, rule: Row) {
+  const warehouse = rule.warehouses[0], priority = priorityFields(c);
+  const problems = c.s.locations.some(bin => bin.kind === 'bin' && bin.warehouse === warehouse) ? [] : ['Choose a warehouse with receiving bins.'];
+  const previewHash = sha256(canonicalJson({ ruleId: rule.id, ruleVersion: rule.version, warehouse, priority, priorityVersion: priorityVersion(c), problems }));
+  return { warehouse, priority, previewHash, expectedSpend: money(0n), problems };
+}
+
+export function queueReceiptAllocations(c: Context, receipt: Row) {
+  for (const warehouse of receiptWarehouses(c.s, receipt)) {
+    const rule = c.s.workflowRules.find(rule => rule.kind === 'receipt-allocation' && !rule.killed && rule.warehouses.includes(warehouse));
+    if (!rule) continue;
+    const preview = receiptAllocationPreview(c, receipt, warehouse);
+    if (!preview.orders.length) continue;
+    const problem = preview.problem ?? (!rule.enabled ? 'Automatic allocation is paused. Review this receipt manually.' :
+      c.automationActors?.[rule.approvedBy] !== 'owner' ? 'The approving owner no longer has authority. Review this receipt manually.' :
+      rule.priorityVersion !== priorityVersion(c) ? 'The priority rule changed. Review this receipt and preview the rule again.' : null);
+    const release = row(c, 'backorderReleases', {
+      receiptId: receipt.id, warehouse, priority: preview.priority, fingerprint: preview.fingerprint, orders: preview.orders,
+      status: 'prepared', reason: 'Receipt workflow preview', preparedBy: c.actor.id,
+      receiptBound: true, workflow: { ruleId: rule.id, ruleVersion: rule.version }, reviewProblem: problem,
+    });
+    if (!problem) row(c, 'workflowJobs', {
+      key: `receipt:${receipt.id}:${warehouse}`, ruleId: rule.id, ruleVersion: rule.version, ruleSnapshot: structuredClone(rule),
+      releaseId: release.id, sourceDigest: preview.fingerprint, expectedSpend: money(0n), status: 'pending', problem: null,
+      attempts: 0, preparedBy: c.actor.id,
+    });
+  }
+}
+
+export function receiptReleaseView(c: Context, release: Row) {
+  if (!release.workflow || release.status !== 'prepared' || release.reviewProblem) return release;
+  const rule = c.s.workflowRules.find(rule => rule.id === release.workflow.ruleId);
+  if (!rule?.enabled || rule.killed || rule.version !== release.workflow.ruleVersion)
+    return { ...release, reviewProblem: 'The receipt rule is paused or changed. Review this receipt manually.' };
+  if (c.automationActors?.[rule.approvedBy] !== 'owner')
+    return { ...release, reviewProblem: 'The approving owner no longer has authority. Review this receipt manually.' };
+  return release;
+}
+
+function stopJob(c: Context, job: Row, problem: string, status = 'failed') {
+  const release = job.releaseId && get(c.s, 'backorderReleases', job.releaseId);
+  if (release && release.status === 'prepared') {
+    release.reviewProblem = problem;
+    release.version++;
+  }
+  return Object.assign(job, { status, problem, escalatedAt: c.now, version: job.version + 1 });
+}
 
 export function previewWorkflow(c: Context, rule: Row) {
   const lines = forecast(c).filter(f => rule.warehouses.includes(f.warehouse) && f.low && !f.blockedReason && decimal(f.suggestedQuantity) > 0n).map(f => ({ itemId: f.itemId, warehouse: f.warehouse, supplierId: f.supplierId, quantity: f.suggestedQuantity, expectedCost: f.expectedLandedCost, policyVersion: f.policyVersion, unitPrice: f.unitPrice }));
@@ -14,11 +65,11 @@ export function previewWorkflow(c: Context, rule: Row) {
 }
 function stopQueued(c: Context, ruleId: string) {
   for (const job of c.s.workflowJobs.filter(j => j.ruleId === ruleId && ['pending','running'].includes(j.status)))
-    Object.assign(job, { status: 'failed', problem: 'Rule changed or paused. Human review required.', escalatedAt: c.now, version: job.version + 1 });
+    stopJob(c, job, 'Rule changed or paused. Human review required.');
 }
 function reconcile(c: Context) {
   for (const job of c.s.workflowJobs.filter(j => j.status === 'running' && j.leaseUntil <= c.now)) {
-    Object.assign(job, { status: 'uncertain', problem: 'Worker lease expired before resolution. Human review required; no automatic replay.', escalatedAt: c.now, version: job.version + 1 });
+    stopJob(c, job, 'Worker lease expired before resolution. Human review required; no automatic replay.', 'uncertain');
   }
 }
 export function workflowRules(c: Context, type: string, p: any) {
@@ -29,29 +80,41 @@ export function workflowRules(c: Context, type: string, p: any) {
   if (type === 'workflow.save') {
     const old = p.id ? get(c.s, 'workflowRules', p.id) : undefined;
     if (old) { fresh(old, p.version); if (old.killed) fail('WORKFLOW_KILLED', 'Create a new rule after killing one.'); }
-    if (!['inventory-check','draft-po','report'].includes(p.kind) || p.automaticApproval !== false) fail('WORKFLOW_POLICY', 'Choose a supported native rule. Automatic approval is unavailable; a separate human must approve purchases.');
+    if (!['inventory-check','draft-po','report','receipt-allocation'].includes(p.kind) || p.automaticApproval !== false) fail('WORKFLOW_POLICY', 'Choose a supported native rule. Automatic approval is unavailable; a separate human must approve purchases.');
     if (!Array.isArray(p.warehouses) || !p.warehouses.length || !p.warehouses.every((w: any) => typeof w === 'string' && c.s.locations.some(l => l.warehouse === w))) fail('WORKFLOW_SCOPE', 'Choose explicit existing warehouses.');
     if (p.kind === 'report' && p.warehouses.length !== 1) fail('WORKFLOW_SCOPE', 'A standalone report rule requires one warehouse. Use a saved-report schedule for explicit installation-wide analysis.');
+    if (p.kind === 'receipt-allocation') {
+      const [warehouse] = p.warehouses;
+      const existing = c.s.workflowRules.some(rule => rule.id !== old?.id && rule.kind === p.kind && !rule.killed && rule.warehouses.includes(warehouse));
+      if (p.warehouses.length !== 1 || !c.s.locations.some(bin => bin.kind === 'bin' && bin.warehouse === warehouse) || existing)
+        fail('WORKFLOW_SCOPE', 'Choose one warehouse with receiving bins and no other receipt allocation rule.');
+    }
     if (!Array.isArray(p.supplierIds) || !p.supplierIds.every((id: any) => c.s.parties.some(p => p.id === id && p.kind === 'supplier'))) fail('WORKFLOW_SCOPE', 'Choose explicit supplier identities.');
     if (!Number.isSafeInteger(p.cadenceMinutes) || p.cadenceMinutes < 15 || p.cadenceMinutes > 525600) fail('WORKFLOW_CADENCE', 'Use a cadence of 15 to 525600 UTC minutes.');
-    const data = { name: text(p.name), kind: p.kind, warehouses: [...new Set(p.warehouses)], supplierIds: [...new Set(p.supplierIds)], perRunBudget: money(decimal(p.perRunBudget) * 1000000n), dailyBudget: money(decimal(p.dailyBudget) * 1000000n), cadenceMinutes: p.cadenceMinutes, automaticApproval: false, enabled: false, approvedBy: c.actor.id, approvedAt: c.now };
+    const perRun = decimal(p.perRunBudget), daily = decimal(p.dailyBudget);
+    if (p.kind === 'receipt-allocation' && (p.supplierIds.length || perRun !== 0n || daily !== 0n || p.cadenceMinutes !== 15))
+      fail('WORKFLOW_POLICY', 'Receipt rules run on the 15-minute check and use warehouse and receipt quantities. Leave supplier and spend limits empty.');
+    const data = { name: text(p.name), kind: p.kind, warehouses: [...new Set(p.warehouses)], supplierIds: [...new Set(p.supplierIds)], perRunBudget: money(perRun * 1000000n), dailyBudget: money(daily * 1000000n), cadenceMinutes: p.cadenceMinutes, automaticApproval: false, enabled: false, approvedBy: c.actor.id, approvedAt: c.now };
     if (old) stopQueued(c, old.id);
     return old ? Object.assign(old, data, { version: old.version + 1 }) : row(c, 'workflowRules', data);
   }
   const rule = get(c.s, 'workflowRules', p.ruleId);
-  if (type === 'workflow.preview') { fresh(rule, p.version); return { id: rule.id, version: rule.version, ...previewWorkflow(c, rule) }; }
+  const receiptRule = rule.kind === 'receipt-allocation';
+  if (type === 'workflow.preview') { fresh(rule, p.version); return { id: rule.id, version: rule.version, ...(receiptRule ? previewReceiptRule(c, rule) : previewWorkflow(c, rule)) }; }
   if (['workflow.enable','workflow.pause','workflow.kill'].includes(type)) {
     fresh(rule, p.version);
     if (rule.killed) fail('WORKFLOW_KILLED', 'Create a new rule after killing one.');
     if (type === 'workflow.enable') {
-      const preview = previewWorkflow(c, rule);
-      if (p.previewHash !== preview.previewHash || preview.problems.length) fail('WORKFLOW_REVIEW', 'Review a fresh preview within its vendor and spend limits.');
+      const preview = receiptRule ? previewReceiptRule(c, rule) : previewWorkflow(c, rule);
+      if (p.previewHash !== preview.previewHash || preview.problems.length) fail('WORKFLOW_REVIEW', receiptRule ? 'Review a fresh preview of this warehouse and priority rule.' : 'Review a fresh preview within its vendor and spend limits.');
+      if (receiptRule) Object.assign(rule, { approvedBy: c.actor.id, approvedAt: c.now, priorityVersion: priorityVersion(c) });
     }
     rule.enabled = type === 'workflow.enable'; rule.killed = type === 'workflow.kill'; rule.version++;
     stopQueued(c, rule.id);
     return rule;
   }
   if (type === 'workflow.enqueue') {
+    if (receiptRule) fail('WORKFLOW_JOB', 'Posting a receipt queues its allocation preview.');
     if (!rule.enabled || rule.killed) fail('WORKFLOW_PAUSED', 'This rule is paused or killed.');
     const slot = Math.floor(Date.parse(c.now) / (rule.cadenceMinutes * 60000)), key = `${rule.id}:${rule.version}:${slot}`;
     const old = c.s.workflowJobs.find(j => j.key === key); if (old) return old;
@@ -62,15 +125,28 @@ export function workflowRules(c: Context, type: string, p: any) {
   const job = get(c.s, 'workflowJobs', p.jobId); fresh(job, p.version);
   if (job.ruleId !== rule.id) fail('WORKFLOW_JOB', 'Choose a job for this rule.');
   if ((type === 'workflow.claim' && job.status !== 'pending') || (type === 'workflow.finish' && job.status !== 'running')) fail('WORKFLOW_JOB', 'Only pending work can be claimed and running work finished. Terminal outcomes are retained.');
-  const stop = (problem: string) => Object.assign(job, { status: 'failed', problem, escalatedAt: c.now, version: job.version + 1 });
+  const stop = (problem: string) => stopJob(c, job, problem);
   if (!rule.enabled || rule.version !== job.ruleVersion || rule.killed) return stop('Rule version changed or paused. Human review required.');
+  if (receiptRule) {
+    if (rule.approvedBy !== c.actor.id) fail('WORKFLOW_POLICY', 'This receipt job runs under the owner who enabled the rule. Use the receipt fill list for manual release.');
+    const release = get(c.s, 'backorderReleases', job.releaseId);
+    if (release.status !== 'prepared') return stop('This receipt allocation was handled manually.');
+    const preview = receiptAllocationPreview(c, get(c.s, 'receipts', release.receiptId), release.warehouse);
+    if (preview.problem || preview.fingerprint !== job.sourceDigest || rule.priorityVersion !== priorityVersion(c))
+      return stop(preview.problem ?? 'Receipt, demand or priority changed. Prepare a fresh fill list for human review.');
+    if (type === 'workflow.finish') {
+      applyBackorderRelease(c, release);
+      return Object.assign(job, { status: 'resolved', result: { releaseId: release.id }, resolvedAt: c.now, version: job.version + 1 });
+    }
+    return claim(c, job);
+  }
   const preview = previewWorkflow(c, rule);
   if (preview.sourceDigest !== job.sourceDigest || preview.problems.length) return stop(preview.problems[0] ?? 'Source evidence changed. Human review required.');
   if (type === 'workflow.claim') {
     if (job.status !== 'pending') fail('WORKFLOW_JOB', 'Only a pending job can be claimed. Uncertain work is never automatically replayed.');
     const day = c.now.slice(0,10), reserved = c.s.workflowJobs.filter(j => j.id !== job.id && j.ruleId === rule.id && j.budgetDay === day && ['running','uncertain','resolved'].includes(j.status)).reduce((n, j) => n + amount(j.expectedSpend), 0n);
     if (reserved + amount(job.expectedSpend) > amount(rule.dailyBudget)) return stop('Expected landed spend exceeds the UTC daily budget. Human review required.');
-    return Object.assign(job, { status: 'running', attempts: job.attempts + 1, budgetDay: day, startedAt: c.now, leaseUntil: new Date(Date.parse(c.now) + 120000).toISOString(), version: job.version + 1 });
+    return claim(c, job);
   }
   if (type !== 'workflow.finish' || job.status !== 'running') fail('WORKFLOW_JOB', 'Only the current running job can resolve.');
   let result: any;
@@ -87,4 +163,8 @@ export function workflowRules(c: Context, type: string, p: any) {
   }
   else result = { lowStock: preview.lines };
   return Object.assign(job, { status: 'resolved', result, resolvedAt: c.now, version: job.version + 1 });
+}
+
+function claim(c: Context, job: Row) {
+  return Object.assign(job, { status: 'running', attempts: job.attempts + 1, budgetDay: c.now.slice(0, 10), startedAt: c.now, leaseUntil: new Date(Date.parse(c.now) + 120000).toISOString(), version: job.version + 1 });
 }
