@@ -179,8 +179,9 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
     const locationId = prior ? prior.locationId : p.locationId;
     get(c.s, "locations", locationId);
     const hold = recountHold(c.s, locationId);
-    if (hold && (!prior || (prior.id !== hold.id && prior.recountOf !== hold.id)))
-      fail("COUNT_RECOUNT", "Capture a recount from the count that put this bin on hold.", { countId: hold.id });
+    if (hold && (!prior || (prior.id !== hold.id && prior.recountOf !== hold.id) ||
+        c.s.counts.some((count) => count.recountOf === hold.id && count.supersedes === prior.id)))
+      fail("COUNT_RECOUNT", "Use the latest count for this held bin to capture a recount.", { countId: hold.id });
     const lines = positions(c.s)
       .filter((x) => x.locationId === locationId)
       .map((x) => ({
@@ -214,48 +215,47 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   if (["posted", "matched", "recounted"].includes(count.status))
     fail("COUNT_STATE", "This count is already closed.");
   const hold = recountHold(c.s, count.locationId);
-  if ((hold && count.recountOf !== hold.id) || (count.recountOf && !hold))
+  if ((hold && count.recountOf !== hold.id) || (count.recountOf && c.s.counts.some((recount) => recount.supersedes === count.id)))
     fail("COUNT_RECOUNT", "Use the bin’s active recount to record or approve quantities.", { countId: hold?.id });
   if (type === "count.record") {
     if (!Array.isArray(p.lines))
       fail("LINES", "Physical count lines are required.");
     const seen = new Set();
+    const currentFrontier = binFrontier(c, count.locationId) === count.frontier;
+    const bin = get(c.s, "locations", count.locationId);
     const lines = p.lines.map((l: any) => {
       get(c.s, "items", l.itemId);
+      const key = countLineKey(l);
       if (
         !["sellable", "quarantine", "transit"].includes(l.status) ||
-        seen.has(l.itemId + ":" + l.status)
+        seen.has(key)
       )
         fail("COUNT_LINE", "Count positions must be unique with valid status.");
-      seen.add(l.itemId + ":" + l.status);
-      if (
-        (get(c.s, "locations", count.locationId).kind === "transit") !==
-        (l.status === "transit")
-      )
+      seen.add(key);
+      if ((bin.kind === "transit") !== (l.status === "transit"))
         fail("COUNT_LINE", "Position status must match location kind.");
       return {
         itemId: l.itemId,
         status: l.status,
-        expected:
-          count.lines.find(
-            (old: any) => old.itemId === l.itemId && old.status === l.status,
-          )?.expected ?? "0",
+        expected: count.lines.find((old: any) => countLineKey(old) === key)?.expected ??
+          (currentFrontier ? format(balance(c.s, l.itemId, bin.id, l.status)) : "0"),
         quantity: format(decimal(l.quantity)),
       };
     });
     if (hold && count.lines.some((line: any) => !seen.has(countLineKey(line))))
       fail("COUNT_LINES", "Record every position on the recount, including zero quantities.");
-    if (hold && binFrontier(c, count.locationId) !== count.frontier)
+    if (hold && !currentFrontier)
       fail("COUNT_FRONTIER", "Movements changed this bin. Capture a fresh recount.");
     count.lines = lines;
     count.reason = text(p.reason);
+    count.recordedAt = c.now;
     count.status = "review";
     count.version++;
     const variance = lines.some((line: any) => decimal(line.quantity) !== decimal(line.expected));
     if (hold && !variance) {
       count.status = "matched";
       resolveRecount(hold, count);
-    } else if (!hold && variance && get(c.s, "locations", count.locationId).kind === "bin") {
+    } else if (!hold && variance && bin.kind === "bin") {
       count.awaitingRecount = true;
     }
     return count;

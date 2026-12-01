@@ -852,6 +852,51 @@ async function assertNativeWidth(page: Page) {
   expect(result.width, JSON.stringify(result)).toBeLessThanOrEqual(result.viewport + 1)
 }
 
+test('cycle count shows the hold and matching recount at 1440 and 390', async ({ page, context }) => {
+  const origin = await ownerEntry(page)
+  const command = async (type: string, payload: object) => {
+    const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
+    const body = await response.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result
+  }
+  const state = async () => (await context.request.get(`${origin}/api/pier/state`)).json()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const tag = `Cycle ${width} ${crypto.randomUUID().slice(0, 6)}`
+    const item = await command('item.save', { sku: tag, name: 'Recount mug', unit: 'each', packSize: '1' })
+    const bin = await command('location.save', { name: `${tag} shelf`, warehouse: `Warehouse ${width}`, kind: 'bin' })
+    const supplier = await command('party.save', { name: tag, kind: 'supplier' })
+    let po = await command('po.draft', { supplierId: supplier.id, promiseDate: '2026-11-01', reason: 'Stock for cycle count', lines: [{ itemId: item.id, quantity: '4', price: '2' }] })
+    await command('po.approve', { poId: po.id, version: po.version })
+    po = await command('po.commit', { poId: po.id, version: po.version })
+    await command('receipt.create', { poId: po.id, supplierReference: tag, lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '4', cost: '2' }] })
+    await page.goto(`${origin}/app#counts`); await page.reload()
+    const capture = section(page, 'Capture bin count frontier')
+    await capture.getByLabel('Bin', { exact: true }).selectOption(bin.id)
+    await submit(page, capture, 'Begin count')
+    const binCounts = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: bin.name, exact: true }) })
+    const first = binCounts.first()
+    const physical = first.locator('input[name="quantity-0"]')
+    await physical.fill('3')
+    await first.getByLabel('Count evidence / reason', { exact: true }).fill('One mug missing at first count')
+    await submit(page, first, 'Save physical count for review')
+    await expect(first.getByText('Awaiting recount', { exact: true })).toBeVisible()
+    await expect(first.getByRole('button', { name: /Approve version/ })).toHaveCount(0)
+    await assertNativeWidth(page)
+    await submit(page, first, 'Capture a recount')
+    const recount = binCounts.last()
+    await expect(first.getByText('Awaiting recount', { exact: true })).toBeVisible()
+    await expect(recount.locator('input[name="quantity-0"]')).toHaveValue('')
+    await recount.locator('input[name="quantity-0"]').fill('4')
+    await recount.getByLabel('Count evidence / reason', { exact: true }).fill('Found the fourth mug on the top shelf')
+    const before = await state()
+    await submit(page, recount, 'Save physical count for review')
+    await expect(recount.getByText('Count matches. The bin is open again and stock quantities are unchanged.', { exact: true })).toBeVisible()
+    await expect(first.getByText('Awaiting recount', { exact: true })).toHaveCount(0)
+    expect((await state()).movements).toEqual(before.movements)
+    await assertNativeWidth(page)
+  }
+})
+
 test('warehouse stocktake blind tasks, zone review and retained adjustments at 1440 and 390', async ({ page, context }) => {
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {
@@ -1434,7 +1479,10 @@ test('receipt FX, weight allocation, late bills and mapped write-off settings re
       expect(state.returns.find((r:any)=>r.id===written.id).writeOffReason.approvalLimit).toBe('0.1')
       await h.shot(width,'cost-inclusive-limit-writeoff')
       let count = await h.command('count.capture',{locationId:bin.id})
-      count = await h.command('count.record',{countId:count.id,version:count.version,reason:'Reviewed missing unit without an expense mapping',lines:count.lines.map((line:any)=>({...line,quantity:line.itemId===second.id?'0':line.quantity}))})
+      const observed = count.lines.map((line:any)=>({...line,quantity:line.itemId===second.id?'0':line.quantity}))
+      count = await h.command('count.record',{countId:count.id,version:count.version,reason:'Missing unit without an expense mapping',lines:observed})
+      count = await h.command('count.recount',{countId:count.id})
+      count = await h.command('count.record',{countId:count.id,version:count.version,reason:'Recount confirms missing unit without an expense mapping',lines:observed})
       await h.command('count.approve',{countId:count.id,version:count.version})
       await refuseLate(receipt,width,/prior stock adjustment without a mapped expense account/,'cost-unmapped-adjustment-refusal')
       await page.goto(`${h.base}/app#reports`);await page.reload();await expect(page.getByRole('heading',{name:'Reports',exact:true})).toBeVisible();await h.shot(width,'cost-valuation-report')
@@ -1701,7 +1749,10 @@ test('two distinct agents share one draft while current human authority alone ap
     const from = await command('order.create', { customerId: customer.id, promiseDate: '2026-11-05', lines: [{ itemId: item.id, quantity: '2' }] })
     const to = await command('order.create', { customerId: customer.id, promiseDate: '2026-11-06', lines: [{ itemId: item.id, quantity: '2' }] })
     let count = await command('count.capture', { locationId: bin.id })
-    count = await command('count.record', { countId: count.id, version: count.version, lines: [{ itemId: item.id, status: 'sellable', quantity: '3' }], reason: `${tag} physical recount` })
+    const observed = [{ itemId: item.id, status: 'sellable', quantity: '3' }]
+    count = await command('count.record', { countId: count.id, version: count.version, lines: observed, reason: `${tag} physical count` })
+    count = await command('count.recount', { countId: count.id })
+    count = await command('count.record', { countId: count.id, version: count.version, lines: observed, reason: `${tag} physical recount` })
     await page.goto(`${base}/app#activity`); await page.reload()
     const grantForm = section(page, 'Set an invited operator’s role')
     await grantForm.getByLabel('Operator', { exact: true }).selectOption(firstSession.operator.id)

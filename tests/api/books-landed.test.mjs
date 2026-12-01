@@ -164,7 +164,10 @@ test('landed receipts and late weight-allocated bills reconcile Pantry after par
     // A fully valued, human-reviewed count can remove stock without supplying
     // an expense mapping. A later bill must not invent that missing account.
     let count = await pier.command('count.capture', { locationId: b.source.id });
-    count = await pier.command('count.record', { countId: count.id, version: count.version, reason: 'Reviewed missing unit', lines: count.lines.map(l => ({ ...l, quantity: l.itemId === b.item.id ? '3' : l.quantity })) });
+    const observedLines = count.lines.map(l => ({ ...l, quantity: l.itemId === b.item.id ? '3' : l.quantity }));
+    count = await pier.command('count.record', { countId: count.id, version: count.version, reason: 'Missing unit', lines: observedLines });
+    count = await pier.command('count.recount', { countId: count.id });
+    count = await pier.command('count.record', { countId: count.id, version: count.version, reason: 'Recount confirms missing unit', lines: observedLines });
     count = await pier.command('count.approve', { countId: count.id, version: count.version });
     assert.equal(count.status, 'posted');
     state = await pier.state();

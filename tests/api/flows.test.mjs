@@ -70,7 +70,10 @@ async function exactNativeProposalConsequences(h) {
   }
   assert.equal(reallocated.proposals.find(row => row.id === allocation.id).approval.actorId, human.operator.id);
   let count = await h.command('count.capture', { locationId: b.source.id });
-  count = await h.command('count.record', { countId: count.id, version: count.version, lines: [{ itemId: b.item.id, status: 'sellable', quantity: '12' }], reason: 'synthetic-pier: physical recount found two extra units' });
+  const observed = [{ itemId: b.item.id, status: 'sellable', quantity: '12' }];
+  count = await h.command('count.record', { countId: count.id, version: count.version, lines: observed, reason: 'synthetic-pier: first count found two extra units' });
+  count = await h.command('count.recount', { countId: count.id });
+  count = await h.command('count.record', { countId: count.id, version: count.version, lines: observed, reason: 'synthetic-pier: physical recount found two extra units' });
   await h.command('role.set', { operatorId: agent.operator.id, role: 'agent', preparationGrant: { evidenceIds: [...grantIds, count.id] } });
   const old = await prepare('count-drift', { countId: count.id, version: count.version }, [count.id]);
   await h.command('proposal.approve', { proposalId: old.id, version: old.version });
@@ -1090,6 +1093,11 @@ test("Pier public Worker and D1 wholesale journey", async (t) => {
         lines: count.lines.map((l) => ({ ...l, quantity: "0.4" })),
         reason: "Physical shelf count",
       });
+      const observed = count.lines;
+      count = await h.command("count.recount", { countId: count.id });
+      count = await h.command("count.record", {
+        countId: count.id, version: count.version, lines: observed, reason: "Recount confirms the shelf quantity",
+      });
       await h.command("count.approve", {
         countId: count.id,
         version: count.version,
@@ -1212,6 +1220,11 @@ test("Pier public Worker and D1 wholesale journey", async (t) => {
         }),
         reason:
           "Physical count confirms one additional tenth after downstream work",
+      });
+      const correctionLines = correction.lines;
+      correction = await h.command("count.recount", { countId: correction.id });
+      correction = await h.command("count.record", {
+        countId: correction.id, version: correction.version, lines: correctionLines, reason: "Physical recount confirms the additional tenth",
       });
       const corrected = await h.command("receipt.correct", {
         receiptId: receipt.id,
