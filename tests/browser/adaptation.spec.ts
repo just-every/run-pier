@@ -114,9 +114,15 @@ test('a fresh checkout applies setup branding and runs the wholesale bakery exam
   }
   await template.getByLabel('Include company logo').uncheck()
   await template.getByRole('button', { name: 'Save new template version' }).click()
+  await page.locator('details:not([open])').getByText('Edit this document and email template', { exact: true }).click()
+  await expect(template.getByLabel('Business document title', { exact: true })).toHaveValue(wording.title)
   const generate = panel('Generate a retained business PDF')
   await generate.getByLabel('Business document source', { exact: true }).selectOption(order.id)
+  const generated = page.waitForResponse(response =>
+    response.url().endsWith('/api/pier/commands') && response.request().postDataJSON()?.type === 'print.generate',
+  )
   await generate.getByRole('button', { name: 'Generate exact PDF' }).click()
+  expect((await generated).ok()).toBe(true)
   const pdfLink = page.getByRole('link', { name: 'Open exact PDF', exact: true })
   await expect(pdfLink).toBeVisible()
   const pdf = await context.request.get(origin + await pdfLink.getAttribute('href'))
