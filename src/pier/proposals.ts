@@ -1,5 +1,6 @@
 import { preparationInputs, preparationScoped } from './preparation-scope';
 import { kitDefinition } from './kits';
+import { isCreditHeld } from './customers/credit';
 import { planningWarehouses, supplyPosition, signedQuantity } from './replenishment-position';
 import {
   decimal,
@@ -126,6 +127,7 @@ export function proposals(c: Context, type: string, p: any): Row | undefined {
     const plan = proposal.plan,
       from = get(c.s, "orders", plan.fromOrderId),
       to = get(c.s, "orders", plan.toOrderId);
+    if (isCreditHeld(to)) fail("CREDIT_HOLD", "An owner must review the destination order’s credit hold before stock can be allocated.");
     const line = to.lines.find(
       (l: any) =>
         l.itemId === plan.itemId &&

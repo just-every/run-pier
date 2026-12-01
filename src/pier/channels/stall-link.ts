@@ -39,7 +39,7 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
 
     return Response.json({
       items: s.items, locations: s.locations.filter(l=>eligible.includes(l.warehouse)), positions: visible,
-      parties: s.parties.filter(p => p.id === customerId).map(({creditClearance,resaleCertificates,...p})=>p),
+      parties: s.parties.filter(p => p.id === customerId).map(({creditClearance,creditPolicy,resaleCertificates,...p})=>p),
       orders: own.map(o => orderView(c, o, false)), shipments: s.shipments.filter(sh => own.some(o => o.id === sh.orderId)),
     }, { headers: { 'cache-control': 'no-store' } });
   }

@@ -13,7 +13,7 @@ const today = () => new Date().toLocaleDateString('en-CA')
 const shippedToday = (state: PierState, order: RecordData) => records(state, 'shipments').some(row => row.orderId === order.id && new Date(row.createdAt).toLocaleDateString('en-CA') === today())
 export const chips: { id: string; title: string; test: (state: PierState, order: RecordData) => boolean }[] = [
   { id: 'open', title: 'Open', test: (_, order) => isOpen(order) },
-  { id: 'backorder', title: 'Backorder', test: (_, order) => isOpen(order) && order.lines.some((line: any) => line.backorder !== '0') },
+  { id: 'backorder', title: 'Backorder', test: (_, order) => isOpen(order) && !order.creditHeld && order.lines.some((line: any) => line.backorder !== '0') },
   { id: 'attention', title: 'Needs attention', test: (_, order) => needsAttention(order) },
   { id: 'shipped', title: 'Shipped today', test: shippedToday },
   { id: 'all', title: 'All', test: () => true },
@@ -29,7 +29,7 @@ export function visibleOrders(state: PierState, warehouse: string, filter: Queue
 export function Pill({ order }: { order: RecordData }) {
   const status = orderStatus(order), attention = needsAttention(order)
   const tone = attention ? 'attention' : status === 'Backorder' ? 'backorder' : status === 'Closed' ? 'closed' : 'open'
-  return <span className={`pill pill-${tone}`}>{attention ? 'Needs attention' : status}</span>
+  return <span className={`pill pill-${tone}`}>{attention && !order.creditHeld ? 'Needs attention' : status}</span>
 }
 
 /** The warehouses an order ships from, kept to one short cell: "Reno DC", or "Reno DC +1" with the full list on hover. */

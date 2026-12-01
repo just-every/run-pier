@@ -1,4 +1,5 @@
 import { repDefaults } from './customers';
+import { creditHold, isCreditHeld } from './customers/credit';
 import { route, sourceKey, routingFrontier } from './routing';
 import { quoteLines, quoteTerms, currentQuote } from './sales-quotes';
 import { requireQuoteApproval } from './quote-approval';
@@ -37,7 +38,7 @@ export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
       const trial:Context={...c,s:structuredClone(c.s)};
       trial.s.reservations=trial.s.reservations.filter(r=>r.orderId!==o.id);
       trial.s.traceReservations=trial.s.traceReservations.filter(t=>trial.s.reservations.some(r=>r.id===t.reservationId));
-      const copy:Row={...structuredClone(o),warehouse:w,routing:undefined};
+      const copy:Row={...structuredClone(o),warehouse:w,routing:undefined,creditHold:undefined};
       try{reserve(trial,copy);}catch(error){if((error as any).code==='KIT_SHORTAGE')return false;throw error;}
       return copy.lines.every((l:any)=>(l.kit?reservedKits(trial.s,l):trial.s.reservations.filter(r=>r.orderLineId===l.id).reduce((n,r)=>n+BigInt(r.quantity),0n))>=decimal(l.quantity)-decimal(l.dispatched)-decimal(l.cancelled));
     });
@@ -47,6 +48,7 @@ export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   decision.selectedWarehouse=o.warehouse;decision.split=split;
 }
 export function reserve(c: Context, o: Row) {
+  if (isCreditHeld(o)) return o;
   if(o.fulfilment==='dropship'){o.version++;return o;}
   if(o.routing){
     if(o.routing.status==='waiting'){o.version++;return o;}
@@ -84,7 +86,8 @@ export function reserve(c: Context, o: Row) {
 export function orderView(c: Context, o: Row, privateCommercial=c.actor.role==='owner') {
   return {
     ...o,
-    ...(privateCommercial?{}:{salesRepId:undefined,salesRep:undefined,repHistory:undefined,creditClearance:undefined,rateReview:undefined,quoteApproval:undefined,quoteHistory:undefined,tax:o.tax?{status:o.tax.status,source:o.tax.source,amount:o.tax.amount,rate:o.tax.rate,providerCommit:o.tax.providerCommit}:undefined}),
+    creditHeld: isCreditHeld(o),
+    ...(privateCommercial?{}:{salesRepId:undefined,salesRep:undefined,repHistory:undefined,creditClearance:undefined,creditHold:undefined,creditOverride:undefined,rateReview:undefined,quoteApproval:undefined,quoteHistory:undefined,tax:o.tax?{status:o.tax.status,source:o.tax.source,amount:o.tax.amount,rate:o.tax.rate,providerCommit:o.tax.providerCommit}:undefined}),
     lines: o.lines.map((l: any) => {
       const q = l.kit ? reservedKits(c.s, l) : c.s.reservations
         .filter((r) => r.orderLineId === l.id)
@@ -115,6 +118,7 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
       "quote.revise",
       "order.channelPayment",
       "order.reserve",
+      "order.overrideCreditHold",
       "order.price",
       "order.cancel",
       "dispatch.create",
@@ -203,7 +207,8 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
   }
   if (type === "order.create") {
     if (p.currency !== undefined && p.currency !== 'USD') fail('CURRENCY', 'Sales orders use USD. Foreign-currency conversion is not available yet.');
-    if (get(c.s, "parties", p.customerId).kind !== "customer")
+    const customer = get(c.s, "parties", p.customerId);
+    if (customer.kind !== "customer")
       fail("CUSTOMER", "Choose a customer.");
     if (!Array.isArray(p.lines) || !p.lines.length)
       fail("LINES", "Add at least one order line.");
@@ -249,6 +254,19 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
     if(p.fulfilment==='dropship'){o.fulfilment='dropship';o.routing={source:'dropship',mode:'supplier-direct',status:'direct',eligible:[],reserveWarehouses:[]};}
     else if(p.nativeCutover===true)o.allocationOrigin='reviewed-native-cutover';
     else routeOrder(c,o,p);
+    if (!p.channelId && !p.ediPartnerId && !p.nativeCutover && !o.fulfilment) {
+      const hold = creditHold(c, customer, o);
+      if (hold) o.creditHold = hold;
+    }
+    reserve(c, o);
+    return orderView(c, o);
+  }
+  if (type === "order.overrideCreditHold") {
+    requireRole(c, []);
+    const o = get(c.s, "orders", p.orderId);
+    fresh(o, p.version);
+    if (!isCreditHeld(o)) fail("CREDIT_HOLD_STATE", "Choose an order with an active credit hold.");
+    o.creditOverride = { reason: text(p.reason, "Credit override reason"), actorId: c.actor.id, at: c.now, version: o.version };
     reserve(c, o);
     return orderView(c, o);
   }
@@ -264,6 +282,7 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
   }
   if (type === "order.reserve") {
     const o = get(c.s, "orders", p.orderId);
+    if (isCreditHeld(o)) fail("CREDIT_HOLD", "An owner must review this order’s credit hold before stock can be reserved.");
     reserve(c, o);
     return orderView(c, o);
   }
@@ -279,6 +298,7 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
   }
   if (type === "dispatch.create") {
     const o = get(c.s, "orders", p.orderId);
+    if (isCreditHeld(o)) fail("CREDIT_HOLD", "An owner must review this order’s credit hold before it can be dispatched.");
     if(o.fulfilment==='dropship')fail('DROPSHIP','Record a direct supplier shipment on the linked dropship.');
     if (o.documentType === 'quote' && !o.acceptedAt) fail('QUOTE_STATE', 'Accept this quote before dispatching it.');
     const reservationWarehouses=[...new Set(c.s.reservations.filter(r=>r.orderId===o.id).map(r=>get(c.s,'locations',r.locationId).warehouse))];

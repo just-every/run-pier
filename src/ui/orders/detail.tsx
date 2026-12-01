@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { label, records, unit, type PierState, type RecordData, type RunCommand } from '../api'
-import { Amount } from '../controls'
+import { Amount, Field, Form, text } from '../controls'
 import { person, when } from '../display'
 import { Icon } from '../icons'
 import { Barcode } from '../barcode'
@@ -40,13 +40,27 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
   const revenue = priced.reduce((sum: number, row: { revenue: number }) => sum + row.revenue, 0)
   const average = revenue ? Math.round(priced.reduce((sum: number, row: { revenue: number; margin: number }) => sum + row.revenue * row.margin, 0) / revenue) : null
   const lines = all ? order.lines : order.lines.slice(0, shown)
-  const late = needsAttention(order)
+  const late = needsAttention(order), credit = order.creditHold
   return <section className="order-card" id={`document-${order.id}`} aria-label={`Order ${order.reference}`}>
     <div className="order-head">
       <h2>{order.reference}</h2><Pill order={order} />
       <span className="order-channel"><ChannelMark channel={order.channel} named /></span>
     </div>
     <div className="order-customer"><h3>{customer?.name ?? (order.customerId ? 'Removed customer' : 'Private customer')}</h3><p>{customer?.email ? <><span>{customer.email}</span><i aria-hidden="true">|</i></> : null}<span>Created {when(order.createdAt)}</span></p></div>
+    {(order.creditHeld || order.creditOverride) && <section className="panel" aria-label="Order credit review">
+      {credit && <>
+        <p>Open invoice balance at hold <Amount value={credit.balance} dollars /> USD. Overdue <Amount value={credit.overdue} dollars /> USD.</p>
+        {credit.creditLimit !== null && <p>Credit limit <Amount value={credit.creditLimit} dollars /> USD. Balance with this order <Amount value={credit.exposure} unknown="Unpriced" dollars />.</p>}
+        <p>{credit.reasons.join(' ')}</p>
+      </>}
+      {order.creditHeld && <p>Stock remains available until an owner releases this order.</p>}
+      {order.creditHeld && state.actor.role === 'owner' && <Form key={order.id + ':' + order.version}
+        title="Override this credit hold" submit="Override and reserve stock" busy={busy}
+        onSubmit={data => run('order.overrideCreditHold', { orderId: order.id, version: order.version, reason: text(data, 'reason') })}>
+        <Field label="Credit override reason" name="reason" maxLength={2000} />
+      </Form>}
+      {order.creditOverride && <p>Override recorded by {person(state, order.creditOverride.actorId)} on {when(order.creditOverride.at)}. {order.creditOverride.reason}</p>}
+    </section>}
     <div className="order-ship">
       <div className="ship-from"><Icon name="pin" /><div><small>Ships from</small><strong>{order.fulfilment==='dropship'?'Direct from supplier':orderWarehouses(state, order).join(', ') || 'No reserved bin yet'}</strong></div></div>
       <div className="ship-by"><Icon name="calendar" /><div><small>Ship by</small><strong>{order.promiseDate ? shipDay(order.promiseDate, true) : 'No promise date'}</strong></div></div>
@@ -58,7 +72,7 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
     </div>
     <div className="order-lines"><table>
       <thead><tr><th scope="col"><span className="visually-hidden">Line state</span></th><th scope="col">SKU</th><th scope="col">Product</th><th scope="col">Bin</th><th scope="col" className="num">Ordered</th><th scope="col" className="num">Reserved</th>{shipped && <th scope="col" className="num">Shipped</th>}<th scope="col" className="num">Price</th><th scope="col" className="num">Margin</th></tr></thead>
-      <tbody>{lines.map((line: any, index: number) => { const item = items.find(row => row.id === line.itemId), short = line.backorder !== '0', closed = line.dispatched === line.quantity
+      <tbody>{lines.map((line: any, index: number) => { const item = items.find(row => row.id === line.itemId), short = !order.creditHeld && line.backorder !== '0', closed = line.dispatched === line.quantity
         return <tr key={line.id} className={short ? late ? 'short' : 'short on-time' : undefined}>
           <td className="line-state">{short ? <span title={`${line.backorder} ${unit(state, line.itemId)} short`}><Icon name="alert" /></span> : closed || line.reserved === line.quantity ? <span title={closed ? 'Dispatched' : 'Reserved in full'}><Icon name="check" /></span> : null}</td>
           <td className="line-sku"><span>{item?.sku ?? 'Removed item'}</span><Barcode value={item?.barcode} /></td>
@@ -72,6 +86,6 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
         </tr> })}</tbody>
     </table></div>
     <div className="order-total">{order.lines.length > shown && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `+ ${order.lines.length - shown} more lines`}</button>}<span>Order total {order.currency ?? 'USD'}</span><b><Amount value={order.total} currency={order.currency ?? 'USD'} unknown="Unpriced" dollars /></b>{average !== null ? <small>{average}% avg. margin</small> : costs.failed ? <small className="cost-failed">Margins could not be read</small> : null}</div>
-    <Exception key={`${order.id}-${order.version}`} state={state} order={order} run={run} busy={busy} resolve={resolve} />
+    {!order.creditHeld && <Exception key={`${order.id}-${order.version}`} state={state} order={order} run={run} busy={busy} resolve={resolve} />}
   </section>
 }
