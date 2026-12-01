@@ -1957,8 +1957,10 @@ test('native tax rules show manual order estimates and expired certificate revie
   const h = await salesHarness(page, context);
   const fixture = await h.fixture(1440);
   await h.command('sales.taxProduct', { itemId: fixture.item.id, taxCode: 'standard', reason: 'Reviewed product classification' });
-  await h.command('sales.taxTable', {
+  const prior = (await h.state()).salesPolicies.find((row: any) => row.kind === 'tax-table' && row.state === 'CA');
+  const table = await h.command('sales.taxTable', {
     state: 'CA', rate: '8.25', reason: 'Reviewed California table',
+    version: prior?.version,
     rules: { basis: 'destination', freightTaxable: true, handlingTaxable: false, products: [{ code: 'standard', rate: '8.25' }] },
   });
   const openOrder = async (width: number, resaleRequested = false) => {
@@ -1987,7 +1989,7 @@ test('native tax rules show manual order estimates and expired certificate revie
   for (const width of [1440, 390]) {
     const { evidence, queueRow } = await openOrder(width);
     await expect(evidence).toContainText('Owner-maintained jurisdiction table');
-    await expect(evidence).toContainText('table CA version 1');
+    await expect(evidence).toContainText(`table CA version ${table.version}`);
     await expect(evidence.getByRole('row').filter({ hasText: fixture.item.sku }).getByRole('cell').last()).toHaveText('0.25');
     await expect(evidence.getByRole('row').filter({ hasText: 'freight' }).getByRole('cell').last()).toHaveText('0.27');
     await expect(evidence.getByRole('row').filter({ hasText: 'handling' })).toContainText('Not taxable');

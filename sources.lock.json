@@ -5467,7 +5467,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "729aedc64922ca4e974888cb8ecd0f540d1420455b5be7db3eebebae507d4fb1",
+      "sha256": "bf99e1814e43334d409d9dd2b5b1801141bcff9ad0efe3e8917ec6f4e15f1266",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
