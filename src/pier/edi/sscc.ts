@@ -14,6 +14,12 @@ export function validateSscc(sscc: string): boolean {
   return typeof sscc === 'string' && /^\d{18}$/.test(sscc) && gs1CheckDigit(sscc.slice(0, 17)) === sscc[17];
 }
 
+export function ssccFromScan(code: unknown): string {
+  return typeof code === 'string'
+    ? code.trim().replace(/^\]C1/, '').replace(/^\(00\)\s*/, '').replace(/^00(?=\d{18}$)/, '')
+    : '';
+}
+
 export function issueSscc(prefix: string, sequence: string | number | bigint, extensionDigit = '0'): string {
   if (!validateGs1Prefix(prefix)) throw new Error('SSCC: GS1 Company Prefix must be 4–12 digits; ownership must be verified separately');
   if (!/^\d$/.test(extensionDigit)) throw new Error('SSCC: extension digit must be one digit');

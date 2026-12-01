@@ -1,4 +1,5 @@
 import { resolve, same } from './floor/codes';
+import { type MappedNotice } from './floor/receiving';
 import { returnCost } from './returns-cost';
 import { available, balance, decimal, fail, format, fresh, get, id, min, move, requireRole, row, SCALE, text, type Context, type Movement, type Row, type State } from './model';
 import { codeOwners } from './catalogue-fields';
@@ -143,7 +144,12 @@ export function reconcileTrace(c:Context,before:State,payload:any) {
     const receiving=c.s.receivings.find(row=>row.id===receipt.receivingId);
     if(!receiving)continue;
     const ordered:Row[]=[];
-    for(const scan of receiving.scans) {
+    const notices: MappedNotice[] = receiving.notices ?? [];
+    // A partial notice remains open with an empty tally after pallet posting.
+    const scans = receipt.sscc
+      ? notices.flatMap(notice => notice.cartons).find(carton => carton.sscc === receipt.sscc)?.lines ?? []
+      : receiving.scans;
+    for(const scan of scans) {
       const identity=c.s.traceIdentities.find(row=>row.itemId===scan.itemId&&
         (scan.trace?.serial ? row.serial===scan.trace.serial : row.lot===scan.trace?.lot&&!row.serial));
       if(identity&&newIds.has(identity.id)&&!ordered.includes(identity))ordered.push(identity);

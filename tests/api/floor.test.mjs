@@ -497,6 +497,72 @@ async function approvedTraceOrder(h, b) {
   await allocate(stock.fefo,[['synthetic-pier-352',1],['synthetic-pier-353',1],['synthetic-pier-351',1],['synthetic-pier-350',1]],[[['synthetic-pier-352',1],['synthetic-pier-353',1]],[['synthetic-pier-351',1],['synthetic-pier-350',1]]],[['synthetic-pier-352',1]]);
 }
 
+test('SCAN-002: a mixed SSCC pallet posts exact lot quantities once and refuses any expired or blocked lot atomically', async t => {
+  const h = await installation({ now: '2026-12-01T12:00:00.000Z' });
+  t.after(() => h.close());
+  const supplier = await h.command('party.save', { name: 'Pallet supplier', kind: 'supplier' });
+  const bin = await h.command('location.save', { name: 'Pallet dock', warehouse: 'Advance', kind: 'bin' });
+  const tracked = await h.command('item.save', { sku: 'PALLET-LOT', name: 'Lot-tracked item', unit: 'each', packSize: '1' });
+  const loose = await h.command('item.save', { sku: 'PALLET-EACH', name: 'Untracked item', unit: 'each', packSize: '1' });
+  await h.command('trace.configure', { itemId: tracked.id, version: tracked.version, mode: 'lot', allocation: 'fifo', expiryRequired: true, reason: 'Keep supplier lot and expiry' });
+  let po = await h.command('po.draft', { supplierId: supplier.id, promiseDate: '2026-12-01', reason: 'Receive supplier pallets', lines: [tracked, loose].map(item => ({ itemId: item.id, quantity: '10', price: '1' })) });
+  await h.command('po.approve', { poId: po.id, version: po.version });
+  po = await h.command('po.commit', { poId: po.id, version: po.version });
+  const expiry = '2027-06-30';
+  const trackedLine = (lot, quantity, date = expiry) => ({ sku: tracked.sku, lot, quantity, expiry: date });
+  await h.command('receipt.create', { poId: po.id, supplierReference: 'Earlier delivery', lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '1', cost: '1', trace: { lot: 'PALLET-HOLD', expiry } }] });
+  const held = (await h.state()).traceIdentities.find(identity => identity.lot === 'PALLET-HOLD');
+
+  let receiving = await h.command('receiving.start', { poId: po.id, locationId: bin.id });
+  const untrackedLine = { sku: loose.sku, quantity: '3' };
+  const firstSscc = '006141411234567890', expiredSscc = '006141411234567906', blockedSscc = '006141411234567913';
+  const firstNotice = inboundNotice(po.reference, [trackedLine('PALLET-A', '1.250001'), untrackedLine, trackedLine('PALLET-B', '2.499999', '2027-04-30')], firstSscc);
+  const register = async x12 => {
+    receiving = await h.command('receiving.notice', { receivingId: receiving.id, version: receiving.version, senderId: 'SUPPLIER', receiverId: 'PIER', x12 });
+  };
+  await register(firstNotice);
+  await register(inboundNotice(po.reference, [untrackedLine, trackedLine('PALLET-NEW', '0.25'), trackedLine('PALLET-EXPIRED', '1', '2026-11-30')], expiredSscc));
+  await register(inboundNotice(po.reference, [untrackedLine, trackedLine('PALLET-NEW', '0.25'), trackedLine(held.lot, '1')], blockedSscc));
+  // A lot can be put on hold after the notice was registered.
+  await h.command('trace.quarantine', { identityId: held.id, reason: 'Supplier placed this lot on hold' });
+  const scan = sscc => ({ receivingId: receiving.id, code: `]C100${sscc}`, confirmSscc: true });
+  const reviewed = (await h.state()).receivings.find(row => row.id === receiving.id).notices[0].cartons[0];
+  assert.deepEqual(reviewed.lines.map(line => [line.itemId, line.quantity, line.trace?.lot, line.trace?.expiry]), [
+    [tracked.id, '1.250001', 'PALLET-A', expiry],
+    [loose.id, '3', undefined, undefined],
+    [tracked.id, '2.499999', 'PALLET-B', '2027-04-30'],
+  ]);
+
+  const before = await h.state();
+  await h.command('receiving.scan', { ...scan(firstSscc), confirmSscc: false }, { error: 'SSCC_CONFIRM' });
+  assert.equal((await h.state()).version, before.version);
+  const commandId = crypto.randomUUID();
+  const receipt = await h.command('receiving.scan', scan(firstSscc), { commandId });
+  assert.equal(receipt.sscc, firstSscc);
+  assert.deepEqual(receipt.lines.map(line => [line.itemId, line.quantity, line.locationId]), [[tracked.id, '3.75', bin.id], [loose.id, '3', bin.id]]);
+  assert.deepEqual(await h.command('receiving.scan', scan(firstSscc), { commandId }), receipt);
+  await h.command('receiving.scan', scan(firstSscc), { error: 'SSCC_RECEIVED' });
+  const posted = await h.state();
+  assert.equal(posted.receipts.length, before.receipts.length + 1);
+  assert.deepEqual(posted.purchaseOrders.find(row => row.id === po.id).lines.map(line => line.received), ['4.75', '3']);
+  const identities = new Map(posted.traceIdentities.map(identity => [identity.id, identity]));
+  assert.deepEqual(posted.traceEvents.filter(event => event.documentId === receipt.id).map(event => {
+    const identity = identities.get(event.identityId);
+    return [identity.lot, identity.expiry, event.quantity, event.locationId];
+  }), [['PALLET-A', expiry, '1250001', bin.id], ['PALLET-B', '2027-04-30', '2499999', bin.id]]);
+  const retained = posted.receivings.find(row => row.id === receiving.id);
+  assert.equal(retained.notices[0].x12, firstNotice);
+  assert.deepEqual(retained.notices.map(notice => notice.consumedLines), [['4', '5', '6'], [], []]);
+
+  for (const [sscc, error] of [[expiredSscc, 'TRACE_EXPIRED'], [blockedSscc, 'TRACE_BLOCKED']]) {
+    await h.command('receiving.scan', scan(sscc), { error });
+    const after = await h.state();
+    for (const key of ['version', 'receivings', 'purchaseOrders', 'receipts', 'movements', 'traceIdentities', 'traceEvents']) {
+      assert.deepEqual(after[key], posted[key], `${error} preserves ${key} for the whole pallet`);
+    }
+  }
+});
+
 test('TRACE-001: dated lots and serials survive receiving, transfer, exact picks, split dispatch, quarantine and return tracing', async t=>{
   const {traceStock,gs1Lot}=await import('./trace-fixture.mjs');
   let outbound=0;
