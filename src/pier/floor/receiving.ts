@@ -101,6 +101,7 @@ export function receiving(c: Context, type: string, p: any): Row | undefined {
     if (notice) {
       const carton = notice.cartons.find(carton => carton.sscc === sscc)!;
       if (p.confirmSscc !== true) fail('SSCC_CONFIRM', 'Review the advance notice lines and confirm this pallet receipt before scanning again.');
+      if (p.version !== undefined) fresh(r, p.version);
       if (r.scans.length) fail('SSCC_TALLY', 'Post or remove existing loose scans before receiving an entire pallet.');
       if (carton.lines.some(line => notice.consumedLines.includes(line.sourceLine))) fail('SSCC_RECEIVED', 'This pallet or an overlapping carton has already been received.');
       for (const line of carton.lines) {

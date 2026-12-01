@@ -977,9 +977,9 @@ test('ranked receipt fill lists release once and transfer arrival dates remain r
     const palletPanel = page.locator('section.panel').filter({has:page.getByRole('heading',{name:`Receiving ${palletPo.reference}`,exact:true})}).last()
     const pallet = palletPanel.getByRole('group', {name:`Pallet ${sscc}`})
     for (const line of [firstLot, secondLot]) {
-      const review = pallet.getByRole('row').filter({has:page.getByRole('cell',{name:line.lot,exact:true})})
-      await expect(review.getByRole('cell', {name:`${line.quantity} each`,exact:true})).toBeVisible()
-      await expect(review.getByRole('cell', {name:line.expiry,exact:true})).toBeVisible()
+      const review = pallet.getByRole('row').filter({has:page.getByText(line.lot,{exact:true})})
+      await expect(review.getByRole('cell').getByText(`${line.quantity} each`, {exact:true})).toBeVisible()
+      await expect(review.getByRole('cell').getByText(line.expiry, {exact:true})).toBeVisible()
     }
     await pallet.getByRole('checkbox',{name:'I checked the notice and confirm the whole pallet receipt'}).check()
     await assertNativeWidth(page)

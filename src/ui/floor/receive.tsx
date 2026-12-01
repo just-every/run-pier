@@ -41,7 +41,10 @@ function ReceivingScan({state,receiving,run,busy}:{state:PierState;receiving:Rec
       hint={confirmedSscc ? 'Scan the confirmed pallet’s SSCC to post it to this bin.' : 'A case barcode receives the whole case. Times repeats one code.'}
       count busy={busy} onScan={async (code, count) => {
         const confirmSscc = confirmedSscc === ssccFromScan(code)
-        const saved = await run('receiving.scan', { receivingId: receiving.id, code, confirmSscc, ...(count ? { count } : {}), trace })
+        const saved = await run('receiving.scan', {
+          receivingId: receiving.id, code, confirmSscc, ...(confirmSscc ? { version: receiving.version } : {}),
+          ...(count ? { count } : {}), trace,
+        })
         if (saved) setTrace(value => ({ ...value, serial: '' }))
         return saved
       }} />
