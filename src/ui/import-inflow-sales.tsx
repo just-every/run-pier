@@ -1,19 +1,28 @@
-import { inflowOrdersMissingDates } from '../pier/import-inflow-sales'
-import type { ExportFile } from '../pier/import-layouts'
+import { parseCSV } from '../pier/import-csv'
+import { inflowOrdersMissingDates, inflowSalesHeaders, type InflowSalesFile } from '../pier/import-inflow-sales'
 import { Field } from './controls'
 
-export function InflowPromiseDates({ file, headers, rows, update }: {
-  file: ExportFile
-  headers: string[]
-  rows: string[][]
-  update: (patch: Partial<ExportFile>) => void
+export function InflowPromiseDates({ file, provider, update }: {
+  file: InflowSalesFile
+  provider: string
+  update: (patch: Partial<InflowSalesFile>) => void
 }) {
-  const missing = inflowOrdersMissingDates(file, rows.map((cells, index) => ({
-    row: index + 2,
-    headers,
-    values: Object.fromEntries(headers.map((header, column) => [header, cells[column] ?? ''])),
-  })))
   const dates = file.inflowPromiseDates ?? {}
+  const isInflowSales = provider === 'inflow' && file.layout === 'inflow-sales' && file.kind === 'orders'
+  let missing = new Set<string>()
+  if (isInflowSales && file.csv) {
+    try {
+      const [originalHeader, ...rows] = parseCSV(file.csv)
+      const headers = inflowSalesHeaders(originalHeader ?? [])
+      if (headers) missing = inflowOrdersMissingDates(file, rows.map((cells, index) => ({
+        row: index + 2,
+        headers,
+        values: Object.fromEntries(headers.map((header, column) => [header, cells[column] ?? ''])),
+      })))
+    } catch {
+      // The file mapping already reports CSV parse failures.
+    }
+  }
   const orders = new Set([...missing, ...Object.keys(dates)])
   if (!orders.size) return null
   return <details>

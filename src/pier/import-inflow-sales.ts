@@ -5,6 +5,8 @@ import { sourcePromiseDate } from './import-normalize';
 const unnamedColumn = 'Unnamed inFlow address column';
 const signature = ['OrderNumber', 'InventoryStatus', 'Customer', 'ProductName', 'ProductQuantity', 'IsQuote', 'IsCancelled'];
 
+export type InflowSalesFile = ExportFile & { inflowPromiseDates?: Record<string, string> };
+
 export const inflowSalesPreset = {
   id: 'sales-orders',
   label: 'Sales orders',
@@ -60,7 +62,7 @@ export function inflowBlockedOrders(rows: ExportRow[]) {
   return blocked;
 }
 
-export function inflowSalesPromiseDate(file: ExportFile, values: Record<string, string>, mappedDate: string) {
+export function inflowSalesPromiseDate(file: InflowSalesFile, values: Record<string, string>, mappedDate: string) {
   const dates = file.inflowPromiseDates;
   const reviewed = dates && Object.hasOwn(dates, values.OrderNumber) ? dates[values.OrderNumber] : '';
   if (!mappedDate.trim() && reviewed) return sourcePromiseDate(reviewed);

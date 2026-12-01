@@ -1,7 +1,7 @@
+import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem, type InflowSalesFile } from './import-inflow-sales';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
-import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem } from './import-inflow-sales';
 import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
@@ -53,7 +53,8 @@ export function incumbentSource(p: any) {
       for (const [number, reason] of Object.entries(file.excludedRows ?? {})) {
         if (!rows.some(row => String(row.row) === number) || !reason.trim()) issue('ROW_RETENTION', 'A retained-only row must name an existing CSV row and a non-empty reason.', { artifact: name, row: Number(number) || 1 });
       }
-      const promiseDates = Object.keys(file.inflowPromiseDates ?? {});
+      const salesFile: InflowSalesFile = file;
+      const promiseDates = Object.keys(salesFile.inflowPromiseDates ?? {});
       if (promiseDates.length) {
         const ordersMissingDates = inflowSale ? inflowOrdersMissingDates(file, rows) : new Set<string>();
         for (const order of promiseDates) {
