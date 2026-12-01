@@ -1,0 +1,15 @@
+﻿Item ID,Item Name,SKU,Usage unit,Item Type,Status,UPC,Created Time,Sales Description,Currency,Purchase Price
+781230000000000001,"Bocal « Boréal », 250 mL",JAR-250,pcs,Inventory,Active,000123450001,2025-03-17,"Clear glass, ""Boreal"" series",EUR,1.25
+781230000000000002,"Couvercle de rechange ""Twist""",CAP-63,pcs,Inventory,Active,,2025-03-18,,,
+781230000000000003,"Kraft sleeves, café",SLV-KFT,pcs,Inventory,Active,000123450003,2025-04-01,Holds two jars,,
+781230000000000004,Ficelle de lin,TWINE-LIN,m,Inventory,Active,,2025-04-07,Natural finish,,
+781230000000000005,Recharge de cire d’abeille,WAX-RFL,kg,Inventory,Active,,2025-04-07,,,
+781230000000000006,"Kraft carton, 12 slots",CTN-12,pcs,Inventory,Active,000123450006,2025-05-19,For distributor packs,,
+781230000000000007,"Caja pequeña, azul",BOX-AZ-S,pcs,Inventory,Active,,2025-06-23,,,
+781230000000000008,"Caja pequeña, terracota",BOX-TE-S,pcs,Inventory,Active,000123450008,2025-06-23,Matte finish,,
+781230000000000009,Mélange d’épices,SPICE-MIX,kg,Inventory,Active,,2025-09-12,,,
+781230000000000010,Retail display tray,TRAY-08,pcs,Inventory,Active,,2025-12-01,Holds eight units,,
+781230000000000011,Inventory sample without a SKU,,pcs,Inventory,Active,,2026-01-16,Pending SKU assignment,,
+781230000000000012,Label layout service,DESIGN-SVC,hour,Sales,Active,,2026-01-24,Charged hourly,,
+781230000000000013,Legacy label roll,LBL-OLD,roll,Inventory,Inactive,,2024-09-10,Discontinued,,
+781230000000000002,"Couvercle de rechange ""Twist""",CAP-63,pcs,Inventory,Active,,2025-03-18,,,

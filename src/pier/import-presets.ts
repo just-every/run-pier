@@ -1,3 +1,4 @@
+import { zohoInventory } from './import-zoho';
 import type { ExportFile } from './import-layouts';
 import { inflowSalesHeaders, inflowSalesPreset } from './import-inflow-sales';
 
@@ -47,6 +48,7 @@ export const systemGuides: Record<string, SystemGuide> = {
     { label: 'Vendors', how: 'File → Export → Vendor' },
     { label: 'Customers', how: 'File → Export → Customer' },
   ] },
+  [zohoInventory.id]: zohoInventory.guide,
 };
 
 export const presets: Record<string, Preset[]> = {
@@ -76,6 +78,7 @@ export const presets: Record<string, Preset[]> = {
     { id: 'customers', label: 'Customer', kind: 'customers', fileHint: /customer/i, signature: [['Name']], columns: { key: ['Name'], name: ['Name'] } },
     controls(true),
   ],
+  [zohoInventory.id]: zohoInventory.presets,
 };
 
 /** The header row a file is mapped against; Fishbowl's PO file has PO and Item sections. */

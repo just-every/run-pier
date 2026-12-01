@@ -1,8 +1,8 @@
-# Move into Pier from Cin7 Core, inFlow or Fishbowl
+# Move into Pier
 
-Use **Imports → Move from your inventory system** to prepare a cutover without posting stock. Select the system, retain its export files, map the columns, and upload independent stock controls. Preview shows source rows, native mappings, unsupported columns, items/SKUs, bins, on-hand quantities, cost evidence, customers, suppliers and remaining purchase/sales lines. A SKU variant becomes a separate stock item; family/group labels remain in the retained export unless already part of the product name.
+Use **Imports → Move from your inventory system** to prepare a cutover without posting stock. Select the system, retain its export files and review the column mapping. For opening stock, upload independent stock controls. Preview shows source rows, native mappings, unsupported columns, items/SKUs, bins, on-hand quantities, cost evidence, customers, suppliers and remaining purchase/sales lines. A SKU variant becomes a separate stock item; family/group labels remain in the retained export unless already part of the product name.
 
-These adapters use explicit field maps because vendor editions and configurable report layouts differ. The three synthetic fixtures prove the documented layouts below through the signed-in import workflow. They are authored test data, not an owner's export. Production cutover still needs the owner's authorized export, source reconciliation and exact frozen approval. This does not establish all of MIGRATE-001 or imported history under MIGRATE-002.
+These adapters use explicit field maps because vendor editions and configurable report layouts differ. The synthetic fixtures exercise the documented layouts below through the signed-in import workflow. They are authored test data, not an owner's export. Production cutover still needs the owner's authorized export, source reconciliation and exact frozen approval. This does not establish all of MIGRATE-001 or imported history under MIGRATE-002.
 
 ## Prepare the source
 
@@ -59,8 +59,16 @@ Review proceeds captured → mapped → reconciled → shadow → frozen. Materi
 
 Opening values enter USD operational valuation. These adapters use cutover posting dates for opening layers; original FIFO receipt ages are not reconstructed. Source layer dates, terms, taxes, sales prices, reorder/routing settings, credits, invoices, payments, tracking, attachments, manufacturing and transaction history remain unsupported unless covered by another explicitly reviewed flow. Account for them in the archive coverage review. There are no outbound vendor API calls or supplier/customer messages.
 
+## Bring your Zoho Inventory item catalogue
+
+In Zoho Inventory, open **Items → Items → menu → Export Items** and download a UTF-8 CSV without password protection. If you use an export template, include **Item ID**, **Item Name**, **SKU**, **Usage unit** (or **Unit**), **Item Type** and **Status**. Include **UPC** if used. Keep IDs and UPCs as text, including any leading zeros. [Zoho Items export](https://www.zoho.com/us/inventory/help/items/item-managing.html#exporting-items) · [Zoho export templates](https://www.zoho.com/us/inventory/help/import-export/export.html)
+
+In Pier, open **Imports → Move from your inventory system → Zoho Inventory** and upload the Items CSV. Use a stable source namespace for your Zoho organization. Preview the mapped items, review and freeze the batch, then commit. Pier uses the Zoho Item ID for replay and sets one base unit per pack. The field coverage shows how Pier uses each column and why it keeps unmapped columns such as **Created Time** and **Purchase Price** in the downloadable original. Resolve missing SKUs or units in Zoho and export again, or retain the affected rows with a reason. Use the same row-retention controls for duplicates, services and inactive items. The Items CSV brings in catalogue definitions only. Stock balances, costs, lots, serials, orders and history need a separate cutover. The catalogue batch requires no stock check file.
+
 ## Reproducible local evidence
 
 `tests/fixtures/movein/{cin7-core,inflow,fishbowl}/` contains synthetic source CSVs, independent controls and an explicit `mapping.json` for each format. The fixtures include SKU variants, two warehouses, fractional units, leading-zero barcodes, customers, suppliers and grouped open POs. The three signed-in API integration tests in `tests/api/movein.test.mjs` cover source custody/coverage, missing columns, duplicate/orphan rows, control-value refusal, review/apply, replay and safe undo. The Cin7 case also interrupts SQL publication and proves no partial business rows exist before resumption.
+
+`tests/fixtures/movein/zoho-inventory/Items.csv` is a synthetic Items export fixture. `tests/api/zoho-movein.test.mjs` checks row diagnostics, source identity, unmapped fields, replay and installation isolation through the Worker and D1. `tests/browser/zoho-movein.spec.ts` exercises preview, retained-file download, review, commit and undo at desktop and phone widths.
 
 Technical test commands and source boundaries are in [the repository import guide](../IMPORT.md).

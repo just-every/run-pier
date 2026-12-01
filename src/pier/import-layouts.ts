@@ -1,4 +1,5 @@
 import { fail } from './model';
+import { zohoInventory } from './import-zoho';
 /** Reviewed target fields; vendor column names are explicit inputs, never guessed. */
 export const moveInFields: Record<string, string[]> = {
   items: ['key', 'sku', 'name', 'barcode', 'unit', 'packSize', 'openingCost'],
@@ -11,7 +12,7 @@ export const moveInFields: Record<string, string[]> = {
   controls: ['locationKey', 'warehouse', 'bin', 'unit', 'quantity', 'value'],
   archive: [],
 };
-export const providerNames: Record<string, string> = { 'cin7-core': 'Cin7 Core', inflow: 'inFlow Inventory', fishbowl: 'Fishbowl Warehouse' };
+export const providerNames: Record<string, string> = { 'cin7-core': 'Cin7 Core', inflow: 'inFlow Inventory', fishbowl: 'Fishbowl Warehouse', [zohoInventory.id]: zohoInventory.name };
 export type ExportFile = { name: string; kind: string; csv: string; columns?: Record<string, string>; constants?: Record<string, string>; archivedColumns?: Record<string, string>; archiveReason?: string; layout?: string; dateFormat?: string; lineIdentity?: string; quantityMeaning?: string; blankBin?: string; excludedRows?: Record<string, string> };
 export type ExportRow = { values: Record<string, string>; row: number; headers: string[] };
 
