@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "0d9d8b7d21e2b4b34e18c6a6f4e10778d367b1cf5a3b679c1cfeec2351be59e6",
+      "sha256": "597249ab994a59cddbe1db4f15d77d2a7ccc0cfd7dd567a372df6b7f90f6e57a",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "1ad534a8e16694ece73301b06150cd234562f66e7fdb361319b99fc526a92b82",
+      "sha256": "429f41aa670214116f0b82b5a48669735216533ec3d1b887542e5e730cca4298",
       "executable": false
     },
     "DEMO.md": {
@@ -5223,7 +5223,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "de64a5879c725cf403bb5cfc7d29524c6fc4cec35f96ee229283367560248dfd",
+      "sha256": "cb108c4b6ad219482475154536e13f4a0befd94130db5c55dddb78130b6dd296",
       "executable": false
     },
     "tests/api/books-fixtures.mjs": {
@@ -5255,7 +5255,7 @@
       "executable": false
     },
     "tests/api/channels.test.mjs": {
-      "sha256": "01ef99ab43b94196be583a7d1daf7984e3220917c84d15f7b72a16075201e21b",
+      "sha256": "6d5fda0010679e68f6c40a252a876e574ac5b560905f632c4374438f79467471",
       "executable": false
     },
     "tests/api/costing.test.mjs": {
@@ -5311,7 +5311,7 @@
       "executable": false
     },
     "tests/api/movein.test.mjs": {
-      "sha256": "c9d6707855c37c2e0d4c3a279dea2363a2808d75d58f5f0f6b07aa2b85127ac8",
+      "sha256": "0c942c744f7a12f7b9e9dca0accfbc76e72d87ed7516a953303b2b82c25ee39b",
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {

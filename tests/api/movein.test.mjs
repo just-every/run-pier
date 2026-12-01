@@ -14,7 +14,8 @@ async function freeze(h, batch) {
   for (const stage of ['mapped', 'reconciled', 'shadow', 'frozen']) batch = await h.command('import.review', { batchId: batch.id, version: batch.version, stage, reason: 'Compared retained source rows, unsupported columns, location/unit controls and open receipts.' });
   return batch;
 }
-async function verifyMoveIn(h, provider) {
+for (const provider of ['cin7-core', 'inflow', 'fishbowl']) test(`${provider} move-in: review source coverage, independent totals, atomic apply, replay and safe undo`, async t => {
+  const h = await installation(); t.after(() => h.close());
   const input = await fixture(provider);
   if (provider === 'inflow') {
     // Keep originals intact while explicitly naming a bin for blank sublocations,
@@ -67,15 +68,30 @@ async function verifyMoveIn(h, provider) {
   orphanStock.csv = orphanStock.csv.replace(provider === 'inflow' ? 'cap-blue' : 'CAP-B', 'ORPHAN');
   const orphanBatch = await h.command('import.stage', orphan);
   assert.ok(orphanBatch.errors.some(e => e.code === 'ORPHAN' || e.code === 'REQUIRED'));
+  const unexplained = structuredClone(input);
+  const retainedFile = unexplained.files.find(file => Object.keys(file.archivedColumns ?? {}).length);
+  const [retainedColumn] = Object.keys(retainedFile.archivedColumns);
+  delete retainedFile.archivedColumns[retainedColumn];
+  const unexplainedBatch = await h.command('import.stage', unexplained);
+  assert.ok(unexplainedBatch.errors.some(error =>
+    error.code === 'UNMAPPED_COLUMN' && error.field === retainedColumn && error.location.artifact === retainedFile.name));
+  await h.command('import.review', { batchId: unexplainedBatch.id, version: unexplainedBatch.version, stage: 'mapped', reason: 'Attempt to leave a source column unexplained' }, { error: 'IMPORT_ERRORS' });
   batch = await freeze(h, await h.command('import.stage', input));
   assert.equal(batch.moveIn.controls.every(control => control.matched), true);
   assert.equal(batch.moveIn.controls.length, 3);
-  assert.ok(batch.moveIn.coverage.some(column => column.disposition === 'retained only' && column.reason));
+  for (const file of input.files) {
+    for (const [column, reason] of Object.entries(file.archivedColumns ?? {})) {
+      const coverage = batch.moveIn.coverage.find(entry => entry.artifact === file.name && entry.column === column);
+      assert.equal(coverage?.disposition, 'retained only', `${file.name}: ${column}`);
+      assert.equal(coverage.reason, reason);
+    }
+  }
   assert.equal(batch.reconciliation.distinctSkus, 2);
   assert.equal(batch.reconciliation.expectedReceipts.length, 1);
   assert.deepEqual(batch.reconciliation.expectedReceipts[0].lines.map(l => l.quantity), ['3', '1.5']);
-  for (const original of batch.source.artifacts) {
-    const submitted = input.files.find(f => f.name === original.name);
+  for (const submitted of input.files) {
+    const original = batch.source.artifacts.find(artifact => artifact.name === submitted.name);
+    assert.ok(original, `The batch retains ${submitted.name}`);
     assert.equal(Buffer.from(original.original.base64, 'base64').toString('utf8'), submitted.csv);
   }
   const commandId = randomUUID(), payload = { batchId: batch.id, version: batch.version };
@@ -104,17 +120,4 @@ async function verifyMoveIn(h, provider) {
   assert.equal(undone.items.length, 0); assert.equal(undone.locations.length, 0); assert.equal(undone.parties.length, 0);
   assert.equal(undone.purchaseOrders.length, 0); assert.deepEqual(undone.positions, []);
   assert.ok(undone.imports.find(b => b.id === posted.id).source.artifacts.every(a => a.original.base64));
-}
-
-test('move-in reviews source coverage and independent totals, applies atomically, replays and safely undoes each supported export', async () => {
-  for (const provider of ['cin7-core', 'inflow', 'fishbowl']) {
-    const h = await installation();
-    try {
-      await verifyMoveIn(h, provider);
-    } catch (error) {
-      throw new Error(`Move-in failed for ${provider}`, { cause: error });
-    } finally {
-      await h.close();
-    }
-  }
 });
