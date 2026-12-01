@@ -68,7 +68,7 @@ test('shipment comparison uses eligible stock and dated supply without changing 
   await h.invariant();
 });
 
-test('BUY-001: dated arrivals move the reorder deadline only before the first safety-stock shortage', async t => {
+async function verifySafetyStockDeadline(t) {
   const h = await installation({ now: '2026-11-01T12:00:00.000Z' });
   t.after(() => h.close());
   const b = await basics(h);
@@ -118,7 +118,7 @@ test('BUY-001: dated arrivals move the reorder deadline only before the first sa
   assert.equal((await getForecast()).reorderDeadline, '2026-11-13', 'company scope also counts the remaining inbound transfer once');
   await promise(receipt.version, '2026-10-31');
   assert.equal((await getForecast()).reorderDeadline, '2026-11-10', 'overdue transit contributes only what has actually been received');
-});
+}
 
 // Only the paid network edge is fake. Every business action uses authenticated
 // HTTP through the real Worker, D1 admission and configured provider adapter.
@@ -282,6 +282,7 @@ test('bounded workflow dry-runs, vendor and spend limits, worker loss and pause 
 
 
 test('native channel demand and shipments reconcile once across dispatch, cancellation and planning windows', async t => {
+  await verifySafetyStockDeadline(t);
   const h = await installation({ outboundService: async request => {
     const url = new URL(request.url);
     assert.equal(url.hostname, 'demand.example.test');

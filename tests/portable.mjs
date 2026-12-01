@@ -16,6 +16,8 @@ import { documentOriginal } from "./api/document-original.mjs";
 import { packedOrder } from "./api/shipping-fixtures.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { signingSecret as stockSigningSecret } from './api/webhook-fixture.mjs';
+import { buy, receive } from './api/harness.mjs';
+import { packUnit } from './api/shipping-fixtures.mjs';
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "pier-portable-")),
   children = new Set();
@@ -474,6 +476,17 @@ try {
     const sale = await running.cmd('order.create', { customerId: invoiceCustomer.id, warehouse: invoiceBin.warehouse, shipTo: { state, country: 'US' }, lines: [{ itemId: invoiceItem.id, quantity: '1', price: '10' }] });
     invoiceShipments.push(await running.cmd('dispatch.create', { orderId: sale.id, shipmentReference: `Invoice archive ${state}`, lines: [{ orderLineId: sale.lines[0].id, quantity: '1' }] }));
   }
+  const parcelItem = await running.cmd('item.save', { sku: 'PORTABLE-PARCEL', barcode: 'PORTABLE-PARCEL-1', name: 'Portable parcel item', unit: 'each', packSize: '1' });
+  const parcel = { item: parcelItem, supplier, source: location };
+  const commands = { command: running.cmd };
+  await receive(commands, parcel, await buy(commands, parcel, '1'), '1');
+  const parcelOrder = await running.cmd('order.create', { customerId: customer.id, warehouse: 'Main', lines: [{ itemId: parcelItem.id, quantity: '1' }] });
+  const pickup = await running.cmd('carrier.save', { name: 'Parcel pickup', warehouse: 'Main', dock: 'A', cutoff: '16:00', timeZone: 'America/Chicago' });
+  const { pack, payload: packing } = await packUnit(commands, parcel, parcelOrder, pickup);
+  const externalTracking = { carrier: 'Local Parcel', trackingCode: '0000042' };
+  await running.cmd('pack.tracking', { ...packing, version: pack.version, carton: 1, ...externalTracking });
+  const shippedPack = await running.cmd('pack.dispatch', { ...packing, shipmentReference: 'Portable parcel handoff' });
+
   let orderWebhook = await running.cmd('webhook.save', { name: 'Portable order receiver', destination: 'https://receiver.example.com/orders', fields: ['status'], secret: 'synthetic-pier-19-private-signing-material' });
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
@@ -631,6 +644,8 @@ try {
   const restoredCase = (await (await running.request('/api/pier/state')).json()).operationalExceptions.find(record => record.id === countCase.id);
   assert.equal(restoredCase.status, 'closed');
   assert.deepEqual(restoredCase.evidence, countCase.closure, 'restored Activity keeps the original count, approval and movement links');
+  assert.deepEqual(after.packs.find(row => row.id === pack.id).cartons[0].externalTracking, externalTracking);
+  assert.deepEqual(after.shipments.find(row => row.id === shippedPack.shipmentId).tracking, [{ source: 'external', carton: 1, ...externalTracking }]);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

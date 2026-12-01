@@ -51,7 +51,7 @@ export function admitPhysicalCommand(s: State, actor: Actor, locations: State['l
     if (s.locations.some(location => location.warehouse === warehouse && location.kind === 'bin' && !ids.has(location.id))) denied();
     return;
   }
-  if (['pick.scan', 'pick.short', 'pack.scan', 'pack.carton', 'pack.measure', 'pack.close', 'pack.dispatch'].includes(type)) {
+  if (['pick.scan', 'pick.short', 'pack.scan', 'pack.carton', 'pack.measure', 'pack.close', 'pack.tracking', 'pack.dispatch'].includes(type)) {
     if (!documents.waveIds.has(p.waveId) || type.startsWith('pack.') && !documents.orderIds.has(p.orderId)) denied();
     return;
   }

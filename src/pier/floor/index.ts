@@ -11,7 +11,7 @@ const handlers: [string[], string[], (c: Context, type: string, p: any) => Row |
   [["receiving.start", "receiving.notice", "receiving.scan", "receiving.remove", "receiving.post"], ["warehouse"], receiving],
   [["carrier.save", "order.carrier"], ["operator", "warehouse"], waves],
   [["wave.release", "pick.scan", "pick.short"], ["warehouse"], waves],
-  [["pack.scan", "pack.carton", "pack.measure", "pack.close", "pack.dispatch"], ["warehouse"], packing],
+  [["pack.scan", "pack.carton", "pack.measure", "pack.close", "pack.tracking", "pack.dispatch"], ["warehouse"], packing],
   [["dispatch.close", "dispatch.delivered"], ["warehouse"], dayClose],
 ];
 

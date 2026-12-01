@@ -18,3 +18,13 @@ export async function packedOrder(h, cartonCount = 1, stock, orderQuantity = Str
   const pack = await h.command('pack.close', payload);
   return { b, carrier, order, pack, payload };
 }
+
+export async function packUnit(h, b, order, carrier) {
+  const wave = await h.command('wave.release', { carrierId: carrier.id, orderIds: [order.id] });
+  await h.command('pick.scan', { waveId: wave.id, lineId: wave.lines[0].id, binCode: b.source.name, itemCode: b.item.barcode, quantity: '1' });
+  const payload = { waveId: wave.id, orderId: order.id };
+  await h.command('pack.scan', { ...payload, code: b.item.barcode });
+  await h.command('pack.measure', { ...payload, carton: 1, weight: '2.5', length: '12', width: '8', height: '4' });
+  const pack = await h.command('pack.close', payload);
+  return { pack, payload };
+}

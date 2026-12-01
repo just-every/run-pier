@@ -39,6 +39,7 @@ export async function shipping(c: Context, type: string, p: any, env: Bindings):
     const pack = get(c.s, 'packs', p.packId);
     if (pack.status !== 'packed') fail('PACK_STATE', 'Mark the order packed before preparing its labels.');
     if (pack.palletManifest || pack.palletFreight) fail('FREIGHT_STATE', 'This pack is assigned to pallet freight.');
+    if (pack.cartons.some((r: any) => r.externalTracking)) fail('LABELS', 'Clear the external tracking at the pack station before preparing EasyPost labels for this pack.');
     const carton = pack.cartons.find((r: any) => r.number === Number(p.carton));
     if (!carton) fail('CARTON', 'Choose a measured carton from this pack.');
     const existing = c.s.shippingJobs.find(j => j.packId === pack.id && j.carton === carton.number);
@@ -63,7 +64,10 @@ export async function shipping(c: Context, type: string, p: any, env: Bindings):
       if (job.shipmentId) { const shipment = get(c.s, 'shipments', job.shipmentId); const complete = c.s.shippingJobs.filter(j => j.shipmentId === shipment.id).every(j => j.status === 'delivered'); shipment.deliveryStatus = complete ? 'delivered' : 'partially_delivered'; if (complete) shipment.closedAt = c.now; shipment.version++; }
       const order = get(c.s, 'orders', job.orderId);
       const siblings = c.s.shippingJobs.filter(j => j.orderId === job.orderId);
-      order.deliveryStatus = siblings.every(j => j.status === 'delivered') && order.lines.every((l: any) => decimal(l.dispatched) + decimal(l.cancelled) >= decimal(l.quantity)) ? 'delivered' : 'partially_delivered'; order.version++;
+      const shipments = c.s.shipments.filter(shipment => shipment.orderId === order.id);
+      const fullyDispatched = order.lines.every((l: any) => decimal(l.dispatched) + decimal(l.cancelled) >= decimal(l.quantity));
+      const allDelivered = shipments.length > 0 && shipments.every(shipment => shipment.deliveryStatus === 'delivered') && siblings.every(j => j.status === 'delivered');
+      order.deliveryStatus = fullyDispatched && allDelivered ? 'delivered' : 'partially_delivered'; order.version++;
     }
   } else return fail('COMMAND', 'Unknown shipping command.');
   job.version++;

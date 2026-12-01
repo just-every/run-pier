@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { installation, basics } from './harness.mjs';
+import { destination, packUnit } from './shipping-fixtures.mjs';
 
 async function member(h) {
   const entered = await fetch(`${h.origin}/auth/dev/enter?as=member`, { redirect: 'manual', headers: { 'x-rer-dev-key': h.devKey } });
@@ -92,6 +93,9 @@ export async function scopedWarehouseWork(t) {
     assert.ok(html.includes(b.item.name));
     for (const privateValue of [b.customer.name, '19.37', '71.29', 'synthetic-pier-3']) assert.ok(!html.includes(privateValue), path + ' excludes protected data');
   }
+  const tracking = { ...packing, version: pack.version, carton: 1, carrier: 'Parcel pickup', trackingCode: '000042' };
+  const trackingId = randomUUID();
+  await run('pack.tracking', tracking, { commandId: trackingId });
   const dispatchId = randomUUID();
   const shipped = await run('pack.dispatch', { ...packing, shipmentReference: 'synthetic-pier-6' }, { commandId: dispatchId });
   assert.ok(shipped.id);
@@ -100,11 +104,25 @@ export async function scopedWarehouseWork(t) {
   assert.equal(state.orders[0].customerId, undefined);
   assert.equal(state.orders[0].lines[0].price, undefined);
   assert.equal(state.receipts[0].lines[0].cost, undefined);
+  assert.deepEqual(state.shipments[0].tracking, [{ source: 'external', carton: 1, carrier: 'Parcel pickup', trackingCode: '000042' }]);
+  const providerOrder = await h.command('order.create', { customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '1' }] });
+  const providerPack = await packUnit(h, b, providerOrder, carrier);
+  await h.command('shipping.prepare', { packId: providerPack.pack.id, carton: 1, address: destination, email: 'recipient@example.test' });
+  state = await (await get('/api/pier/state')).json();
+  assert.equal(state.packs.find(row => row.id === providerPack.pack.id).hasProviderJobs, true);
+  assert.deepEqual(state.shippingJobs, []);
+  await run('pack.tracking', { ...providerPack.payload, version: providerPack.pack.version, carton: 1, carrier: 'Local Parcel', trackingCode: '000043' }, { error: 'LABELS' });
   const exact = await exportBusiness(h);
-  await h.command('role.set', { operatorId: staff.id, role: 'warehouse', permissions: { warehouses: [], locationIds: [] } });
+  await h.command('role.set', { operatorId: staff.id, role: 'warehouse', permissions: { warehouses: ['South'], locationIds: [] } });
   const revoked = await exportBusiness(h);
   assert.equal((await label('bin/' + b.source.id)).status, 404);
+  for (const door of ['/api/pier/state', '/api/pier/scope-export']) {
+    state = await (await get(door)).json();
+    assert.deepEqual(state.packs, []);
+    assert.deepEqual(state.shipments, []);
+  }
   for (const path of [`/api/pier/orders/${order.id}/packing-slip`, `/api/pier/packs/${pack.id}/packing-slip`]) assert.equal((await get(path)).status, 403);
+  await run('pack.tracking', tracking, { commandId: trackingId, error: 'SCOPE' });
   await run('pack.dispatch', { ...packing, shipmentReference: 'synthetic-pier-6' }, { commandId: dispatchId, error: 'SCOPE' });
   await run('receiving.post', payload, { commandId, error: 'SCOPE' });
   assert.deepEqual(await exportBusiness(h), revoked);
