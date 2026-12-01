@@ -55,8 +55,7 @@ test('owners grant and revoke customer sales history in an active session at 144
       await selection.check()
       await form.getByRole('button', { name: 'Save', exact: true }).click()
       await expect(operatorRow).toContainText(fixtures[0].name)
-      if (width === 1440) await staff.reload()
-      await expect(staff.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible()
+      await expect(staff.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible({ timeout: 20000 })
       await staff.getByText(fixtures[0].name, { exact: true }).click()
       const main = staff.locator('main')
       for (const visible of [fixtures[0].contact, 'Net 30', orders[0].reference, fixtures[0].shipment]) {
@@ -76,6 +75,29 @@ test('owners grant and revoke customer sales history in an active session at 144
       await expect(main.getByText('No customers are assigned to you.')).toBeVisible({ timeout: 10000 })
       await expect(main).not.toContainText(fixtures[0].contact)
       await expect(main).not.toContainText(fixtures[0].shipment)
+    }
+
+    await form.getByLabel('Operator', { exact: true }).selectOption(session.operator.id)
+    await selection.check()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await staff.getByText(fixtures[0].name, { exact: true }).click()
+    const contact = staff.getByText(fixtures[0].contact, { exact: true })
+    await expect(contact).toBeVisible()
+    let releaseStateRead!: () => void
+    const stalled = new Promise<void>(resolve => { releaseStateRead = resolve })
+    await staff.route('**/api/pier/state', async route => {
+      await stalled
+      await route.abort().catch(() => {})
+    }, { times: 1 })
+    try {
+      await form.getByLabel('Operator', { exact: true }).selectOption(session.operator.id)
+      await selection.uncheck()
+      await form.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(staff.getByText('Customer access could not be confirmed.', { exact: false })).toBeVisible({ timeout: 10000 })
+      await expect(contact).toHaveCount(0)
+      await expect(staff.getByText('No customers are assigned to you.')).toBeVisible({ timeout: 10000 })
+    } finally {
+      releaseStateRead()
     }
     expect((await (await staffContext.request.get(origin + '/auth/session')).json()).operator.id).toBe(session.operator.id)
   } finally {

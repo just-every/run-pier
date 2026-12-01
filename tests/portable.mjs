@@ -383,6 +383,9 @@ try {
     const session=await(await running.request('/auth/session','GET',undefined,cookie)).json();return {cookie,session};
   };
   const securityAdmin=await nativePersona('admin'), securityTarget=await nativePersona('member');
+  const customerGrant = { customerIds: [customer.id] };
+  const salesOperatorId = securityTarget.session.operator.id;
+  await running.cmd('role.set', { operatorId: salesOperatorId, role: 'sales', customerGrant });
   const securityGrant=await running.request('/auth/strong-auth/grant','POST',{delegateId:securityAdmin.session.operator.id,operatorId:securityTarget.session.operator.id,minutes:1440});
   assert.equal(securityGrant.status,200,await securityGrant.clone().text());
   assert.equal((await securityGrant.json()).grants.length,1,'source has a live human security grant');
@@ -441,6 +444,10 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  const restoredGrant = after.roles.find(role => role.id === salesOperatorId);
+  assert.equal(restoredGrant.role, 'viewer');
+  assert.equal(Object.hasOwn(restoredGrant, 'customerGrant'), false);
+  assert.deepEqual(restoredGrant.archiveAuthority.customerGrant, customerGrant);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

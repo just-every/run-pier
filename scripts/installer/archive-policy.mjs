@@ -20,7 +20,12 @@ export function inactiveRecord(kind, record) {
   }
   if (kind === 'roles') {
     remember('role', r.role);
-    if (r.customerGrant) { remember('customerGrant', r.customerGrant); delete r.customerGrant; }
+    if (r.customerGrant) {
+      const previous = r.archiveAuthority.customerGrant;
+      if (previous) (r.archiveAuthority.previousCustomerGrants ??= []).push(previous);
+      r.archiveAuthority.customerGrant = r.customerGrant;
+      delete r.customerGrant;
+    }
     r.role = 'viewer';
   }
   for (const key of ['sendPolicy', 'chasePolicy', 'promisePolicy']) if (r[key]) {

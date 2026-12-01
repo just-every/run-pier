@@ -52,7 +52,8 @@ operator and select Sales. Enable **Limit sales access to named customers**,
 check the customers by name, and save. The rep opens **Customers** to read
 their contacts, payment terms and order and shipment history. Clearing all
 selections and saving revokes the grant on the next request. An open Customers
-screen refreshes automatically while the operator stays signed in.
+screen refreshes automatically while the operator stays signed in and hides
+customer records if it cannot confirm access.
 
 The grant covers a finite set of fields for those customers. Customer
 addresses, receivables, sales prices, costs, private documents and typed fields
@@ -60,6 +61,8 @@ remain outside the grant. Export, agent and write doors require separate
 authority. Wider sales and accountant delegation and typed-field grants remain
 ADMIN-001 gaps. SEC-002 inherits the separate connection and egress
 obligations, and DATA-001 and DATA-002 preserve the archive and custody
-obligations.
+obligations. Restored role assignments are inactive. The latest archived list
+and any earlier lists from past restores remain in the role’s historical
+evidence. The receiving owner must issue a fresh grant.
 
 Agents can follow ordinary purchase drafts and commitments by supplier, reference, quantities, dates and approval status. Costs, supplier snapshots, private originals and dropship customer addresses stay hidden. Two different agents do not create human authority: neither can approve or commit the other's preparation. An owner or current purchasing approver reviews the exact commercial record.

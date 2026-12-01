@@ -487,7 +487,7 @@
       "executable": false
     },
     "docs/permissions.md": {
-      "sha256": "62e60262f1906dbc1f0c62410be373feedd023aa22b7371072556dd6c9cb3b1a",
+      "sha256": "1eed4699409a54d9c82c53b4c3d85165fe5efe54f017ba875cf04bfe60f9ceda",
       "executable": false
     },
     "docs/replenishment.md": {
@@ -1175,7 +1175,7 @@
       "executable": false
     },
     "scripts/installer/archive-policy.mjs": {
-      "sha256": "02fe26ce05a16b6d5fea22ff79f83385224c0035e0c3edb7190fced060b65796",
+      "sha256": "7ff7e2c7de167fc26d09fcf018af18eddfa376f24a1cfe942068b361dc1bf925",
       "executable": false
     },
     "scripts/installer/local.mjs": {
@@ -4603,11 +4603,11 @@
       "executable": false
     },
     "src/ui/api.ts": {
-      "sha256": "50c55449617ddf8436e0c436281b581d83307035de9a44e8006bffa97960cf3b",
+      "sha256": "06e6b74bb443d6e2af8bfe8cabc91edfb0ff47c235a257a1bbf4ae1a36b2e84b",
       "executable": false
     },
     "src/ui/app.tsx": {
-      "sha256": "a10a06adc635b4e8479a4e91b7f514fe2ee2dd2eb770d75a96288f904951f790",
+      "sha256": "151c5f4a3e41500d8eea7d6f9933a5aca6be1b925bf5198b077451e789ab87b7",
       "executable": false
     },
     "src/ui/backorder-promises.tsx": {
@@ -5255,7 +5255,7 @@
       "executable": false
     },
     "tests/api/customer-sales.test.mjs": {
-      "sha256": "08d3dc6a4bf403dbfc63b12e902581295622d8314083a6a966af46b1fc2a4960",
+      "sha256": "21f351cb8e1b393f71f6f8c45210bd633c67c165561435c744ca8e857ae7af42",
       "executable": false
     },
     "tests/api/dependency-custody.test.mjs": {
@@ -5463,7 +5463,7 @@
       "executable": false
     },
     "tests/browser/customer-sales.spec.ts": {
-      "sha256": "3829a02147277a9dcdb8bf3e6c04feb83ed4811525f545f9fd619eddc1e22ef6",
+      "sha256": "0c27205b390f7b511d051dc5557adb2d0a518bb899f127234696d5a0ea65045c",
       "executable": false
     },
     "tests/browser/dispatch.spec.ts": {
@@ -5831,7 +5831,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "f9476dfee993b139da116dae5db8f0d907ca7e498a25ce61d12674066630d15a",
+      "sha256": "0c0caf122931aca311c280538be2668fbaa13cc4225228d728f5553e2c395d16",
       "executable": false
     },
     "tests/runtime.mjs": {

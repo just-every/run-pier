@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { inactiveRecord } from '../../scripts/installer/archive-policy.mjs';
 import { installation, basics, buy, receive } from './harness.mjs';
 
 test('named customer grants filter commercial reads and revoke access in the same session', async t => {
@@ -51,7 +52,10 @@ test('named customer grants filter commercial reads and revoke access in the sam
   assert.equal((await read()).parties.length, 2, 'legacy Sales access still shows basic identities');
   const grant = customerIds => h.command('role.set', { ...role, customerGrant: { customerIds } });
 
-  for (const invalid of [stock.supplier.id, randomUUID()]) {
+  const separate = await installation();
+  const separateCustomer = await separate.command('party.save', { kind: 'customer', name: 'Separate installation customer' })
+    .finally(() => separate.close());
+  for (const invalid of [stock.supplier.id, randomUUID(), separateCustomer.id]) {
     await h.command('role.set', { ...role, customerGrant: { customerIds: [invalid] } }, { error: 'CUSTOMER_SCOPE' });
   }
   await h.command('role.set', { ...role, role: 'viewer', customerGrant: { customerIds: [allowed.customer.id] } }, { error: 'CUSTOMER_SCOPE' });
@@ -97,4 +101,17 @@ test('named customer grants filter commercial reads and revoke access in the sam
   const revocation = events.find(event => event.type === 'role.set' && event.changes.some(change =>
     change.before?.customerGrant?.customerIds.includes(foreign.customer.id) && change.after?.customerGrant?.customerIds.length === 0));
   assert.equal(revocation?.outcome, 'accepted');
+});
+
+test('re-export keeps the previous and freshly authorized customer grants as inactive evidence', () => {
+  const first = { customerIds: ['original-customer'] };
+  const second = { customerIds: ['new-customer'] };
+  const restored = inactiveRecord('roles', { role: 'sales', customerGrant: first });
+  const reauthorized = { ...restored, role: 'sales', customerGrant: second };
+  const archived = inactiveRecord('roles', reauthorized);
+  assert.deepEqual(archived, {
+    role: 'viewer',
+    archiveAuthority: { role: 'sales', customerGrant: second, previousCustomerGrants: [first] },
+  });
+  assert.deepEqual(inactiveRecord('roles', archived), archived);
 });
