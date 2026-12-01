@@ -120,6 +120,8 @@ test('CAT-001: catalogue references, barcode search, metadata editing and bulk r
 })
 
 test('owner typed-field controls define, edit, import and filter every record type with custody refusal at 1440 and 390', async ({ page, context, browser }) => {
+  // Each viewport exercises every field type before the separate custody journey.
+  test.setTimeout(240_000)
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {
     const response = await context.request.post(origin + '/api/pier/commands', { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })

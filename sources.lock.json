@@ -5591,7 +5591,7 @@
       "executable": false
     },
     "tests/browser/catalogue.spec.ts": {
-      "sha256": "af76806911da956b279fa4f2372085b20079a2398a373182ce9c033a68040cfb",
+      "sha256": "9a4436b1d9bb5d1888902bb2ea6d262c50dbf74931744fff652b5b09eca524e7",
       "executable": false
     },
     "tests/browser/channel-publication.spec.ts": {
@@ -5619,7 +5619,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "3016a07ebe2d020de0fa21a35671cb32ea50233cbad8b7a3cb5b849961383e58",
+      "sha256": "c2ca794cc045b8da4bce0cde54df4bb2328a8272905a39eadc2b9d0d15dea627",
       "executable": false
     },
     "tests/browser/movein-history.spec.ts": {
@@ -6047,7 +6047,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "d48b3155372937b93b7b0370d4aeb90a506297b6642b0184dd30c69c186682d0",
+      "sha256": "607a151ae82f20bcfcf361376738a3cb5ee80d7094af02340734b6042453c707",
       "executable": false
     },
     "tests/runtime.mjs": {

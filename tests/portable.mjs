@@ -272,7 +272,7 @@ try {
   const order = await running.cmd("order.create", {
     customerId: customer.id,
     warehouse: "Main",
-    promiseDate: "2026-11-01",
+    promiseDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
     lines: [{ itemId: item.id, quantity: "0.2" }],
   });
   assert.equal(order.lines[0].reserved, "0.1");
@@ -374,6 +374,9 @@ try {
   const sourceReportCsv = await sourceReport.text();
   assert.match(sourceReportCsv, /"inventory-aging"/);
   assert.match(sourceReportCsv, /"1,30,360"/);
+  const sourceReportOrigin = new URL(sourceReport.url).origin;
+  const orderPath = `/app#sales/${order.id}`;
+  assert.ok(sourceReportCsv.includes(`"${sourceReportOrigin}${orderPath}"`), 'saved CSV links to the overdue order on the exporting installation');
   await running.cmd('print.delivery.configure', { version: 0, provider: 'resend', verificationKey: 'synthetic-pier-7', consent: true });
   const original = documentOriginal([['synthetic-pier-1'], ['Private portable source original']]);
   await running.cmd('document.upload', { name: 'source.pdf', mimeType: 'application/pdf', base64: original.toString('base64') });
@@ -529,7 +532,14 @@ try {
   assert.equal((await running.request(reportCsvPath, 'GET', undefined, oldSession)).status, 401);
   const restoredReport = await running.request(reportCsvPath);
   assert.equal(restoredReport.status, 200);
-  assert.equal(await restoredReport.text(), sourceReportCsv, 'archive restores the exact saved inventory aging CSV');
+  const restoredReportOrigin = new URL(restoredReport.url).origin;
+  const restoredReportCsv = await restoredReport.text();
+  assert.ok(restoredReportCsv.includes(`"${restoredReportOrigin}${orderPath}"`), 'restored CSV links to the same order on the restored installation');
+  assert.equal(
+    restoredReportCsv,
+    sourceReportCsv.replaceAll(`"${sourceReportOrigin}/app#`, `"${restoredReportOrigin}/app#`),
+    'archive restores the exact saved report data with links on the exporting installation',
+  );
   const after = await (await running.request("/api/pier/export")).json();
   const restoredShortShip = after.purchaseOrders.find(po => po.id === approved.id);
   const followOnId = approved.shortShipReview.approval.poId;

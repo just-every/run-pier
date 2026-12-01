@@ -37,6 +37,8 @@ async function submit(page: Page, form: Locator, button: string, success = true)
 
 for (const width of [1440]) {
 test(`owner completes real UI journeys at ${width}px`, async ({ page, context }) => {
+  // This journey records evidence across purchasing, stock, sales and fulfilment.
+  test.setTimeout(360_000)
   const entry = process.env.PIER_OPEN
   if (!entry) throw new Error('Set PIER_OPEN privately to rer dev’s native owner-entry URL; this test requires an actual local installation.')
   await page.setViewportSize({ width, height: 1000 })
