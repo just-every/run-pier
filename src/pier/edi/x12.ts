@@ -218,7 +218,7 @@ export function parse856(raw: string) {
   const bsn = exactly(body, 'BSN');
   if (body[0] !== bsn || bsn[1] !== '00') fail('only an original 856 shipment notice is supported');
   const shipmentReference = required(bsn[2], 'BSN02'); date(bsn[3], 'BSN03');
-  const nodes = new Map<string, {id:string;parent:string;kind:string;sscc?:string;po?:string;identifiers:X12Identifier[];quantity?:string;unit?:string}>();
+  const nodes = new Map<string, {id:string;parent:string;kind:string;sscc?:string;po?:string;identifiers:X12Identifier[];quantity?:string;unit?:string;lot?:string;expiry?:string}>();
   let current: ReturnType<typeof nodes.get>;
   for (const segment of body.slice(1)) {
     const [tag, ...values] = segment;
@@ -242,13 +242,31 @@ export function parse856(raw: string) {
     } else if (tag === 'SN1') {
       if (!current || current.kind !== 'I' || current.quantity) fail('SN1 requires one item quantity');
       current!.quantity = decimal(values[1], 'SN102', true); current!.unit = required(values[2], 'SN103');
+    } else if (tag === 'REF' && values[0] === 'LT') {
+      if (!current || current.kind !== 'I' || current.lot) fail('REF*LT requires one lot per item hierarchy');
+      current!.lot = required(values[1], 'REF02 lot number');
+    } else if (tag === 'DTM' && values[0] === '036') {
+      if (!current || current.kind !== 'I' || current.expiry || values.slice(2).some(Boolean)) {
+        fail('DTM*036 requires one calendar expiry date per item hierarchy');
+      }
+      current!.expiry = date(values[1], 'DTM02 expiry date');
     } else if (!['DTM','CTT'].includes(tag)) fail(`unsupported inbound ${tag} condition; review the source before receiving`);
   }
   const ancestors = (node: NonNullable<typeof current>) => { const result = [node]; while (node.parent) { node = nodes.get(node.parent)!; result.push(node); } return result; };
   const items = [...nodes.values()].filter(node => node.kind === 'I');
   if (!items.length || items.length > 100 || items.some(node => !node.quantity || !node.identifiers.length)) fail('incomplete or excessive notice items');
   if (items.some(node => !ancestors(node).some(parent => parent.sscc) || !ancestors(node).some(parent => parent.po))) fail('each item requires an order and SSCC parent');
-  const cartons = [...nodes.values()].filter(node => node.sscc).map(node => ({sscc: node.sscc!, lines: items.filter(item => ancestors(item).some(parent => parent.id === node.id)).map(item => ({sourceLine: item.id, poNumber: ancestors(item).find(parent => parent.po)!.po!, quantity: item.quantity!, unit: item.unit!, identifiers: item.identifiers}))}));
+  const cartons = [...nodes.values()].filter(node => node.sscc).map(node => ({
+    sscc: node.sscc!,
+    lines: items.filter(item => ancestors(item).some(parent => parent.id === node.id)).map(item => ({
+      sourceLine: item.id,
+      poNumber: ancestors(item).find(parent => parent.po)!.po!,
+      quantity: item.quantity!,
+      unit: item.unit!,
+      identifiers: item.identifiers,
+      ...(item.lot || item.expiry ? { trace: { lot: item.lot, expiry: item.expiry } } : {}),
+    })),
+  }));
   if (!cartons.length || cartons.some(carton => !carton.lines.length) || new Set(cartons.map(carton => carton.sscc)).size !== cartons.length) fail('empty or duplicate SSCC containers');
   return {...controls, shipmentReference, cartons};
 }

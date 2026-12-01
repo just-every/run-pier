@@ -1,6 +1,7 @@
 import { Problem, type Actor, type State } from './model';
 import { physicalDocuments } from './physical-documents';
 import { resolve } from './floor/codes';
+import { ssccFromScan } from './edi/sscc';
 
 const denied = () => { throw new Problem('SCOPE', 'Your current warehouse grant does not authorize this operation.', null, 403); };
 export function admitPhysicalCommand(s: State, actor: Actor, locations: State['locations'], type: string, p: any) {
@@ -23,12 +24,13 @@ export function admitPhysicalCommand(s: State, actor: Actor, locations: State['l
     if (!documents.receivingIds.has(p.receivingId)) denied();
     if (type === 'receiving.scan') {
       // A bin scan retargets the tally. Resolve it before any task or stock write.
-      // Raw supplier notices can contain unreviewed commercial or private text.
       const receiving = s.receivings.find(row => row.id === p.receivingId)!;
-      const warehouse = s.locations.find(location => location.id === receiving.locationId)?.warehouse;
-      const scan = resolve(s, p.code, warehouse);
-      if ('bin' in scan && (!ids.has(scan.bin.id) || scan.bin.warehouse !== warehouse)) denied();
-      if (receiving.notices?.length) denied();
+      const sscc = ssccFromScan(p.code);
+      if (!receiving.notices?.some((notice: any) => notice.cartons.some((carton: any) => carton.sscc === sscc))) {
+        const warehouse = s.locations.find(location => location.id === receiving.locationId)?.warehouse;
+        const scan = resolve(s, p.code, warehouse);
+        if ('bin' in scan && (!ids.has(scan.bin.id) || scan.bin.warehouse !== warehouse)) denied();
+      }
     }
     if (p.landedCost !== undefined) denied();
     return;

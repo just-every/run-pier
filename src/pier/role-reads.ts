@@ -3,7 +3,7 @@ import { physicalState, scoped } from './permissions';
 import { costsVisible, pricesVisible } from './role-visibility';
 import { stockPosition } from './stock-position';
 import { floorState } from './floor';
-import { physicalFreight, pickFields } from './physical-documents';
+import { physicalFreight, pickFields, reviewNotices } from './physical-documents';
 import { orderView } from './orders';
 import { stockLabelPath } from './floor/stock-labels';
 
@@ -99,8 +99,9 @@ export function commandProjection(value: any, actor: Actor): any {
   if (costsVisible(actor) && value.ok === true && value.result?.poId && typeof value.result.match?.receiptEvidence === 'string') {
     value = { ...value, result: buyerBill(value.result) };
   }
+  if (value.poId && Array.isArray(value.scans) && Array.isArray(value.notices)) value = { ...value, notices: reviewNotices(value.notices) };
   if (!costsVisible(actor) && Array.isArray(value.lines) && (value.supplierId || value.poId)) value = {
-    ...pickFields(value, ['reference', 'supplierId', 'approved', 'status', 'promiseDate', 'destinationWarehouse', 'poId', 'supplierReference', 'receivingId', 'variance', 'overReason']),
+    ...pickFields(value, ['reference', 'supplierId', 'approved', 'status', 'promiseDate', 'destinationWarehouse', 'poId', 'supplierReference', 'receivingId', 'sscc', 'variance', 'overReason']),
     lines: value.lines.map((line: any) => pickFields(line, ['itemId', 'poLineId', 'locationId', 'quantity', 'received', 'movementId', 'trace'])),
   };
   if ((!pricesVisible(actor) || value.documentType === 'quote' && value.currency === 'CAD') && Array.isArray(value.lines) && value.customerId) value = {

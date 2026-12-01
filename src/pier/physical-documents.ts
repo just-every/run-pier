@@ -1,4 +1,5 @@
 import type { Actor, Row, State } from './model';
+import type { MappedNotice } from './floor/receiving';
 
 /** Operational projections are positive field lists, never commercial copies. */
 export const pickFields = (row: Row, keys: string[]) => Object.fromEntries(
@@ -11,6 +12,18 @@ export function physicalFreight(pack: Row) {
     ...(pack.palletFreight && { palletFreight: pickFields(pack.palletFreight, ['pallets', 'grossWeight', 'cartonWeight',
       'carrier', 'scac', 'proNumber', 'pickupDate', 'freightClass', 'accessorials', 'pickedUpAt', 'pickedUpBy']) }),
   };
+}
+
+export function reviewNotices(notices: MappedNotice[]) {
+  return notices.map(notice => ({
+    consumedLines: [...notice.consumedLines],
+    cartons: notice.cartons.map(carton => ({
+      sscc: carton.sscc,
+      lines: carton.lines.map(({ sourceLine, itemId, quantity, trace }) => ({
+        sourceLine, itemId, quantity, ...(trace ? { trace: { lot: trace.lot, expiry: trace.expiry } } : {}),
+      })),
+    })),
+  }));
 }
 
 export function physicalDocuments(s: State, actor: Actor, locations: Row[]) {
@@ -32,10 +45,14 @@ export function physicalDocuments(s: State, actor: Actor, locations: Row[]) {
     lines: po.lines.map((line: Row) => pickFields(line, ['itemId', 'quantity', 'received'])) }));
   const poIds = new Set(purchaseOrders.map(po => po.id));
   const receivings = s.receivings.filter(receiving => poIds.has(receiving.poId) && ids.has(receiving.locationId) && receiving.scans.every((scan: any) => ids.has(scan.locationId)))
-    .map(receiving => ({ ...pickFields(receiving, ['poId', 'locationId', 'status', 'receiptId']), scans: receiving.scans.map((scan: Row) => pickFields(scan, ['code', 'kind', 'poLineId', 'itemId', 'locationId', 'quantity', 'trace', 'at'])) }));
+    .map(receiving => ({
+      ...pickFields(receiving, ['poId', 'locationId', 'status', 'receiptId']),
+      scans: receiving.scans.map((scan: Row) => pickFields(scan, ['code', 'kind', 'poLineId', 'itemId', 'locationId', 'quantity', 'trace', 'at'])),
+      notices: reviewNotices(receiving.notices ?? []),
+    }));
   const receivingIds = new Set(receivings.map(receiving => receiving.id));
   const receipts = s.receipts.filter(receipt => poIds.has(receipt.poId) && receipt.lines.every((line: any) => ids.has(line.locationId)))
-    .map(receipt => ({ ...pickFields(receipt, ['poId', 'supplierReference', 'status', 'receivingId', 'variance', 'overReason']),
+    .map(receipt => ({ ...pickFields(receipt, ['poId', 'supplierReference', 'status', 'receivingId', 'sscc', 'variance', 'overReason']),
       lines: receipt.lines.map((line: Row) => pickFields(line, ['poLineId', 'itemId', 'locationId', 'quantity', 'movementId', 'trace'])) }));
   const waves = s.waves.filter(wave => warehouseAllowed(wave.warehouse) && wave.orders.every((entry: any) => orderIds.has(entry.orderId)) && wave.lines.every((line: any) => ids.has(line.locationId)))
     .map(wave => ({ ...pickFields(wave, ['number', 'pickMode', 'carrierId', 'dock', 'warehouse', 'orders', 'status', 'pickedAt']),

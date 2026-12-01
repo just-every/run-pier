@@ -8,6 +8,8 @@ In **Floor → Receive**, choose a committed purchase order and the bin you are 
 
 The tally shows what is still expected and what you have scanned, line by line, as **Matches**, **Over** or **Short**. **Post receipt into bins** posts the stock. A short line stays expected on the purchase order; an over-receipt posts only with the reason you give. Both are kept on the receipt.
 
+When a supplier's 004010 856 advance notice is registered on the receiving tally, review the pallet's item, base quantity, lot and expiry in **Floor → Receive**. Confirm that pallet and scan its SSCC once to post every line to the current bin. The notice supplies each lot with item-level `REF*LT` and expiry with item-level `DTM*036`. An expired or quarantined lot stops the whole receipt. Each lot-tracked line needs its lot number and any expiry required by the item's trace policy. Receive serialized goods individually.
+
 ## Pick a wave
 
 Add each **Carrier pickup** with its warehouse, dock door, cut-off and time zone. Orders with reserved stock wait under **Orders waiting for a wave**, grouped by the pickup they ship with; **Release wave** puts the chosen orders on one pick list, in bin order, each order in its own tote.

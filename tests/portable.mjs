@@ -1,5 +1,6 @@
 import { authenticatorCode } from './api/strong-auth-fixture.mjs';
 import { shortShipScenario } from './api/purchase-short-ship-fixture.mjs';
+import { inboundNotice } from './api/inbound-asn-fixture.mjs';
 // Full public-command portability proof. Runs sequential fresh installations;
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
@@ -251,6 +252,19 @@ try {
     id: supplierBill.id, version: supplierBill.version, receiptEvidence: supplierBill.match.receiptEvidence,
     reference: 'Portable supplier credit', amount: '0.02', evidence: 'Credit for 0.2 undelivered units',
   });
+  const palletItem = await running.cmd('item.save', { sku: 'RESTORE-PALLET', name: 'Tracked pallet item', unit: 'each', packSize: '1' });
+  await running.cmd('trace.configure', { itemId: palletItem.id, version: palletItem.version, mode: 'lot', allocation: 'fifo', expiryRequired: true, reason: 'Keep supplier notice identities' });
+  const palletPo = await running.cmd('po.draft', { supplierId: supplier.id, destinationWarehouse: 'Main', promiseDate: '2026-11-01', reason: 'Restore pallet receipts', lines: [{ itemId: palletItem.id, quantity: '3', price: '1' }] });
+  await running.cmd('po.approve', { poId: palletPo.id, version: palletPo.version });
+  await running.cmd('po.commit', { poId: palletPo.id, version: palletPo.version });
+  const tally = await running.cmd('receiving.start', { poId: palletPo.id, locationId: location.id });
+  const sscc = '006141411234567906';
+  const x12 = inboundNotice(palletPo.reference, [
+    { sku: palletItem.sku, quantity: '1.25', lot: 'RESTORE-LOT-A', expiry: '2099-05-01' },
+    { sku: palletItem.sku, quantity: '1.75', lot: 'RESTORE-LOT-B', expiry: '2099-06-01' },
+  ], sscc);
+  const linked = await running.cmd('receiving.notice', { receivingId: tally.id, version: tally.version, senderId: 'SUPPLIER', receiverId: 'PIER', x12 });
+  const palletReceipt = await running.cmd('receiving.scan', { receivingId: tally.id, version: linked.version, code: sscc, confirmSscc: true });
   const customer = await running.cmd("party.save", {
     name: "Restore customer",
     kind: "customer",
@@ -529,6 +543,11 @@ try {
   assert.equal(restoredBill.shortfallCredit.evidence, 'Credit for 0.2 undelivered units');
   assert.equal(restoredBill.shortfallCredit.payableTotal, '0.010000000000');
   assert.equal(restoredBill.approval.match.lines[0].receiptAllocations[0].receiptId, receipt.id);
+  const restoredNotice = after.receivings.find(row => row.id === tally.id).notices[0];
+  assert.equal(restoredNotice.x12, x12);
+  assert.deepEqual(restoredNotice.consumedLines, ['4', '5']);
+  assert.deepEqual(after.receipts.find(row => row.id === palletReceipt.id), palletReceipt);
+  assert.deepEqual(after.traceEvents.filter(event => event.documentId === palletReceipt.id).map(event => event.quantity), ['1250000', '1750000']);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

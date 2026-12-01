@@ -1,10 +1,14 @@
 import { useState } from 'react'
+import { ssccFromScan } from '../../pier/edi/sscc'
 import { TraceFields, emptyTrace } from '../trace'
 import { label, records, unit, type PierState, type RecordData, type RunCommand } from '../api'
 import { ItemName, person, reference, when } from '../display'
 import { Badge, Empty, Field, Form, Select, Table, text } from '../controls'
 import { difference, sum } from '../quantity'
 import { Refusal, ScanBox } from './scanner'
+import type { reviewNotices } from '../../pier/physical-documents'
+
+type ReviewNotice = ReturnType<typeof reviewNotices>[number] & { shipmentReference?: string }
 
 // Scan-to-receive: one open tally per purchase order. Scans count on the
 // server as they happen; posting the tally receives it into the scanned bins
@@ -14,9 +18,39 @@ const tally = (receiving: RecordData, poLineId: string) => sum(receiving.scans.f
 const open = (line: any) => { const value = difference(line.quantity, line.received); return value.startsWith('-') ? '0' : value }
 
 function ReceivingScan({state,receiving,run,busy}:{state:PierState;receiving:RecordData;run:RunCommand;busy:boolean}) {
-  const [trace,setTrace]=useState(emptyTrace)
-  const [confirmSscc, setConfirmSscc] = useState(false)
-  return <><TraceFields value={trace} onChange={setTrace}/>{receiving.notices?.length > 0 && <><Table headings={['Supplier notice', 'SSCC', 'Base units']}>{receiving.notices.flatMap((notice: any) => notice.cartons.map((carton: any) => <tr key={carton.sscc}><td>{notice.shipmentReference}</td><td>{carton.sscc}</td><td>{carton.lines.map((line: any) => <small key={line.sourceLine}><ItemName state={state} id={line.itemId} /> · {line.quantity} each</small>)}</td></tr>))}</Table><label className="check"><input type="checkbox" checked={confirmSscc} onChange={event => setConfirmSscc(event.target.checked)} />I checked the notice and confirm the whole pallet receipt</label></>}<ScanBox taskKey={`receiving:${receiving.id}`} label="Scan item or bin" hint="A case barcode receives the whole case. Times repeats one code." count busy={busy} onScan={async(code,count)=>{const saved=await run('receiving.scan',{receivingId:receiving.id,code,confirmSscc,...(count?{count}:{}),trace});if(saved)setTrace(value=>({...value,serial:''}));return saved}}/></>
+  const [trace, setTrace] = useState(emptyTrace)
+  const [confirmation, setConfirmation] = useState<{ sscc: string; version: number }>()
+  const confirmedSscc = confirmation?.version === receiving.version ? confirmation.sscc : undefined
+  const notices: ReviewNotice[] = receiving.notices ?? []
+  return <>
+    <TraceFields value={trace} onChange={setTrace} />
+    {notices.flatMap(notice => notice.cartons
+      .filter(carton => carton.lines.every(line => !notice.consumedLines.includes(line.sourceLine)))
+      .map(carton => <div key={carton.sscc} role="group" aria-label={`Pallet ${carton.sscc}`}>
+        <p>Supplier notice {notice.shipmentReference && <strong>{notice.shipmentReference}</strong>}<small>SSCC {carton.sscc}</small></p>
+        <Table headings={['Item', 'Base units', 'Lot', 'Expiry']} numeric={[1]}>
+          {carton.lines.map(line => <tr key={line.sourceLine}>
+            <td><ItemName state={state} id={line.itemId} /></td>
+            <td>{line.quantity} {unit(state, line.itemId)}</td>
+            <td>{line.trace?.lot ?? '—'}</td>
+            <td>{line.trace?.expiry ?? '—'}</td>
+          </tr>)}
+        </Table>
+        <label className="check"><input type="checkbox" checked={confirmedSscc === carton.sscc} disabled={busy}
+          onChange={event => setConfirmation(event.target.checked ? { sscc: carton.sscc, version: receiving.version } : undefined)} />I checked the notice and confirm the whole pallet receipt</label>
+      </div>))}
+    <ScanBox taskKey={`receiving:${receiving.id}`} label="Scan item or bin"
+      hint={confirmedSscc ? 'Scan the confirmed pallet’s SSCC to post it to this bin.' : 'A case barcode receives the whole case. Times repeats one code.'}
+      count busy={busy} onScan={async (code, count) => {
+        const confirmSscc = confirmedSscc === ssccFromScan(code)
+        const saved = await run('receiving.scan', {
+          receivingId: receiving.id, code, confirmSscc, ...(confirmSscc ? { version: receiving.version } : {}),
+          ...(count ? { count } : {}), trace,
+        })
+        if (saved) setTrace(value => ({ ...value, serial: '' }))
+        return saved
+      }} />
+  </>
 }
 
 export function Receive({ state, run, busy, error }: { state: PierState; run: RunCommand; busy: boolean; error: string }) {

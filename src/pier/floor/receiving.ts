@@ -1,4 +1,5 @@
 import { parse856 } from '../edi/x12';
+import { ssccFromScan } from '../edi/sscc';
 import { codeOwners } from '../catalogue-fields';
 import { same } from './codes';
 import { catalogue } from '../catalogue';
@@ -24,6 +25,13 @@ import { itemScan, resolve } from "./codes";
 // durable command, so a dropped phone or a lost connection resumes the same
 // tally. Nothing posts stock until the receiver posts the tally; then every
 // line's over or short against what was still expected is kept on the receipt.
+
+type SupplierNotice = ReturnType<typeof parse856>;
+type NoticeLine = SupplierNotice['cartons'][number]['lines'][number] & { poLineId: string; itemId: string };
+export type MappedNotice = Omit<SupplierNotice, 'cartons'> & {
+  cartons: { sscc: string; lines: NoticeLine[] }[];
+  consumedLines: string[];
+};
 
 const remaining = (l: any) => decimal(l.quantity) - decimal(l.received);
 const tallyOf = (r: Row, poLineId: string, locationId?: string) =>
@@ -106,24 +114,35 @@ export function receiving(c: Context, type: string, p: any): Row | undefined {
     return linked;
   }
   if (type === "receiving.scan") {
-    const sscc = typeof p.code === 'string' ? p.code.replace(/^\]C1/, '').replace(/^\(00\)/, '').replace(/^00(?=\d{18}$)/, '').trim() : '';
-    const notice = (r.notices ?? []).find((notice: any) => notice.cartons.some((carton: any) => carton.sscc === sscc));
+    const sscc = ssccFromScan(p.code);
+    const notices: MappedNotice[] = r.notices ?? [];
+    const notice = notices.find(notice => notice.cartons.some(carton => carton.sscc === sscc));
     if (notice) {
-      const carton = notice.cartons.find((carton: any) => carton.sscc === sscc);
-      if (p.confirmSscc !== true) fail('SSCC_CONFIRM', 'Review the advance notice quantities and confirm this pallet receipt before scanning again.');
+      const carton = notice.cartons.find(carton => carton.sscc === sscc)!;
+      if (p.confirmSscc !== true) fail('SSCC_CONFIRM', 'Review the advance notice lines and confirm this pallet receipt before scanning again.');
+      if (p.version !== undefined || carton.lines.some(line => line.trace || policyFor(c.s, line.itemId))) fresh(r, p.version);
       if (r.scans.length) fail('SSCC_TALLY', 'Post or remove existing loose scans before receiving an entire pallet.');
-      if (carton.lines.some((line: any) => notice.consumedLines.includes(line.sourceLine))) fail('SSCC_RECEIVED', 'This pallet or an overlapping carton has already been received.');
+      if (carton.lines.some(line => notice.consumedLines.includes(line.sourceLine))) fail('SSCC_RECEIVED', 'This pallet or an overlapping carton has already been received.');
       for (const line of carton.lines) {
         const poLine = po.lines.find((candidate: any) => candidate.id === line.poLineId);
         if (!poLine || decimal(line.quantity, true) > remaining(poLine)) fail('OVER_RECEIPT', 'The notice exceeds the remaining purchase quantity. Review it before receipt.');
-        if (policyFor(c.s, line.itemId)) fail('ASN_TRACE', 'Tracked goods require individual lot and serial intake; this notice has no mapped identities.');
-        r.scans.push({id:id(),code:sscc,kind:'sscc',poLineId:line.poLineId,itemId:line.itemId,locationId:r.locationId,quantity:line.quantity,actorId:c.actor.id,at:c.now});
+        const policy = policyFor(c.s, line.itemId);
+        if (line.trace && !policy) fail('ASN_TRACE', 'Set up lot tracking for every item with lot or expiry data before receiving this pallet.');
+        if (policy?.mode === 'serial') fail('ASN_TRACE', 'Receive serialized goods individually with their unique serials.');
+        if (policy?.mode === 'lot' && (!line.trace?.lot || (policy.expiryRequired && !line.trace.expiry))) {
+          fail('ASN_TRACE', 'The notice must specify a lot and any required expiry for every lot-tracked line.');
+        }
+        r.scans.push({
+          id: id(), code: sscc, kind: 'sscc', poLineId: line.poLineId, itemId: line.itemId,
+          locationId: r.locationId, quantity: line.quantity, ...(line.trace ? { trace: line.trace } : {}),
+          actorId: c.actor.id, at: c.now,
+        });
       }
       // Aggregate before posting so repeated SKU lines cannot exceed remaining supply.
       if (po.lines.some((line: any) => tallyOf(r, line.id) > remaining(line))) fail('OVER_RECEIPT', 'The pallet total exceeds this purchase order.');
-      notice.consumedLines.push(...carton.lines.map((line: any) => line.sourceLine));
+      notice.consumedLines.push(...carton.lines.map(line => line.sourceLine));
       const receipt = receiving(c, 'receiving.post', {receivingId:r.id,version:r.version,supplierReference:notice.shipmentReference})!;
-      if (r.notices.some((retained: any) => retained.cartons.some((container: any) => container.lines.some((line: any) => !retained.consumedLines.includes(line.sourceLine))))) { r.status = 'open'; r.scans = []; }
+      if (notices.some(retained => retained.cartons.some(container => container.lines.some(line => !retained.consumedLines.includes(line.sourceLine))))) { r.status = 'open'; r.scans = []; }
       receipt.sscc = sscc; receipt.advanceNotice = {senderId:notice.senderId,receiverId:notice.receiverId,interchangeControl:notice.interchangeControl,transactionControl:notice.transactionControl};
       return receipt;
     }
