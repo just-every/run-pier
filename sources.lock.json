@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "ffd5fadb298bd5164f3c6cff25bc0f4e9176386d28802f09d681c073ceddea5b",
+      "sha256": "06cde3836bc2b629231bca9b87176765a602df0fc1f56acaa6b210a5df6fc4df",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -3831,7 +3831,11 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "53349bcf9c0089fb7885c2fdbb0d839892a94630aec78f7057ef390796cf674a",
+      "sha256": "de85ae8cf9ffe401c8485e06b360f3aff25e790ce3fa48713765d9c4e42339a9",
+      "executable": false
+    },
+    "src/pier/import-inflow-sales.ts": {
+      "sha256": "5b3aa0468f76e5d06af019223bed4372e8a42f4d180f4c99a4da8ca4a65391f8",
       "executable": false
     },
     "src/pier/import-kit.ts": {
@@ -3843,11 +3847,11 @@
       "executable": false
     },
     "src/pier/import-normalize.ts": {
-      "sha256": "15c7a6c1a76717962bfa7aa17dc5ce6a567cf5350893c6f2b2bb95d77a5144e6",
+      "sha256": "ef79632f81b7932b4a0f843e6a28c0e23630312980383569e0bf0115d671190a",
       "executable": false
     },
     "src/pier/import-presets.ts": {
-      "sha256": "fa7efe2ce646110ff35c60b3a478e200e2c26ffe05b6b06e59b52c889a72814d",
+      "sha256": "d25671f07604b8136606d7d1c6768de56c266df04cf512de375281af67fe4bb8",
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
@@ -4851,7 +4855,7 @@
       "executable": false
     },
     "src/ui/import-movein.tsx": {
-      "sha256": "fbf7e6bba3f6bed44e40415fb25873f2998b051bb3688f25e6f200b8572500fd",
+      "sha256": "088fd1bc76202004f0fea8100067b07782e1366aa86d014438ba1405d6943e35",
       "executable": false
     },
     "src/ui/import-revision.tsx": {
@@ -5760,6 +5764,22 @@
     },
     "tests/fixtures/movein/fishbowl/vendors.csv": {
       "sha256": "d4bb260deef6508c66431face1cc3f621f9639395572fc6cf9c1409d950e507c",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/customers.csv": {
+      "sha256": "c1b85e6c77cd99746ca80a7ecebd3cc07883f4a61cfbcf5973839c9f7769263b",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/product-details.csv": {
+      "sha256": "f28367a49addea43c58649dc9be401407c08862afccef247d0e2dee60b50be44",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/sales-orders.csv": {
+      "sha256": "172347b5a58dc6b1df6ac449a668deb39bb8adddeb9c2075da4ca1938d612516",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/stock-check.csv": {
+      "sha256": "b8d0a774afb49f81663a082c43e5ad04bd609777946e109e5e5e803ef9622e99",
       "executable": false
     },
     "tests/fixtures/movein/inflow/customers.csv": {

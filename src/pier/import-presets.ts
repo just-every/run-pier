@@ -1,4 +1,5 @@
 import type { ExportFile } from './import-layouts';
+import { inflowSalesHeaders, inflowSalesPreset } from './import-inflow-sales';
 
 // Each incumbent system's standard exports, recognised by their header row.
 // A preset maps every Pier field it can and gives every other column a reason
@@ -34,6 +35,7 @@ export const systemGuides: Record<string, SystemGuide> = {
     { label: 'Product details', how: 'Settings → Export → Product details' },
     { label: 'Stock levels', how: 'Settings → Export → Stock levels' },
     { label: 'Purchase orders', how: 'Settings → Export → Purchase orders, only unfulfilled orders' },
+    { label: 'Sales orders', how: 'Settings → Export → Sales orders. Keep only wholly unfulfilled orders for open demand during review.' },
     { label: 'Vendors', how: 'Settings → Export → Vendors' },
     { label: 'Customers', how: 'Settings → Export → Customers' },
   ] },
@@ -57,6 +59,7 @@ export const presets: Record<string, Preset[]> = {
     controls(false),
   ],
   inflow: [
+    inflowSalesPreset,
     { id: 'products', label: 'Product details', kind: 'items', signature: [['ProductName'], ['SKU'], ['Uom']], columns: { key: ['ProductName'], sku: ['SKU'], name: ['Description', 'ProductName'], unit: ['Uom'], barcode: ['BarCode'], openingCost: ['Cost'] }, constants: { packSize: '1' }, reasons: { TrackSerials: 'Untracked products only; tracked products need their own move-in.' } },
     { id: 'stock-levels', label: 'Stock levels', kind: 'positions', signature: [['ProductName'], ['Location'], ['Sublocation'], ['Quantity']], columns: { itemKey: ['ProductName'], warehouse: ['Location'], bin: ['Sublocation'], quantity: ['Quantity'] }, constants: { status: 'sellable' }, reasons: { Serial: TRACKING } },
     { id: 'purchase-orders', label: 'Purchase orders', kind: 'purchaseOrders', signature: [['OrderNumber'], ['Vendor'], ['ProductName'], ['ProductQuantity']], columns: { poKey: ['OrderNumber'], supplierKey: ['Vendor'], itemKey: ['ProductName'], quantity: ['ProductQuantity'], fulfilled: ['ProductFulfilledQuantity', 'ProductQuantityFulfilled', 'FulfilledQuantity'], unit: ['ProductQuantityUoM'], price: ['ProductUnitPrice'], promiseDate: ['RequestedShipDate', 'DueDate'] }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining', dateFormat: 'M/D/YYYY', reasons: { InventoryStatus: 'Only Unfulfilled orders move in; Pier refuses other statuses.', CurrencyCode: CURRENCY, ProductSerials: TRACKING } },
@@ -77,6 +80,7 @@ export const presets: Record<string, Preset[]> = {
 
 /** The header row a file is mapped against; Fishbowl's PO file has PO and Item sections. */
 export function exportHeaders(rows: string[][], layout?: string): string[] {
+  if (layout === 'inflow-sales') return inflowSalesHeaders(rows[0] ?? []) ?? (rows[0] ?? []);
   if (layout !== 'fishbowl-purchase') return rows[0] ?? [];
   return [...new Set(rows.filter(r => (r[0] === 'PO' && r[1] === 'PONum') || (r[0] === 'Item' && r[1] === 'POItemTypeID')).flat().filter(h => !['PO', 'Item'].includes(h))), '@line'];
 }
