@@ -44,10 +44,17 @@ export function importRecordDependencies(state: State, batch: Row) {
     return found;
   }
   const sales = new Set(postedSalesHistory(batch).map(row => row.id));
+  const historyMappings = new Set([
+    ...catalogue,
+    ...(batch.beforeRecords ?? []).filter(({ kind, data }: any) =>
+      kind === 'items' && state.items.find(row => row.id === data.id)?.unit !== data.unit ||
+      kind === 'locations' && state.locations.find(row => row.id === data.id)?.kind !== data.kind,
+    ).map(({ data }: any) => data.id),
+  ]);
   const historyDependencies = state.imports.filter(other => other.id !== batch.id && other.status === 'committed')
     .flatMap(other => postedSalesHistory(other).flatMap(({ history }) => {
       const ids = [history.itemId, history.locationId, history.customerId, history.saleId]
-        .filter((id): id is string => !!id && (catalogue.has(id) || sales.has(id)));
+        .filter((id): id is string => !!id && (historyMappings.has(id) || sales.has(id)));
       return ids.length ? [{ kind: 'imports', id: other.id, references: ids, record: history }] : [];
     }));
   const recordDependencies = collections

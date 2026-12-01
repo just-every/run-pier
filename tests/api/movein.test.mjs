@@ -116,6 +116,11 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
     return h.command('import.commit', { batchId: frozen.id, version: frozen.version });
   };
   const opening = await approve(await h.command('import.stage', { ...source, files }));
+  const opened = await h.state();
+  const caps = opened.items.find(item => item.sku === 'CAP-B');
+  const oil = opened.items.find(item => item.sku === 'OIL');
+  const supplier = opened.parties.find(party => party.kind === 'supplier');
+  await h.command('supplierItem.save', { itemId: caps.id, supplierId: supplier.id, code: 'CAP-B', packSize: '1', minimum: '1', price: '1.5', leadDays: 10 });
   const baseline = await h.state();
   const historyFile = async (name, kind, columns) => ({
     name, kind, columns, csv: await readFile(new URL(`../fixtures/movein/cin7-core/${name}`, import.meta.url), 'utf8'),
@@ -135,8 +140,6 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
     assert.equal(response.status, 200);
     return response.json();
   };
-  const caps = baseline.items.find(item => item.sku === 'CAP-B');
-  const oil = baseline.items.find(item => item.sku === 'OIL');
   const forecastAt = async (item, warehouse) => (await forecasts()).find(f => f.itemId === item.id && f.warehouse === warehouse);
   const staged = await stage();
   const stagedAgain = await stage();
@@ -161,8 +164,8 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   };
   for (const table of ['pier_movements', 'pier_reservations', 'pier_records']) {
     const predicate = table === 'pier_records' ? "WHEN NEW.kind IN ('invoices','invoiceCredits','invoicePayments','bookJobs','orders','shipments','correspondence')" : '';
-    for (const op of ['INSERT', 'UPDATE'])
-      await h.db.prepare(`CREATE TRIGGER guard_history_${table}_${op} BEFORE ${op} ON ${table} ${predicate} BEGIN SELECT RAISE(ABORT,'unexpected operational write from history'); END`).run();
+    for (const op of ['INSERT', 'UPDATE', 'DELETE'])
+      await h.db.prepare(`CREATE TRIGGER guard_history_${table}_${op} BEFORE ${op} ON ${table} ${op === 'DELETE' ? predicate.replace('NEW.', 'OLD.') : predicate} BEGIN SELECT RAISE(ABORT,'unexpected operational write from history'); END`).run();
   }
   const posted = await h.command('import.commit', { batchId: frozen.id, version: frozen.version });
   assert.equal(posted.postedRows.length, 9);
@@ -182,6 +185,12 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   assert.equal(Number(west.observedSold), 15);
   assert.deepEqual(east.windows[0].importedHistoryIds.sort(), posted.postedRows.filter(r => ['S1','S2','C1','C2'].includes(r.key)).map(r => r.id).sort());
   assert.equal(east.windows[0].nativeShippedQuantity, '0');
+  const stateVersion = (await h.state()).version;
+  const reviewPolicy = { version: 0, itemId: caps.id, warehouse: 'East', supplierId: supplier.id, method: 'fixed', safetyStock: '2', leadDays: 10, applyLearned: true };
+  await h.command('replenishment.save', { ...reviewPolicy, stateVersion: stateVersion - 1 }, { error: 'STALE' });
+  const policy = await h.command('replenishment.save', { ...reviewPolicy, stateVersion });
+  assert.equal(Number(policy.reorderPoint), Math.ceil(expectedNet * 10 / 30) + 2);
+  assert.deepEqual(policy.learnedApplication.importedHistoryIds.sort(), east.windows[0].importedHistoryIds);
   const replay = await approve(await stage());
   assert.deepEqual(replay.postedRows, []);
   assert.equal((await forecastAt(caps, 'East')).observedSold, east.observedSold);

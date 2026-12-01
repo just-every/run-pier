@@ -1,22 +1,22 @@
 import { currencyCode } from './import-currency';
+import type { SourceBundle } from './import-kit';
 import { salesHistoryKind } from './import-layouts';
 import { sourcePromiseDate } from './import-normalize';
 import { decimal, fail, format, id, text, type Row, type State } from './model';
 
 export function historyPeriod(exportedAt: string, timezone: string, cutoffDate: unknown) {
   const exported = new Date(exportedAt);
-  if (!Number.isFinite(exported.getTime()))
-    fail('HISTORY_CUTOFF', 'Enter a valid export timestamp for the history cutover.');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(exportedAt) || !Number.isFinite(exported.getTime()))
+    fail('HISTORY_CUTOFF', 'Enter an ISO export timestamp with a timezone for the history cutover.');
+  sourcePromiseDate(exportedAt.slice(0, 10), undefined, 'export date');
   const parts = new Intl.DateTimeFormat('en', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(exported);
   const exportedDate = ['year', 'month', 'day'].map(type => parts.find(part => part.type === type)?.value).join('-');
   const through = cutoffDate ? sourcePromiseDate(text(cutoffDate, 'History cutoff date'), undefined, 'history cutoff date') : exportedDate;
   if (through > exportedDate) fail('HISTORY_CUTOFF', 'The history cutoff date cannot be after the source export date.');
-  const [year, month, day] = through.split('-').map(Number);
-  const from = new Date(`${String(year - 2).padStart(4, '0')}-${through.slice(5, 7)}-01T00:00:00Z`);
-  const monthEnd = new Date(from);
-  monthEnd.setUTCMonth(month);
-  monthEnd.setUTCDate(0);
-  from.setUTCDate(Math.min(day, monthEnd.getUTCDate()));
+  const from = new Date(through);
+  const month = from.getUTCMonth();
+  from.setUTCFullYear(from.getUTCFullYear() - 2);
+  if (from.getUTCMonth() !== month) from.setUTCDate(0);
   return { from: from.toISOString().slice(0, 10), through };
 }
 
@@ -44,6 +44,10 @@ type ImportedHistory = {
   id: string; date: string; itemId: string; locationId: string; customerId: string; quantity: string; saleId?: string;
 };
 type PostedHistory = { kind: string; key: string; hash: string; id: string; history: ImportedHistory };
+export type HistoryPreviewRow = {
+  kind: string; sourceId?: string; location: { artifact: string; row: number }; date?: string; quantity?: string;
+  unit?: string; sku?: string; warehouse?: string; saleKey?: string; status: 'retained' | 'unchanged' | 'ready'; reason?: string;
+};
 
 export function postedSalesHistory(batch: Row): PostedHistory[] {
   return (batch.postedRows ?? []).filter((row: PostedHistory) => row.history && salesHistoryKind(row.kind));
@@ -62,9 +66,10 @@ export function applySalesHistory(state: State, batch: Row, lookup: (kind: strin
   for (const { history } of prior) if (history.saleId)
     credited.set(history.saleId, (credited.get(history.saleId) ?? 0n) + decimal(history.quantity.slice(1)));
 
-  const records = batch.source.records.filter((r: any) => salesHistoryKind(r.kind)) as Row[];
+  const records = (batch.source as SourceBundle).records.filter(r => salesHistoryKind(r.kind))
+    .map(r => ({ ...r, payload: r.payload as Record<string, string>, location: { artifact: r.location.artifact, row: r.location.row! } }));
   const posted: PostedHistory[] = [];
-  const review: { kind: string; sourceId: string; location: { artifact: string; row: number }; date: string; quantity: string; unit?: string; sku?: string; warehouse?: string; saleKey?: string; status: string; reason?: string }[] = [];
+  const review: HistoryPreviewRow[] = [];
   const links: Record<string, string> = {};
   // Resolve shipments before credits regardless of the files' upload order.
   const ordered = [...records.filter(r => r.kind === 'shippedSales'), ...records.filter(r => r.kind === 'salesCredits')

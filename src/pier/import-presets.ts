@@ -21,6 +21,16 @@ const controls = (location: boolean): Preset => ({
   signature: [location ? ['Location', 'Bin identity'] : ['Warehouse'], ...(location ? [] : [['Bin']]), ['Value', 'USD value', 'Total value']],
   columns: { ...(location ? { locationKey: ['Location', 'Bin identity'] } : { warehouse: ['Warehouse'], bin: ['Bin'] }), unit: ['Unit', 'Base unit', 'UOM'], quantity: ['Quantity', 'Units', 'Qty', 'On Hand'], value: ['Value', 'USD value', 'Total value'] },
 });
+const shippedSalesColumns = {
+  key: 'Shipped Line ID', orderKey: 'Sales Order', invoiceNumber: 'Invoice', customerKey: 'Customer', channel: 'Channel',
+  channelOrderId: 'Channel Order ID', warehouse: 'Location', bin: 'Bin', date: 'Ship Date', itemKey: 'SKU',
+  quantity: 'Shipped Quantity', unit: 'Unit', price: 'Net Unit Price', currency: 'Currency', cost: 'Unit Cost', salesRep: 'Sales Rep',
+};
+const salesCreditsColumns = { key: 'Credit Line ID', saleKey: 'Shipped Line ID', creditNumber: 'Credit Note', date: 'Credit Date', quantity: 'Credited Quantity' };
+export const historyTemplates = [
+  { name: 'shipped-sales.csv', columns: shippedSalesColumns },
+  { name: 'sales-credits.csv', columns: salesCreditsColumns },
+];
 
 export const systemGuides: Record<string, SystemGuide> = {
   'cin7-core': { menu: 'In Cin7 Core, save each of these as CSV (a report exported to Excel needs File → Save as → CSV UTF-8):', exports: [
@@ -49,6 +59,8 @@ export const systemGuides: Record<string, SystemGuide> = {
 
 export const presets: Record<string, Preset[]> = {
   'cin7-core': [
+    { id: 'shipped-sales', label: 'Shipped sales history', kind: 'shippedSales', signature: [['Shipped Line ID'], ['Ship Date'], ['Shipped Quantity']], columns: Object.fromEntries(Object.entries(shippedSalesColumns).map(([field, column]) => [field, [column]])) },
+    { id: 'sales-credits', label: 'Linked credit history', kind: 'salesCredits', signature: [['Credit Line ID'], ['Shipped Line ID'], ['Credit Date']], columns: Object.fromEntries(Object.entries(salesCreditsColumns).map(([field, column]) => [field, [column]])) },
     { id: 'products', label: 'Products', kind: 'items', signature: [['SKU', 'ProductCode'], ['Product', 'Name', 'ProductName'], ['Unit', 'UOM']], columns: { key: ['SKU', 'ProductCode'], sku: ['SKU', 'ProductCode'], name: ['Product', 'Name', 'ProductName'], unit: ['Unit', 'UOM'], barcode: ['Barcode'], openingCost: ['AverageCost', 'Average Cost'] }, constants: { packSize: '1' }, reasons: { Family: 'Variant family stays in the original; each variant is its own SKU.' } },
     { id: 'availability', label: 'Product Availability', kind: 'positions', signature: [['SKU', 'ProductCode'], ['Location'], ['Bin'], ['On Hand', 'OnHand']], columns: { itemKey: ['SKU', 'ProductCode'], warehouse: ['Location'], bin: ['Bin'], quantity: ['On Hand', 'OnHand'], unit: ['Unit', 'UOM'], cost: ['Unit Cost', 'UnitCost'] }, constants: { status: 'sellable' }, reasons: { Allocated: 'Pier reserves from on-hand itself.', Available: 'Pier works out available stock itself.', Batch: TRACKING, 'Batch/Serial': TRACKING } },
     { id: 'purchase-orders', label: 'Purchase Order Details', kind: 'purchaseOrders', signature: [['PO #', 'Order Number', 'OrderNumber'], ['Supplier'], ['SKU', 'ProductCode'], ['Quantity']], columns: { poKey: ['PO #', 'Order Number', 'OrderNumber'], supplierKey: ['Supplier'], itemKey: ['SKU', 'ProductCode'], quantity: ['Quantity'], price: ['Cost', 'Price'], unit: ['Unit', 'UOM'], promiseDate: ['Required By', 'RequiredBy'] }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining', reasons: { Currency: CURRENCY } },

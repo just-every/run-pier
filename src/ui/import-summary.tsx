@@ -29,6 +29,6 @@ export function ImportSummary({ state, batch }: { state: PierState; batch: Recor
 /** Staging problems in words, with the file row each one names. */
 export function ImportProblems({ batch }: { batch: RecordData }) {
   const problems = (batch.errors || []).filter((error: any) => error.code !== 'REVISION_REVIEW')
-  if (!problems.length) return <p className="muted">No problems found. Every row passed validation.</p>
+  if (!problems.length) return <p className="muted">{batch.moveIn?.historyPeriod ? 'No errors blocking review.' : 'No problems found. Every row passed validation.'}</p>
   return <Table headings={['Problem', 'File and row', 'Source row key']}>{problems.map((error: any, index: number) => <tr key={index}><td>{error.message}</td><td>{error.location ? `${error.location.artifact}, row ${error.location.row}` : '—'}</td><td>{error.sourceId ?? error.details?.key ?? '—'}</td></tr>)}</Table>
 }

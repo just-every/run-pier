@@ -64,7 +64,7 @@ export function incumbentSource(p: any) {
         const ordinal = (documentLines.get(document) ?? 0) + 1;
         if (documentField && row.values['@record'] !== 'PO') documentLines.set(document, ordinal);
         const retainedReason = file.excludedRows?.[String(row.row)];
-        if (retainedReason?.trim()) { excluded.push({ location, reason: text(retainedReason, 'Row retention reason'), original: row.values }); continue; }
+        if (retainedReason?.trim()) { excluded.push({ location, reason: text(retainedReason, 'Row retention reason'), original: row.values, ...(history ? { kind: file.kind } : {}) }); continue; }
         if (row.values['@invalid']) { issue('UNMAPPED_ROW', 'Unrecognized Fishbowl record or missing PO/Item header.', location); continue; }
         if (file.kind === 'archive') { excluded.push({ location, reason: text(file.archiveReason), original: row.values }); continue; }
         if (row.values['@record'] === 'PO') continue;
