@@ -23,7 +23,7 @@ export function orderListing(s: State, channelId: string, line: SourceLine) {
 function orderTarget(s: State, channel: Row, listing: Row, location?: string) {
   if (listing.orderOnly) return;
   const targets = publicationTargets(s, channel, listing);
-  if (activeRule(s, `channel:${channel.id}`)?.mode === 'channel-location' || location)
+  if (channel.provider === 'shopify' || activeRule(s, `channel:${channel.id}`)?.mode === 'channel-location' || location)
     return targets.find(target => target.locationId === location);
   return targets[0];
 }

@@ -407,7 +407,7 @@
       "executable": false
     },
     "docs/channels.md": {
-      "sha256": "999586ecd1b6bffdd2f2c0debc7df17e4ff6ef093705919d713977378d91d818",
+      "sha256": "0c3ae0d957600e29468b857a38b06c9a17582e1f7edbccc3292c8cd2474487fa",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -3639,7 +3639,7 @@
       "executable": false
     },
     "src/pier/channels/oversell.ts": {
-      "sha256": "35924ec20618eaa4da6d162a4f482808187cb39665d42cb0d118c1b83f2bc4bb",
+      "sha256": "149bf97a6136ac496eecce0928a0f8080565c7579e107beea7d0588bc0a16805",
       "executable": false
     },
     "src/pier/channels/publications.ts": {
@@ -5251,7 +5251,7 @@
       "executable": false
     },
     "tests/api/channels.test.mjs": {
-      "sha256": "210d91b3cce7815c3dcd132b674bdeedc28975f8d64b4ec93124ae41a7c621a4",
+      "sha256": "edeac0fcf7dc03aea0d4262cd57bb781d1b90707bb3a5ea5aeb3114963335dd2",
       "executable": false
     },
     "tests/api/costing.test.mjs": {

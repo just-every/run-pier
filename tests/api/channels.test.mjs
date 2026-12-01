@@ -368,6 +368,29 @@ test('WooCommerce resync reads back a lost reply without repeating the listing u
   for (const kind of ['orders', 'reservations', 'movements', 'channelHolds']) assert.deepEqual(after[kind], before[kind], kind);
 });
 
+test('Shopify shortages with multiple assigned locations do not offer a default-location resync', async t => {
+  const edge = locationEdge(), h = await installation({ outboundService: request => edge.outbound(request) });
+  t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '10'), '10');
+  const north = 'gid://shopify/Location/1', south = 'gid://shopify/Location/2';
+  await h.command('channel.save', { name: 'Shopify stock', provider: 'shopify', baseUrl: 'https://shop.example.test', warehouse: 'North',
+    credentials: { accessToken: 'synthetic-shop', locationId: north } });
+  edge.reject.add(north);
+  await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '8' }] });
+  const page = nodes => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
+  edge.orders.push({ id: 'gid://shopify/Order/305', name: 'Split remote fulfillment', closed: false, cancelledAt: null,
+    displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', currencyCode: 'USD', customer: { displayName: 'Test buyer' },
+    fulfillmentOrders: page([north, south].map(id => ({ assignedLocation: { location: { id } } }))),
+    lineItems: page([{ id: 'gid://shopify/LineItem/305', sku: 'BOLT', variant: { id: edge.variants[0].id }, requiresShipping: true,
+      unfulfilledQuantity: 4, originalUnitPriceSet: { shopMoney: { amount: '2', currencyCode: 'USD' } } }]) });
+  await h.command('channel.sync', {});
+  const [diagnosis] = (await h.state()).channelOrders.find(row => row.reference === 'Split remote fulfillment').diagnoses;
+  assert.deepEqual([diagnosis.cause, diagnosis.reserved, diagnosis.backorder], ['unconfirmed', '2', '2']);
+  assert.equal(diagnosis.mapping.externalId, edge.variants[0].id);
+  assert.equal(diagnosis.resync, null);
+});
+
 test('owner routing versions choose zones, shortage policy, reroute and net channel publication without FBA stock', async t=>{
   const remote=[],publications=[];
   const page=nodes=>({nodes,pageInfo:{hasNextPage:false,endCursor:null}});

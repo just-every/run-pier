@@ -27,7 +27,7 @@ Shopify publication retains its target, quantity, routing revision and idempoten
 
 Under **Channel orders**, expand a backordered line to see its listing match, the last accepted quantity and publishable quantity at intake, any unconfirmed stock update, and the current bin reservations. Pier flags stale availability when the accepted quantity for the same scope covered the order but the quantity Pier could publish had already fallen below demand. An ordinary shortage can occur even when the published quantity was accurate. Orders received before intake evidence was recorded can still show their current reservations.
 
-For Shopify and WooCommerce, a higher last accepted quantity for the affected listing and location can be reconciled with **Review resync** and **Approve resync**. Pier checks the reviewed order, reservations and publication target, then reads provider stock before changing that listing and location. The original diagnosis stays visible while the order is backordered. Amazon submission acceptance can precede the inventory change, so an owner investigates that connector’s publication outcomes under Activity.
+For Shopify and WooCommerce, a higher last accepted quantity for the affected listing and location can be reconciled with **Review resync** and **Approve resync**. Shopify orders need a single assigned location that matches a publication target. Pier checks the reviewed order, reservations and publication target, then reads provider stock before changing that listing and location. The original diagnosis stays visible while the order is backordered. Amazon submission acceptance can precede the inventory change, so an owner investigates that connector’s publication outcomes under Activity.
 
 ## Stall
 
