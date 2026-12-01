@@ -37,7 +37,7 @@ export function admitPhysicalCommand(s: State, actor: Actor, locations: State['l
     if (!documents.orderIds.has(p.orderId)) denied();
     return;
   }
-  if (type === 'shipping.freight.pack' || type === 'shipping.freight.pickup') {
+  if (['shipping.freight.pack', 'shipping.freight.discardDraft', 'shipping.freight.pickup'].includes(type)) {
     const pack = s.packs.find(pack => pack.id === p.packId);
     if (!pack || !documents.orderIds.has(pack.orderId) || !documents.waveIds.has(pack.waveId)) denied();
     return;

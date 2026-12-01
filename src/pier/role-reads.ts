@@ -70,7 +70,7 @@ const privateCosts = new Set(['cost', 'costs', 'unitCost', 'costTotal', 'costTot
 const moneyFields = new Set(['price', 'unitPrice', 'listPrice', 'freight', 'duty', 'tax', 'total', 'maxSpend', 'approvalRoute', 'priceSnapshot', 'quoteHistory', 'quoteApproval']);
 export function commandProjection(value: any, actor: Actor): any {
   if (actor.role === 'owner' || !value || typeof value !== 'object') return value;
-  if (value.cartons && (value.palletFreight || value.palletManifest)) {
+  if (Array.isArray(value.cartons) && (value.palletFreight || value.palletManifest)) {
     const { palletFreight, palletManifest, freightBolId, ...pack } = value;
     value = { ...pack, ...(actor.role === 'warehouse' ? physicalFreight(value) : {}) };
   }

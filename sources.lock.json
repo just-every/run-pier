@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "cd65873427077f5dd0d36fa0a088964ccceccc3dc55060a0b8c271cf6e9f622b",
+      "sha256": "79ba7866f31ed605514d6c4f4791cd3365e333ed2e36f3a9761a7999ddf2e3f8",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "fc9d3d607f5098577033fce07185268031833414810665467a532d1d29f0c978",
+      "sha256": "29753606b582b14cc8530250284c52f0e39d9c9e3fb1b99f5fe720c808aa43a7",
       "executable": false
     },
     "DEMO.md": {
@@ -503,11 +503,11 @@
       "executable": false
     },
     "docs/shipping-developer.md": {
-      "sha256": "c552ed3a28339f6b23e5ccfa242a157834426ac3a429f1785fdc364391f14bcd",
+      "sha256": "2930b3ab04de7ded5f98d65f9091dfdd6ab4df3d26ed2dd273de8c6b25187d87",
       "executable": false
     },
     "docs/shipping.md": {
-      "sha256": "26775250f777fd3fce498f80983c2b6b17d3c9c955dfd3cab47daca5b0f9187c",
+      "sha256": "b4875ed466c3ad047a31bd7d0dfcffb01de46f21da5c2dce8db7a9c74933ed94",
       "executable": false
     },
     "docs/shopify.md": {
@@ -3471,7 +3471,7 @@
       "executable": false
     },
     "src/pier/api.ts": {
-      "sha256": "0be92b05efb5e4d33e6fa8e320e44ec359f91a8867e029bf8716978349dd5650",
+      "sha256": "8be8fc6308e0af35304f54724781c6ec2668a801fac1f1fb8e84f9ff27c8f7e0",
       "executable": false
     },
     "src/pier/audit.ts": {
@@ -3803,7 +3803,7 @@
       "executable": false
     },
     "src/pier/floor/summary.ts": {
-      "sha256": "4457f8476856a67817fe5b469d34ffbf80bcb87f06e4bf7def73be602ff11be1",
+      "sha256": "9f4717886d0e13d786d348c23a537fb2ed057edf51cf9a8a72b8344bf1c9b357",
       "executable": false
     },
     "src/pier/floor/wave-coverage.ts": {
@@ -4035,7 +4035,7 @@
       "executable": false
     },
     "src/pier/physical-admission.ts": {
-      "sha256": "dd30eb7f560c6644fdcf4c9045cd58a616eed7142aa6352e809334ee208a4f35",
+      "sha256": "85f1f9dde934757996f3d1cf4f76f438840e6b69fc8944e479b2fe21571aca76",
       "executable": false
     },
     "src/pier/physical-documents.ts": {
@@ -4239,7 +4239,7 @@
       "executable": false
     },
     "src/pier/role-reads.ts": {
-      "sha256": "5fabe9d0c9a8c4d873260a3902e0bcadef79e26195f555fd1d62f6d1c362d9f3",
+      "sha256": "d6d3dd611eb1cc0177d23c518eac419acdb16b5d3fa6c1cacffd6c1ebac7bd31",
       "executable": false
     },
     "src/pier/role-visibility.ts": {
@@ -4275,7 +4275,7 @@
       "executable": false
     },
     "src/pier/shipping/commands.ts": {
-      "sha256": "1d218e3a8db03838d6ce40507868f707864cdb60611bab266a50ac355701a2d7",
+      "sha256": "f26279453d1d654c24b46dcea456c6359afcdd9fdc6371d1847c4963df877f27",
       "executable": false
     },
     "src/pier/shipping/easypost.ts": {
@@ -4283,7 +4283,7 @@
       "executable": false
     },
     "src/pier/shipping/freight-bol.ts": {
-      "sha256": "d76266a07e90d3dee73f0d39dc3531dda0e9d7bbb78a7619dd9a996c82b60275",
+      "sha256": "1cb523789c84b1909eee36a9bf636901d036fbb4c15d7d56840511d881b2239f",
       "executable": false
     },
     "src/pier/shipping/freight-model.ts": {
@@ -4291,7 +4291,7 @@
       "executable": false
     },
     "src/pier/shipping/freight.ts": {
-      "sha256": "8014694163a563fdc398b3fca99965e98a26c55091db725e38c4c908d4ca4c26",
+      "sha256": "0f4058b2fc382848f0dd1c6e8e6bf9bc8f670effc9f7176ead96af7882150d63",
       "executable": false
     },
     "src/pier/shipping/mail.ts": {
@@ -4819,7 +4819,7 @@
       "executable": false
     },
     "src/ui/floor/dispatch.tsx": {
-      "sha256": "5a98318589b04c2da33521bc2a57205729e3b9c40da91d5798d4d732e3542053",
+      "sha256": "de265a6264f2d005a944e49cbb72334abe91cc06869880a8e3493fb5b578c6c7",
       "executable": false
     },
     "src/ui/floor/index.tsx": {
@@ -5103,7 +5103,7 @@
       "executable": false
     },
     "src/ui/shipping/freight.tsx": {
-      "sha256": "ba0fcfd2b11de01e0c80c1ddbea5d9d4159372ba1dd3d4224472ad8e9a5467eb",
+      "sha256": "936ed35c7eec318bb61814707fd34c390b6ebd9c7e1dce6e0c9638b1ba308e42",
       "executable": false
     },
     "src/ui/shipping/index.tsx": {
@@ -5343,7 +5343,7 @@
       "executable": false
     },
     "tests/api/pallet-freight.test.mjs": {
-      "sha256": "2cf882e0cab6eefeff29afa744979ec5780016cef25e59d62f86284e76bd0f19",
+      "sha256": "e9260905c2567430c6fb2b4b4373b26d56ae9fb9c3d8c3152e0fb544e9efafb8",
       "executable": false
     },
     "tests/api/pantry-installation.mjs": {
@@ -5499,7 +5499,7 @@
       "executable": false
     },
     "tests/browser/pallet-freight.spec.ts": {
-      "sha256": "1153848b419138f2d6c01cb206002c98a1d650bbfd8da2712f1d35066c2610f7",
+      "sha256": "2675afba076a92236e36e41df8cd64781141ee3eccfa98a0c00272e3ba4b8fb5",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {

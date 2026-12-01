@@ -57,8 +57,8 @@ request checks it. ShipStation is not implemented.
    date, addresses, commodity, NMFC number and freight class, plus any agreed
    accessorials.
 3. The owner chooses **Open VICS bill of lading** and prints the saved PDF from
-   the browser. It
-   shows the carton and pallet counts, weights, and a pallet manifest supplement.
+   the browser. It shows the carton and pallet counts, weights, and a pallet
+   manifest supplement.
    The carrier and shipper sign at handoff.
 4. Select **Confirm carrier pickup** after handing over the pallets. Pier
    dispatches the packed cartons against their existing reservations and records
@@ -67,6 +67,7 @@ request checks it. ShipStation is not implemented.
 
 Warehouse staff can prepare pallets and confirm pickup within their warehouse
 grants. The freight quote, addresses and full bill of lading stay with the owner.
+Use **Discard pallet draft** to return an unquoted pack to parcel shipping.
 Arrange the quote and pickup with the carrier directly. This workflow works
 without EasyPost.
 

@@ -64,11 +64,12 @@ export async function retainFreightBillOfLading(c: Context, pack: Row, freight: 
 }
 
 export async function freightBillOfLading(s: State, pack: Row): Promise<Response> {
-  if (pack.privacyErasedAt) return new Response('This private freight record was erased.', { status: 410, headers: { 'cache-control': 'no-store' } });
+  const retained = pack.freightBolId ? get(s, 'salesDocuments', pack.freightBolId) : undefined;
+  if (pack.privacyErasedAt || retained?.privacyErasedAt)
+    return new Response('This private freight record was erased.', { status: 410, headers: { 'cache-control': 'no-store' } });
   const freight = pack.palletFreight as PalletFreight | undefined ??
     fail('FREIGHT_STATE', 'Save the pallet manifest and carrier quote before opening its bill of lading.');
-  const { pdf, filename } = pack.freightBolId ? get(s, 'salesDocuments', pack.freightBolId)
-    : await render(s, pack, freight, s.businessTemplates.find(row => row.kind === 'bill-of-lading'));
+  const { pdf, filename } = retained ?? await render(s, pack, freight, s.businessTemplates.find(row => row.kind === 'bill-of-lading'));
   return new Response(Uint8Array.from(atob(pdf), char => char.charCodeAt(0)), { headers: {
     'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
     'content-disposition': `inline; filename="${filename}"`,

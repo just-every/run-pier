@@ -7,7 +7,7 @@ export const SETTINGS = 'shipping:easypost';
 export const unavailable = (env: Bindings) => env.RER_OWNER_CLAIM_ISSUER && env.RER_DEMO !== '1' ? 'Shipping provider calls are not available yet on RER Managed.' : null;
 export async function shipping(c: Context, type: string, p: any, env: Bindings): Promise<Row | undefined> {
   if (!type.startsWith('shipping.')) return;
-  if (type === 'shipping.freight.pack' || type === 'shipping.freight.save' || type === 'shipping.freight.pickup') return freightCommand(c, type, p);
+  if (['shipping.freight.pack', 'shipping.freight.discardDraft', 'shipping.freight.save', 'shipping.freight.pickup'].includes(type)) return freightCommand(c, type, p);
   if (type === 'shipping.disconnect') {
     requireRole(c, []);
     const settings = get(c.s, 'shippingSettings', SETTINGS); fresh(settings, p.version);

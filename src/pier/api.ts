@@ -60,7 +60,6 @@ import {
   collections,
   Problem,
   fail,
-  get,
   positions,
   type Actor,
   type Context,
@@ -474,7 +473,9 @@ export async function pierResponse(
       }
       const freightBol = /^\/api\/pier\/packs\/([^/]+)\/bill-of-lading\.pdf$/.exec(url.pathname);
       if (freightBol) {
-        return await freightBillOfLading(s, get(s, 'packs', freightBol[1]));
+        const pack = s.packs.find(pack => pack.id === freightBol[1]);
+        if (!pack) throw new Problem('NOT_FOUND', 'Pack not found.', null, 404);
+        return await freightBillOfLading(s, pack);
       }
       const packingSlip = /^\/api\/pier\/orders\/([^/]+)\/packing-slip$/.exec(url.pathname);
       if (packingSlip) {
@@ -729,7 +730,7 @@ export async function pierResponse(
       if (error instanceof Problem) await refusedScan(env.DB, actor, commandId, type, payload, error.code, await load(env.DB));
       throw error;
     }
-    if (outcome && ['shipping.freight.pack', 'shipping.freight.save'].includes(type)) return reply(outcome);
+    if (outcome && ['shipping.freight.pack', 'shipping.freight.discardDraft', 'shipping.freight.save'].includes(type)) return reply(outcome);
     if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
     if(outcome && ['quote.send','order.confirm','print.send'].includes(type)) await deliverDocument(env,actor,outcome.result.id);
     if (outcome && type === 'print.send' && outcome.result.kind === 'purchase-order') await deliverCorrespondence(env, new Date().toISOString(), outcome.result.id, actor);

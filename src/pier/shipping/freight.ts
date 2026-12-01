@@ -53,6 +53,12 @@ export async function freightCommand(c: Context, type: string, p: any): Promise<
 
   if (c.s.shippingJobs.some(job => job.packId === pack.id))
     fail('SHIPPING_EXISTS', 'This pack already has parcel shipping records.');
+  if (type === 'shipping.freight.discardDraft') {
+    if (freight || !pack.palletManifest) fail('FREIGHT_STATE', 'Only an unquoted pallet manifest can be discarded.');
+    delete pack.palletManifest;
+    pack.version++;
+    return pack;
+  }
   if (pack.privacyErasedAt) fail('FREIGHT_STATE', 'This freight record was erased.');
   if (type === 'shipping.freight.pack') {
     if (freight) fail('FREIGHT_STATE', 'The owner must review manifest changes after saving the quote.');

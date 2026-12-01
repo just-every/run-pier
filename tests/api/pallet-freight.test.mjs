@@ -45,7 +45,11 @@ test('SHIP-002 saves and prints a two-pallet freight quote before confirming pic
   await act('pack', { ...draft, pallets: [pallets[0], { ...pallets[1], cartons: [2] }] }, { error: 'PALLET_CARTONS' });
   await act('pack', { ...draft, pallets: [pallets[0]] }, { error: 'PALLET_CARTONS' });
   await act('pack', { ...draft, pallets: [{ ...pallets[0], weight: '4.99' }, pallets[1]] }, { error: 'PALLET_WEIGHT' });
-  const planned = await act('pack', draft, { commandId: 'freight-manifest' });
+  const withDraft = await act('pack', draft);
+  await act('discardDraft', { packId: pack.id, version: pack.version }, { error: 'STALE' });
+  const discarded = await act('discardDraft', { packId: pack.id, version: withDraft.version });
+  assert.equal(discarded.palletManifest, undefined);
+  const planned = await act('pack', { ...draft, version: discarded.version }, { commandId: 'freight-manifest' });
   assert.deepEqual(planned.palletManifest.pallets, pallets);
   await act('pickup', { packId: pack.id, version: planned.version }, { error: 'FREIGHT_STATE' });
   const ownerSave = (parts, opts) => h.command('shipping.freight.save', { ...quote, version: planned.version, ...parts }, opts);
@@ -61,6 +65,7 @@ test('SHIP-002 saves and prints a two-pallet freight quote before confirming pic
   assert.equal(saved.palletFreight.cartonWeight, '7.5');
   assert.equal(saved.palletFreight.pickedUpAt, null);
   assert.equal(saved.palletManifest, undefined);
+  await act('discardDraft', { packId: pack.id, version: saved.version }, { error: 'FREIGHT_STATE' });
   for (const door of ['/api/pier/state', '/api/pier/scope-export']) {
     const response = await h.request(door, { as });
     assert.equal(response.status, 200);
@@ -74,6 +79,10 @@ test('SHIP-002 saves and prints a two-pallet freight quote before confirming pic
   assert.equal((await h.request(path, { as })).status, 403);
   assert.equal((await h.request(`/api/pier/sales-documents/${saved.freightBolId}.pdf`, { as })).status, 403);
   const freightPickup = { packId: pack.id, version: saved.version };
+  const other = await installation();
+  t.after(() => other.close());
+  assert.equal((await other.request(path)).status, 404, 'another installation cannot read this bill of lading');
+  await other.command('shipping.freight.pickup', freightPickup, { error: 'NOT_FOUND' });
   await act('pickup', { ...freightPickup, version: pack.version }, { error: 'STALE' });
   await h.command('shipping.prepare', { packId: pack.id, carton: 1, address: destination, email: 'buyer@example.test' }, { error: 'FREIGHT_STATE' });
   await h.command('pack.dispatch', { ...payload, shipmentReference: 'DIRECT-PACK' }, { error: 'FREIGHT_PICKUP' });
@@ -115,6 +124,10 @@ test('SHIP-002 saves and prints a two-pallet freight quote before confirming pic
   assert.equal(state.movements.length, before.movements.length + 1);
   assert.equal(state.positions.find(position => position.locationId === b.source.id).quantity, '1');
   assert.equal(state.reservations.filter(reservation => reservation.orderId === order.id).length, 0);
+  const date = state.shipments[0].createdAt.slice(0, 10);
+  const report = await h.request(`/api/pier/dispatch-summary?date=${date}&timeZone=UTC&warehouse=North`);
+  assert.equal(report.status, 200);
+  assert.deepEqual((await report.json()).byCarrier.map(row => [row.carrier, row.shipments, row.cutoff]), [[quote.carrier, 1, null]]);
   assert.deepEqual(await (await h.request(path)).arrayBuffer(), initialPdf);
   const preview = await (await h.request(`/api/pier/privacy?kind=customer&subjectId=${b.customer.id}`)).json();
   assert.equal(preview.allowed, true);

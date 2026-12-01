@@ -960,7 +960,7 @@ Core · target · **partial** · From SHIP-001
 1. Build a two-pallet LTL shipment with freight class and liftgate, take quotes through each named freight platform, book one, print the BOL and pallet labels and record the PRO number.
 2. The order is not shipped until pickup is confirmed, dispatch then posts once, tracking updates reach the customer, and a freight invoice above the quote enters review.
 
-**Evidence.** `tests/api/pallet-freight.test.mjs` covers a warehouse-scoped two-pallet carton manifest and pickup, an owner-only USD quote and retained pre-pickup VICS PDF, freight class, liftgate, PRO, unchanged stock and reservations before pickup, once-only dispatch, and customer erasure. `tests/browser/pallet-freight.spec.ts` exercises the Shipping page, PDF and pickup with a signed-in owner at 1440px and 390px. [Shipping](docs/shipping.md)
+**Evidence.** `tests/api/pallet-freight.test.mjs` covers a warehouse-scoped two-pallet carton manifest and pickup, an owner-only USD quote and retained pre-pickup VICS PDF, freight class, liftgate, PRO, unchanged stock and reservations before pickup, once-only dispatch, installation isolation, and customer erasure. `tests/browser/pallet-freight.spec.ts` exercises owner quoting and printing at 1440px and 390px, with warehouse manifest preparation and pickup at 390px. `tests/portable.mjs` compares the freight records and reprints the same PDF after a fresh installation restore. [Shipping](docs/shipping.md)
 **Gap.** Freightview and Freightquote quoting and booking, pallet SSCC labels, retailer routing and 856 pallet structure, customer freight tracking, freight-invoice reconciliation, and physical pickup and printer acceptance remain pending.
 
 #### ACCOUNT-001 — Two-way QuickBooks Online reconciliation

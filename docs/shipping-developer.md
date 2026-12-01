@@ -32,8 +32,9 @@ rendered with that pack and template version. The owner can reprint it at
 `GET /api/pier/packs/{packId}/bill-of-lading.pdf`. Physical warehouse views
 include the manifest and pickup particulars. `shipping.freight.pickup` takes
 the pack ID and version and returns the pack linked to its shipment.
-Retrying a completed pickup returns
-the existing shipment link. `tests/api/pallet-freight.test.mjs` covers the
+Retrying a completed pickup returns the existing shipment link.
+`shipping.freight.discardDraft` takes the pack ID and version and clears an
+unquoted manifest. `tests/api/pallet-freight.test.mjs` covers the
 authenticated Worker/D1 flow, warehouse access, the generated PDF and the
 stock and reservation effects of repeated pickup.
 

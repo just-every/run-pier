@@ -34,12 +34,17 @@ export function dispatchSummary(s: State, date: string, timeZone: string, wareho
   try { localDate(new Date().toISOString(), timeZone); } catch { fail("TIME_ZONE", "Choose a time zone such as America/Chicago."); }
   const board = dispatchBoard(s, date, warehouse, now, localDate, localTime);
   const inWarehouse = (id: string) => !warehouse || orderWarehouse(s, s.orders.find(o => o.id === id)!) === warehouse;
-  const shipments = s.shipments.filter((x) => localDate(x.createdAt, timeZone) === date && inWarehouse(x.orderId));
-  const carrierOf = (x: Row) => s.carriers.find((c) => c.id === (x.carrierId ?? s.orders.find((o) => o.id === x.orderId)?.carrierId));
+  const shipments = s.shipments.filter((x) => localDate(x.createdAt, timeZone) === date &&
+    (x.palletFreight && warehouse ? x.warehouse === warehouse : inWarehouse(x.orderId)));
+  const carrierOf = (x: Row) => {
+    const scheduled = s.carriers.find((c) => c.id === (x.carrierId ?? s.orders.find((o) => o.id === x.orderId)?.carrierId));
+    return !x.palletFreight || scheduled?.name === x.palletFreight.carrier ? scheduled : undefined;
+  };
   const groups = new Map<string, any>();
   for (const x of shipments) {
-    const carrier = carrierOf(x), key = carrier?.id ?? "none", at = localTime(x.createdAt, timeZone);
-    const g = groups.get(key) ?? { carrierId: carrier?.id ?? null, carrier: carrier?.name ?? "No carrier pickup", dock: carrier?.dock ?? "—", cutoff: carrier?.cutoff ?? null, orders: new Set<string>(), shipments: 0, cartons: 0, units: 0n, late: 0, lastAt: "" };
+    const carrier = carrierOf(x), freightCarrier = x.palletFreight?.carrier;
+    const key = carrier?.id ?? (freightCarrier ? `freight:${freightCarrier}` : "none"), at = localTime(x.createdAt, timeZone);
+    const g = groups.get(key) ?? { carrierId: carrier?.id ?? null, carrier: carrier?.name ?? freightCarrier ?? "No carrier pickup", dock: carrier?.dock ?? "—", cutoff: carrier?.cutoff ?? null, orders: new Set<string>(), shipments: 0, cartons: 0, units: 0n, late: 0, lastAt: "" };
     g.orders.add(x.orderId);
     g.shipments++;
     g.cartons += x.cartons ?? 0;

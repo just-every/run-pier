@@ -89,5 +89,6 @@ export function FreightRecord({ pack, state, run, busy }: ShippingProps & { pack
       {editable && <p className="muted">Confirm after the carrier takes the pallets. This posts the shipment and consumes its reserved stock.</p>}
     </>}
     {editable && !pack.privacyErasedAt && (owner || !freight) && <FreightForm key={`${pack.id}:${pack.version}`} pack={pack} owner={owner} run={run} busy={busy} />}
+    {editable && pack.palletManifest && <div className="actions"><button disabled={busy} onClick={() => run('shipping.freight.discardDraft', { packId: pack.id, version: pack.version })}>Discard pallet draft</button></div>}
   </section>
 }
