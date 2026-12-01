@@ -75,14 +75,21 @@ export function createWooCommerceAdapter(config: ChannelConfig): Adapter {
       }
       return orders
     },
-    async stock(listing, quantity) {
+    async stock(listing, quantity, admission) {
       const match = /^(\d+)(?::(\d+))?$/.exec(listing.externalId)
       if (!match) throw new Error('Invalid WooCommerce listing identity')
       const path = match[2] ? `products/${match[1]}/variations/${match[2]}` : `products/${match[1]}`
       const count = stockQuantity(quantity)
-      const { body } = await request(new URL(path, root), { method: 'PUT', headers, body: JSON.stringify({ manage_stock: true, stock_quantity: count }) }, 'WooCommerce stock update')
+      const url = new URL(path, root), expectedId = match[2] ?? match[1]
+      if (admission) {
+        const current = object((await request(url, { headers }, 'WooCommerce stock readback')).body)
+        if (id(current.id) !== expectedId) throw new Error('WooCommerce returned a different listing identity')
+        if (current.manage_stock === true && current.stock_quantity === count) return
+        await admission.beforeWrite()
+      }
+      const { body } = await request(url, { method: 'PUT', headers, body: JSON.stringify({ manage_stock: true, stock_quantity: count }) }, 'WooCommerce stock update')
       const result = object(body)
-      if (id(result.id) !== (match[2] ?? match[1]) || result.manage_stock !== true || result.stock_quantity !== count) {
+      if (id(result.id) !== expectedId || result.manage_stock !== true || result.stock_quantity !== count) {
         throw new Error('WooCommerce did not confirm the requested listing stock quantity')
       }
     },

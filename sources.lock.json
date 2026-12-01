@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "183fa1ffd12d16efa5f3b43505db64c0459ee3977e5c48122157a0a6a329c8c8",
+      "sha256": "23ad1ee054fc63e3f3d4f84ff20d0ada987cf71e08a76731a279c997392690f4",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3588fdb3e00e6c7297b6ed3bcc15e956bcae9758254ff3e82d73b20d4ad3a0c3",
+      "sha256": "39adc96efa5d43a5920818f021d8ba4189217d0996a8a6bc8f5ce7e9cb32b454",
       "executable": false
     },
     "DEMO.md": {
@@ -407,7 +407,7 @@
       "executable": false
     },
     "docs/channels.md": {
-      "sha256": "d57e5d5d357dffd40e81a22e6a6b6a4f046cd7776ba3cf3713a8a53b0b9a59bf",
+      "sha256": "8e542bb7e6bb6aacbe770bc244c13c73f62601f85c18ab064320e0cf817229fa",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -3471,7 +3471,7 @@
       "executable": false
     },
     "src/pier/api.ts": {
-      "sha256": "c5fe501f983edbc0572b5a005013cdb96490de892858cb857ef44b26d041e89e",
+      "sha256": "0cc1f435ef9d94c3f517f06c8ea908c0d67990de5d8aeea0f3822bde7aee4052",
       "executable": false
     },
     "src/pier/audit.ts": {
@@ -3595,7 +3595,7 @@
       "executable": false
     },
     "src/pier/channels/adapters/amazon.ts": {
-      "sha256": "e3848d15bb0f680aaaf6e1c8beb75814ad70f9563c1dcbecaed2c6197d701aa4",
+      "sha256": "be0d6e45182f4bc260439c1ff980837ea12541ff0a0c798d7fdedc1f50e37562",
       "executable": false
     },
     "src/pier/channels/adapters/http.ts": {
@@ -3627,7 +3627,7 @@
       "executable": false
     },
     "src/pier/channels/adapters/woocommerce.ts": {
-      "sha256": "4421a8474825fb86e7307510390afd3e1432eee62a6d1310bf544d8d749bc25e",
+      "sha256": "cc74e4ace1a5285f6c5ddc71d5c143d41a9900b188b60850d1e7ccde8fe5bb17",
       "executable": false
     },
     "src/pier/channels/availability.ts": {
@@ -3635,7 +3635,7 @@
       "executable": false
     },
     "src/pier/channels/commands.ts": {
-      "sha256": "05ab94144d558876c43950c9914c9b37865d2e0d28d680f278bfbcc9bbd1f0fa",
+      "sha256": "c7bc80d7167899cec62ef794d1520402e055cccf1beaaa2e7867b406d3f6ad7f",
       "executable": false
     },
     "src/pier/channels/publications.ts": {
@@ -3655,7 +3655,7 @@
       "executable": false
     },
     "src/pier/channels/sync.ts": {
-      "sha256": "981a90598dc2f165debee10b2ef31b8635cac837c6454bb5d9c5d532fe384521",
+      "sha256": "cdc9c3b6ca8817d32699eef0d0eb3aa4acab0847d75e58934d72417886b1fdc3",
       "executable": false
     },
     "src/pier/channels/webhook.ts": {
@@ -4723,7 +4723,7 @@
       "executable": false
     },
     "src/ui/channels/listings.tsx": {
-      "sha256": "f5e2d7287b2d973c2373b8c71f4053e1cbf28cd21bb388741275fdb7535d691b",
+      "sha256": "845173f2aa950d340789cdb59f8b1acd059c5f5725859a818324bc34f5a97d31",
       "executable": false
     },
     "src/ui/channels/marketplaces.ts": {
@@ -4731,11 +4731,11 @@
       "executable": false
     },
     "src/ui/channels/model.ts": {
-      "sha256": "10629ff701cedb195b8d03258478da92428d0a39775d26eb32f81df85a2cf27a",
+      "sha256": "2c66c4d39de91da91b964cab98949733760457fa2c55118fa2aafdf9a6ac1e92",
       "executable": false
     },
     "src/ui/channels/orders.tsx": {
-      "sha256": "f1a3cec1d4aaf84350f36a78dbce3d2bb6d155bd93d0b894d54025c6d160d6ad",
+      "sha256": "8b44671075bccb48f17db15b735230fa232407052c0a1c76806bb467310ad352",
       "executable": false
     },
     "src/ui/channels/provider-cost.tsx": {
@@ -5135,7 +5135,7 @@
       "executable": false
     },
     "src/ui/style/channels.css": {
-      "sha256": "3f57bad75bea1b32cb932487e87ce7296b2be4ce64eed9af9fa9ff888dad81fd",
+      "sha256": "13395c55fea27baec1c704363e25a0cb2f7dd674666f84e312f704c4c724d7e0",
       "executable": false
     },
     "src/ui/style/controls.css": {
@@ -5247,7 +5247,7 @@
       "executable": false
     },
     "tests/api/channels.test.mjs": {
-      "sha256": "ccbf23f7c1a3dcb4d34dfc3a1a07be27bf47c4f7416b46d0926f847d7308b0a6",
+      "sha256": "b0952b9136ca0d1a4c525dfb95b460a72c55d0af56d4ae0a4671436fe8e3c49f",
       "executable": false
     },
     "tests/api/costing.test.mjs": {

@@ -16,7 +16,25 @@ export type Listing = RecordData & {
 }
 export type ChannelOrder = RecordData & {
   channelId: string; externalId: string; reference: string; orderId: string | null
-  reservedAt?: string | null; problem?: string | null
+  reservedAt?: string | null; problem?: string | null; diagnoses?: OrderDiagnosis[]
+}
+type StockEvidence = {
+  target: { locationId: string | null; warehouses: string[]; quantity: string } | null
+  accepted: { id: string | null; quantity: string; acceptedAt: string } | null
+  updateProblem: { id: string | null; at: string; message: string } | null
+}
+export type OrderDiagnosis = {
+  orderLineId: string; itemId: string; requested: string; reserved: string; backorder: string
+  cause: 'stale-availability' | 'stock-shortage' | 'routing' | 'unconfirmed'
+  mapping: { listingId: string; externalId: string; sku: string; matchedBy: string | null } | null
+  reservations: { id: string; itemId: string; locationId: string; quantity: string }[]
+  competingReservations: { id: string; orderId: string; locationId: string; quantity: string }[]
+  intake: (StockEvidence & { backorder: string }) | null
+  current: StockEvidence | null
+  resync: { channelOrderId: string; orderLineId: string; listingId: string; locationId: string | null; quantity: string; reviewKey: string } | null
+}
+export function listingAnchor(listingId: string, locationId?: string | null) {
+  return `channels/listing-${listingId}${locationId ? `-${locationId.replaceAll('/', '-')}` : ''}`
 }
 export type Hold = RecordData & {
   itemId: string; warehouse: string; quantity: string; reason: string; releasedAt?: string

@@ -55,14 +55,17 @@ export function createAmazonAdapter(config: ChannelConfig): Adapter {
       unique(orders, order => order.externalId)
       return orders
     },
-    async stock(listing, quantity) {
+    async stock(listing, quantity, admission) {
       const count = stockQuantity(quantity)
       const path = `/listings/2021-08-01/items/${encodeURIComponent(sellerId)}/${encodeURIComponent(listing.externalId)}`
       const item = await api(path, { marketplaceIds: marketplaceId, includedData: 'summaries,fulfillmentAvailability' })
       if (item.sku !== listing.externalId) throw new Error('Amazon returned a different listing identity')
       const summary = marketplaceSummary(item, marketplaceId)
       const availability = array(item.fulfillmentAvailability, 'Amazon fulfillment availability').map(entry => object(entry))
-      if (!availability.some(row => row.fulfillmentChannelCode === 'DEFAULT')) throw new Error('Amazon listing has no merchant-fulfilled inventory; FBA inventory cannot be published here')
+      const merchant = availability.find(row => row.fulfillmentChannelCode === 'DEFAULT')
+      if (!merchant) throw new Error('Amazon listing has no merchant-fulfilled inventory; FBA inventory cannot be published here')
+      if (admission && merchant.quantity === count) return
+      await admission?.beforeWrite()
       const result = await api(path, { marketplaceIds: marketplaceId }, 'PATCH', {
         productType: string(summary.productType, 'Amazon product type'),
         patches: [{ op: 'merge', path: '/attributes/fulfillment_availability', value: [{ fulfillment_channel_code: 'DEFAULT', quantity: count }] }],

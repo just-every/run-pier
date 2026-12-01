@@ -217,6 +217,91 @@ test('an owner chooses Shopify locations read from the platform without saving c
   for (const secret of [app.clientId, app.clientSecret, expectedToken]) assert.ok(!savedExport.includes(secret));
 });
 
+test('channel shortage diagnosis retains failed publication evidence and owner resync preserves reservations', async t => {
+  const edge = locationEdge(), h = await installation({ outboundService: request => edge.outbound(request) });
+  t.after(() => h.close());
+  const north = 'gid://shopify/Location/1', south = 'gid://shopify/Location/2';
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '10'), '10');
+  await receive(h, { ...b, source: b.destination }, await buy(h, b, '2'), '2');
+  let channel = await h.command('channel.save', { name: 'Shopify inventory', provider: 'shopify', baseUrl: 'https://shop.example.test', warehouse: 'North', enabled: false,
+    credentials: { accessToken: 'synthetic-inventory', locationId: north } });
+  let rule = await h.command('routing.save', { source: `channel:${channel.id}`, mode: 'channel-location', shortage: 'hold',
+    locations: { [north]: ['North'], [south]: ['South'] } });
+  rule = await h.command('routing.preview', { ruleId: rule.id, version: rule.version });
+  await h.command('routing.activate', { ruleId: rule.id, version: rule.version });
+  channel = await h.command('channel.save', { ...channel, enabled: true });
+  const listing = (await h.state()).channelListings.find(row => row.channelId === channel.id);
+  const accepted = listing.publicationLocations.find(row => row.locationId === north).publication;
+  assert.equal(accepted.quantity, '10');
+  assert.equal(edge.inventory.get(south), 2);
+
+  edge.reject.add(north);
+  const competing = await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '8' }] });
+  const failed = (await h.state()).channelListings.find(row => row.id === listing.id).publicationLocations.find(row => row.locationId === north).publication;
+  assert.equal(failed.status, 'uncertain');
+  assert.equal(failed.quantity, '2');
+  assert.equal(edge.inventory.get(north), 10);
+  const page = nodes => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
+  const addOrder = (id, name, location, quantity) => edge.orders.push({
+    id: `gid://shopify/Order/${id}`, name, closed: false, cancelledAt: null, displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED',
+    currencyCode: 'USD', customer: { displayName: 'Test buyer' },
+    fulfillmentOrders: page([{ assignedLocation: { location: { id: location } } }]),
+    lineItems: page([{ id: `gid://shopify/LineItem/${id}`, sku: 'BOLT', requiresShipping: true, unfulfilledQuantity: quantity,
+      originalUnitPriceSet: { shopMoney: { amount: '2', currencyCode: 'USD' } } }]),
+  });
+  addOrder(301, 'Stale order', north, 4);
+  addOrder(302, 'Ordinary shortage', south, 3);
+  await h.command('channel.sync', {});
+  const before = await h.state();
+  const staleOrder = before.channelOrders.find(row => row.reference === 'Stale order');
+  const [stale] = staleOrder.diagnoses;
+  const [ordinary] = before.channelOrders.find(row => row.reference === 'Ordinary shortage').diagnoses;
+  assert.equal(stale.cause, 'stale-availability');
+  assert.deepEqual(stale.mapping, { listingId: listing.id, externalId: listing.externalId, sku: 'BOLT', matchedBy: 'SKU' });
+  assert.deepEqual([stale.requested, stale.reserved, stale.backorder], ['4', '2', '2']);
+  assert.deepEqual([stale.intake.accepted.id, stale.intake.accepted.quantity, stale.intake.target.quantity, stale.intake.updateProblem.id], [accepted.id, '10', '2', failed.id]);
+  assert.deepEqual(stale.reservations.map(row => [row.id, row.quantity]), before.reservations.filter(row => row.orderId === staleOrder.orderId).map(row => [row.id, '2']));
+  assert.deepEqual(stale.competingReservations.map(row => [row.orderId, row.quantity]), [[competing.id, '8']]);
+  assert.equal(stale.current.target.quantity, '0');
+  assert.equal(ordinary.cause, 'stock-shortage');
+  assert.equal(ordinary.intake.accepted.quantity, ordinary.intake.target.quantity);
+  assert.equal(ordinary.resync, null);
+  assert.deepEqual([stale.resync.listingId, stale.resync.locationId, stale.resync.quantity], [listing.id, north, '0']);
+
+  const { channelOrderId, orderLineId, reviewKey } = stale.resync;
+  const approval = { channelOrderId, orderLineId, reviewKey };
+  const calls = edge.mutations.length;
+  const viewer = await h.request('/auth/dev/enter?as=member', { headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(viewer.status, 303);
+  const memberCookie = viewer.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  await h.command('channel.resync', approval, { as: memberCookie, error: 'FORBIDDEN' });
+  await h.command('channel.resync', { ...approval, reviewKey: 'old evidence' }, { error: 'CHANNEL_REVIEW' });
+  assert.equal(edge.mutations.length, calls);
+
+  addOrder(303, 'Unread remote order', south, 1);
+  edge.reject.delete(north);
+  const commandId = 'channel-oversell-resync-test';
+  const repaired = await h.command('channel.resync', approval, { commandId });
+  assert.equal(repaired.channels[0].published, 1);
+  assert.deepEqual(edge.mutations.slice(calls).map(row => [row.locationId, row.quantity]), [[north, 0]]);
+  const after = await h.state();
+  for (const kind of ['orders', 'reservations', 'movements', 'shipments', 'channelHolds']) assert.deepEqual(after[kind], before[kind], kind);
+  assert.equal(after.channelOrders.length, before.channelOrders.length, 'a listing resync does not ingest orders');
+  const [diagnosed] = after.channelOrders.find(row => row.id === staleOrder.id).diagnoses;
+  assert.equal(diagnosed.cause, 'stale-availability');
+  assert.deepEqual(diagnosed.intake, stale.intake);
+  assert.equal(diagnosed.current.accepted.quantity, '0');
+  assert.equal(diagnosed.resync, null);
+  await h.command('channel.resync', approval, { commandId });
+  assert.equal(edge.mutations.length, calls + 1);
+  await h.command('channel.resync', approval, { error: 'CHANNEL_REVIEW' });
+  await h.restart();
+  assert.deepEqual((await h.state()).channelOrders.find(row => row.id === staleOrder.id).diagnoses, [diagnosed]);
+  const audit = await (await h.request(`/api/pier/audit?connectorId=${channel.id}`)).json();
+  assert.ok(audit.some(event => event.commandId === commandId && event.outcome === 'accepted' && event.approval?.documentId === staleOrder.id));
+});
+
 
 test('owner routing versions choose zones, shortage policy, reroute and net channel publication without FBA stock', async t=>{
   const remote=[],publications=[];

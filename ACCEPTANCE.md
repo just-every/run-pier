@@ -1353,8 +1353,8 @@ Core · push-further · **partial** · Rules D-2
 2. The agent cites the conflicting records, proposes repair and customer options and, under the held policy, executes only the changes a person approved.
 3. A refund a person declines is not sent; closure requires corrected channel availability, real fulfillment/count evidence and reconciled accounting.
 
-**Evidence.** `src/pier/orders.ts`; `src/pier/proposals.ts`
-**Gap.** Reservation evidence and reviewed reallocation only; connector correlation/repair and ledger closure absent
+**Evidence.** `src/pier/orders.ts`; `src/pier/proposals.ts`; `src/pier/channels/oversell.ts`; `src/ui/channels/orders.tsx`; `tests/api/channels.test.mjs` — “channel shortage diagnosis retains failed publication evidence and owner resync preserves reservations” distinguishes stale Shopify availability after a failed update from ordinary shortage, links the listing and bin reservations, and verifies an owner-approved listing/location resync without changing reservations, movements or orders. [Sales channels](docs/channels.md).
+**Gap.** 3PL snapshots, missed-event correlation, customer and warehouse options, declined refunds, and fulfillment and ledger closure remain open. Live provider acceptance remains open.
 
 #### AGENT-005 — Prove cutover and reconciliation
 
