@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 — 2026-12-01
+
+Use the application name saved during setup (`src/branding.json`) in Pier's signed-in header, page titles, and agent door. Long names wrap cleanly on phones while keeping Dev/Demo labels visible. Pins `@runeditrun/rer` 0.2.163 and applies Base's agent-door admission fix. No database migrations are added.
+
 ## 0.1.3 — 2026-11-30
 
 A company's own agent can now connect to Pier: the agent door reads stock positions and answers Pier's live stock questions under the sponsor's current role, with company policy, Pause, audit and idempotency. Adds migrations 0024 to 0028; no shipped migration changes.

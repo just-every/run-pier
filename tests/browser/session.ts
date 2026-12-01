@@ -11,5 +11,11 @@ export async function ownerEntry(page: Page) {
     await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
     await page.waitForURL(url => url.pathname === '/app')
   }
+  const brand = process.env.PIER_BRAND_NAME
+  if (brand) {
+    await expect(page.locator('.topbar .wordmark [data-rer-name]')).toHaveText(brand)
+    const title = await page.title()
+    expect(title.includes(brand) && !title.includes('Pier')).toBe(true)
+  }
   return origin
 }

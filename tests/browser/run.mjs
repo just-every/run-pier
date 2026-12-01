@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -17,9 +17,12 @@ try {
   await freshCopy(workspace, root)
   prepared = true
   const port = await freePort()
-  await command(join(root, 'node_modules/.bin/rer'), ['setup', '--owner-email', 'owner@example.test', '--non-interactive', '--port', String(port)], root)
+  const brandName = process.env.PIER_BRAND_NAME || 'Ashgrove Commercial Joinery & Design'
+  const answersPath = join(root, '.rer-setup-answers.json')
+  await writeFile(answersPath, JSON.stringify({ APP_NAME: brandName }), { mode: 0o600 })
+  await command(join(root, 'node_modules/.bin/rer'), ['setup', '--owner-email', 'owner@example.test', '--answers', '.rer-setup-answers.json', '--non-interactive', '--port', String(port)], root).finally(() => rm(answersPath, { force: true }))
   runtime = await startDev(root, port)
-  const output = await command(join(workspace, 'node_modules/.bin/playwright'), ['test', '--config', join(workspace, 'tests/browser/playwright.config.ts'), '--workers=1', ...process.argv.slice(2)], workspace, { PIER_BASE_URL: runtime.origin, PIER_OPEN: runtime.entry, PIER_SCREENSHOTS: screenshots, PIER_BROWSER_OUTPUT: evidence })
+  const output = await command(join(workspace, 'node_modules/.bin/playwright'), ['test', '--config', join(workspace, 'tests/browser/playwright.config.ts'), '--workers=1', ...process.argv.slice(2)], workspace, { PIER_BASE_URL: runtime.origin, PIER_OPEN: runtime.entry, PIER_SCREENSHOTS: screenshots, PIER_BROWSER_OUTPUT: evidence, PIER_BRAND_NAME: brandName })
   console.log(redact(output))
   console.log(`Real setup/dev and desktop/mobile UI journeys passed. Screenshots: ${screenshots}`)
 } catch (error) { failure = error; if (runtime) console.error(redact(runtime.output()).slice(-6000)) } finally {
