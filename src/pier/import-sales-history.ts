@@ -4,13 +4,17 @@ import { salesHistoryKind } from './import-layouts';
 import { sourcePromiseDate } from './import-normalize';
 import { decimal, fail, format, id, text, type Row, type State } from './model';
 
+export function historyLocalDate(at: number | Date, timezone: string) {
+  const parts = new Intl.DateTimeFormat('en', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
+  return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type)?.value).join('-');
+}
+
 export function historyPeriod(exportedAt: string, timezone: string, cutoffDate: unknown) {
   const exported = new Date(exportedAt);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(exportedAt) || !Number.isFinite(exported.getTime()))
     fail('HISTORY_CUTOFF', 'Enter an ISO export timestamp with a timezone for the history cutover.');
   sourcePromiseDate(exportedAt.slice(0, 10), undefined, 'export date');
-  const parts = new Intl.DateTimeFormat('en', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(exported);
-  const exportedDate = ['year', 'month', 'day'].map(type => parts.find(part => part.type === type)?.value).join('-');
+  const exportedDate = historyLocalDate(exported, timezone);
   const through = cutoffDate ? sourcePromiseDate(text(cutoffDate, 'History cutoff date'), undefined, 'history cutoff date') : exportedDate;
   if (through > exportedDate) fail('HISTORY_CUTOFF', 'The history cutoff date cannot be after the source export date.');
   const from = new Date(through);
@@ -27,10 +31,11 @@ export function normalizeHistory(kind: string, payload: Record<string, string>, 
   payload.date = sourcePromiseDate(payload.date ?? '', dateFormat, sale ? 'ship date' : 'credit date');
   if (payload.date < period.from || payload.date > period.through)
     fail('HISTORY_PERIOD', `Date is outside the reviewed history period (${period.from} through ${period.through}).`);
-  const quantity = decimal(sale ? payload.quantity : payload.quantity?.replace(/^-/, ''), true);
+  const rawQuantity = payload.quantity?.trim();
+  const quantity = decimal(sale ? rawQuantity : rawQuantity?.replace(/^-/, ''), true);
   payload.quantity = format(sale ? quantity : -quantity);
   for (const field of ['price', 'cost']) {
-    if (payload[field]?.trim()) payload[field] = format(decimal(payload[field]));
+    if (payload[field]?.trim()) payload[field] = format(decimal(payload[field].trim()));
     else delete payload[field];
   }
   if (payload.currency?.trim()) payload.currency = currencyCode(payload.currency, 'The source row');
@@ -54,7 +59,9 @@ export function postedSalesHistory(batch: Row): PostedHistory[] {
 }
 
 export function committedSalesHistory(state: State) {
-  return state.imports.filter(batch => batch.status === 'committed').flatMap(postedSalesHistory);
+  return state.imports.filter(batch => batch.status === 'committed').flatMap(batch =>
+    postedSalesHistory(batch).map(row => ({ ...row, timezone: batch.cutoffTimezone as string })),
+  );
 }
 
 /** History uses the import journal and exact source mappings, with no operational records. */
@@ -80,9 +87,10 @@ export function applySalesHistory(state: State, batch: Row, lookup: (kind: strin
     if (previous && previous.hash !== r.payloadHash)
       fail('HISTORY_CONFLICT', 'This source history ID already has different approved content. Check the original or undo its batch before replacing it.', { ...r.location, key: r.sourceId });
     const sale = p.saleKey ? bySource.get(identity('shippedSales', p.saleKey))?.history : undefined;
-    const itemId = sale?.itemId ?? lookup('items', p.itemKey);
-    const locationId = sale?.locationId ?? lookup('locations', p.locationKey);
-    const customerId = sale?.customerId ?? (p.customerKey ? lookup('parties', `customers:${p.customerKey}`) : undefined);
+    const mappedHistory = previous?.history ?? sale;
+    const itemId = mappedHistory?.itemId ?? (p.itemKey ? lookup('items', p.itemKey) : undefined);
+    const locationId = mappedHistory?.locationId ?? (p.locationKey ? lookup('locations', p.locationKey) : undefined);
+    const customerId = mappedHistory?.customerId ?? (p.customerKey ? lookup('parties', `customers:${p.customerKey}`) : undefined);
     const item = state.items.find(row => row.id === itemId);
     const location = state.locations.find(row => row.id === locationId && row.kind === 'bin');
     const customer = state.parties.find(row => row.id === customerId && row.kind === 'customer');
@@ -90,7 +98,7 @@ export function applySalesHistory(state: State, batch: Row, lookup: (kind: strin
     const priorCredits = sale ? credited.get(sale.id) ?? 0n : 0n;
     const reason = p.saleKey && !sale ? 'The linked shipped line is absent from this source company’s approved or staged history.'
       : !item || !location || !customer ? 'The item, ship-from bin or customer has no matching move-in mapping.'
-      : !p.saleKey && item.unit !== p.unit ? `The source unit does not match the item’s base unit (${item.unit}).`
+      : p.unit && item.unit !== p.unit ? `The source unit does not match the item’s base unit (${item.unit}).`
       : sale && p.date < sale.date ? 'The credit date precedes its shipment.'
       : sale && !previous && credit + priorCredits > decimal(sale.quantity) ? 'Linked credits would exceed the shipped quantity.'
       : undefined;

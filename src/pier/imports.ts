@@ -167,45 +167,49 @@ function preview(c: Context, b: Row) {
     candidate = scratch.imports.find((x) => x.id === b.id)!;
   try {
     const salesHistory = applyImport({ ...c, s: scratch }, candidate);
-    // Names for the ids this review shows: items, bins and parties staged here
-    // exist only in the preview, so the review carries what people read.
-    const named = new Map<string, string>([
-      ...scratch.items.map((i) => [i.id, `${i.name} · ${i.sku}`] as const),
-      ...scratch.locations.map((l) => [l.id, String(l.name)] as const),
-      ...scratch.parties.map((party) => [party.id, String(party.name)] as const),
-    ]);
-    const shownPositions = positions(scratch),
-      costEvidence = candidate.costEvidence ?? [];
-    const shownIds = new Set<string>([
-      ...shownPositions.flatMap((x) => [x.itemId, x.locationId]),
-      ...scratch.purchaseOrders.flatMap((po) => [
-        po.supplierId,
-        ...po.lines.map((l: any) => l.itemId),
-      ]),
-      ...costEvidence.flatMap((x: any) => [x.itemId, x.locationId]),
-    ]);
-    b.reconciliation = {
-      names: Object.fromEntries(
-        [...shownIds].filter((x) => named.has(x)).map((x) => [x, named.get(x)]),
-      ),
-      units: Object.fromEntries(
-        scratch.items.filter((i) => shownIds.has(i.id)).map((i) => [i.id, i.unit]),
-      ),
-      entityCounts: Object.fromEntries(
-        Object.keys(headers).map((k) => [
-          k,
-          b.source.records.filter((r: any) => r.kind === k).length,
+    if (b.moveIn?.historyOnly) {
+      b.reconciliation = { salesHistory };
+    } else {
+      // Names for the ids this review shows: items, bins and parties staged here
+      // exist only in the preview, so the review carries what people read.
+      const named = new Map<string, string>([
+        ...scratch.items.map((i) => [i.id, `${i.name} · ${i.sku}`] as const),
+        ...scratch.locations.map((l) => [l.id, String(l.name)] as const),
+        ...scratch.parties.map((party) => [party.id, String(party.name)] as const),
+      ]);
+      const shownPositions = positions(scratch),
+        costEvidence = candidate.costEvidence ?? [];
+      const shownIds = new Set<string>([
+        ...shownPositions.flatMap((x) => [x.itemId, x.locationId]),
+        ...scratch.purchaseOrders.flatMap((po) => [
+          po.supplierId,
+          ...po.lines.map((l: any) => l.itemId),
         ]),
-      ),
-      distinctSkus: new Set(scratch.items.map((i) => i.sku)).size,
-      positions: shownPositions,
-      remainingOrders: scratch.orders,
-      expectedReceipts: scratch.purchaseOrders,
-      costEvidence,
-      created: candidate.created,
-      unchangedRows: b.source.records.length - candidate.postedRows.length - (salesHistory?.filter(row => row.status === 'retained').length ?? 0),
-      ...(salesHistory ? { salesHistory } : {}),
-    };
+        ...costEvidence.flatMap((x: any) => [x.itemId, x.locationId]),
+      ]);
+      b.reconciliation = {
+        names: Object.fromEntries(
+          [...shownIds].filter((x) => named.has(x)).map((x) => [x, named.get(x)]),
+        ),
+        units: Object.fromEntries(
+          scratch.items.filter((i) => shownIds.has(i.id)).map((i) => [i.id, i.unit]),
+        ),
+        entityCounts: Object.fromEntries(
+          Object.keys(headers).map((k) => [
+            k,
+            b.source.records.filter((r: any) => r.kind === k).length,
+          ]),
+        ),
+        distinctSkus: new Set(scratch.items.map((i) => i.sku)).size,
+        positions: shownPositions,
+        remainingOrders: scratch.orders,
+        expectedReceipts: scratch.purchaseOrders,
+        costEvidence,
+        created: candidate.created,
+        unchangedRows: b.source.records.length - candidate.postedRows.length - (salesHistory?.filter(row => row.status === 'retained').length ?? 0),
+        ...(salesHistory ? { salesHistory } : {}),
+      };
+    }
     checkImportCapacity(c, scratch, b);
   } catch (e) {
     const detail = (e as any).details;

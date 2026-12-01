@@ -135,6 +135,12 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   });
   const history = { ...source, exportedAt: now, files: [credits, sales] };
   const stage = (input = history) => h.command('import.stage', input);
+  await h.db.prepare('CREATE TABLE history_sync_attempts (source TEXT NOT NULL)').run();
+  for (const source of ['book', 'channel']) {
+    await h.db.prepare(`CREATE TRIGGER history_observe_${source}_sync BEFORE INSERT ON pier_${source}_locks
+      BEGIN INSERT INTO history_sync_attempts VALUES ('${source}'); END`).run();
+  }
+  const syncAttempts = async () => (await h.db.prepare('SELECT source FROM history_sync_attempts').all()).results;
   const forecasts = async () => {
     const response = await h.request('/api/pier/replenishment');
     assert.equal(response.status, 200);
@@ -144,6 +150,13 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   const staged = await stage();
   const stagedAgain = await stage();
   assert.deepEqual(staged.moveIn.historyPeriod, { from: '2024-10-17', through: '2026-10-17' });
+  assert.deepEqual(Object.keys(staged.reconciliation), ['salesHistory']);
+  const missingMapping = structuredClone(history);
+  delete missingMapping.files[1].columns.date;
+  missingMapping.files[1].archivedColumns = { 'Ship Date': 'Test omits the shipment-date mapping.' };
+  const incomplete = await stage(missingMapping);
+  assert.ok(incomplete.errors.some(e => e.code === 'HISTORY_MAPPING' && e.field === 'date' && e.location.row === 1));
+  await h.command('import.review', { batchId: incomplete.id, version: incomplete.version, stage: 'mapped', reason: 'Missing mapped ship date' }, { error: 'IMPORT_ERRORS' });
   assert.ok(staged.reconciliation.salesHistory.some(r => r.sourceId === 'S6' && r.status === 'ready'));
   assert.deepEqual(staged.moveIn.excluded.map(r => r.location.row), [8, 9]);
   assert.deepEqual(staged.reconciliation.salesHistory.filter(r => r.status === 'retained').map(r => r.sourceId).sort(), ['C-orphan', 'S-unit', 'S-unknown']);
@@ -171,6 +184,7 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   assert.equal(posted.postedRows.length, 9);
   assert.equal(posted.approval.version, frozen.version);
   assert.equal(posted.postedRows.find(r => r.key === 'C1').history.saleId, posted.postedRows.find(r => r.key === 'S1').id);
+  assert.deepEqual(await syncAttempts(), []);
   await h.command('import.review', { batchId: stagedAgain.id, version: stagedAgain.version, stage: 'mapped', reason: 'Stale duplicate review' }, { error: 'STALE_IMPORT' });
 
   const east = await forecastAt(caps, 'East'), west = await forecastAt(caps, 'West'), eastOil = await forecastAt(oil, 'East');
@@ -191,6 +205,8 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   const policy = await h.command('replenishment.save', { ...reviewPolicy, stateVersion });
   assert.equal(Number(policy.reorderPoint), Math.ceil(expectedNet * 10 / 30) + 2);
   assert.deepEqual(policy.learnedApplication.importedHistoryIds.sort(), east.windows[0].importedHistoryIds);
+  assert.deepEqual((await syncAttempts()).map(r => r.source).sort(), ['book', 'channel']);
+  await h.db.prepare('DELETE FROM history_sync_attempts').run();
   const replay = await approve(await stage());
   assert.deepEqual(replay.postedRows, []);
   assert.equal((await forecastAt(caps, 'East')).observedSold, east.observedSold);
@@ -202,6 +218,9 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   assert.ok(changed.errors.some(e => e.code === 'HISTORY_CONFLICT'));
   const otherCompany = await stage({ ...history, namespace: 'other-company' });
   assert.equal(otherCompany.reconciliation.salesHistory.every(r => r.status === 'retained'), true);
+  const creditOnly = await stage({ ...history, namespace: 'other-company', files: [credits] });
+  assert.ok(creditOnly.reconciliation.salesHistory.every(r => r.status === 'retained' && /source company/.test(r.reason)));
+  assert.deepEqual((await approve(creditOnly)).postedRows, []);
   const deltaCSV = credits.csv.split('\n')[0] + '\nC-delta,S1,CR-20,2026-10-10,2\nC-excess,S1,CR-21,2026-10-11,100\n';
   const delta = await stage({ ...history, files: [{ ...credits, csv: deltaCSV }] });
   assert.match(delta.reconciliation.salesHistory.find(r => r.sourceId === 'C-excess').reason, /exceed/);
@@ -216,4 +235,42 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   const original = await h.request(`/api/pier/imports/${posted.id}/originals/${posted.source.artifacts.find(a => a.name === sales.name).sha256}`);
   assert.equal(await original.text(), sales.csv);
   await noOperationalWrites();
+  assert.deepEqual(await syncAttempts(), []);
+});
+
+test('Cin7 history uses the source calendar, retains optional fields, and rejects incompatible credit units', async t => {
+  const now = '2026-10-17T15:00:00Z'; // October 18 in the source company.
+  const h = await installation({ now }); t.after(() => h.close());
+  const openingInput = await fixture('cin7-core');
+  const opening = await freeze(h, await h.command('import.stage', openingInput));
+  await h.command('import.commit', { batchId: opening.id, version: opening.version });
+  const { items } = await h.state();
+  const caps = items.find(item => item.sku === 'CAP-B');
+  const history = await h.command('import.stage', {
+    ...openingInput, exportedAt: now, cutoffTimezone: 'Pacific/Auckland',
+    files: [{
+      name: 'shipments.csv', kind: 'shippedSales', blankBin: 'A1',
+      columns: { key: 'Line', orderKey: 'Order', customerKey: 'Buyer', warehouse: 'Warehouse', itemKey: 'Product', date: 'Ship day', quantity: 'Amount', unit: 'UOM' },
+      archivedColumns: { 'Source memo': 'Retained for source reconciliation.' },
+      csv: 'Line,Order,Buyer,Warehouse,Product,Ship day,Amount,UOM,Source memo\n'
+        + 's-old,SO-01,Cedar Workshop,East,CAP-B,2026-09-18,50,ea,Outside the 30-day window\n'
+        + 's-new,SO-02,Cedar Workshop,East,CAP-B,2026-10-18,12,ea,Kept with original\n',
+    }, {
+      name: 'credits.csv', kind: 'salesCredits',
+      columns: { key: 'Credit ID', saleKey: 'Line', date: 'Credit day', quantity: 'Amount', unit: 'UOM' },
+      csv: 'Credit ID,Line,Credit day,Amount,UOM\nc-new,s-new,2026-10-18,2,ea\nc-wrong,s-new,2026-10-18,1,case\n',
+    }],
+  });
+  assert.deepEqual(history.moveIn.historyPeriod, { from: '2024-10-18', through: '2026-10-18' });
+  assert.equal(history.moveIn.coverage.find(c => c.column === 'Source memo').disposition, 'retained only');
+  assert.equal(history.moveIn.sourceRows.find(r => r.mapped.key === 's-new').original['Source memo'], 'Kept with original');
+  assert.equal(history.source.records.find(r => r.sourceId === 'c-new').payload.unit, 'ea');
+  assert.match(history.reconciliation.salesHistory.find(r => r.sourceId === 'c-wrong').reason, /base unit/);
+  const frozen = await freeze(h, history);
+  await h.command('import.commit', { batchId: frozen.id, version: frozen.version });
+  const response = await h.request('/api/pier/replenishment');
+  assert.equal(response.status, 200);
+  const east = (await response.json()).find(f => f.itemId === caps.id && f.warehouse === 'East');
+  assert.equal(Number(east.observedSold), 12 - 2);
+  assert.equal(Number(east.windows.find(w => w.days === 90).sold), 50 + 12 - 2);
 });

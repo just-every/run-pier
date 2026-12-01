@@ -1,5 +1,5 @@
 import { componentQuantity } from './kits';
-import { committedSalesHistory } from './import-sales-history';
+import { committedSalesHistory, historyLocalDate } from './import-sales-history';
 import { decimal, format, SCALE, type Context } from './model';
 import { ceilDivide, signedQuantity, supplyPosition } from './replenishment-position';
 
@@ -32,15 +32,29 @@ export function sellThrough(c: Context, itemId: string, warehouse: string | stri
         .reduce((n, link) => n + decimal(link.quantity), 0n),
       shipmentId: shipment.id,
     })));
+  const localDays = new Map<string, { today: number; after: number }>();
   const imported = committedSalesHistory(c.s).filter(({ history }) =>
     history.itemId === itemId && included.has(warehouses.get(history.locationId)),
-  ).map(({ history }) => ({ at: Date.parse(history.date), quantity: signedQuantity(history.quantity), id: history.id }));
+  ).flatMap(({ history, timezone }) => {
+    let bounds = localDays.get(timezone);
+    if (!bounds) {
+      bounds = {
+        today: Date.parse(historyLocalDate(now, timezone)),
+        after: after ? Date.parse(historyLocalDate(Date.parse(after), timezone)) : -Infinity,
+      };
+      localDays.set(timezone, bounds);
+    }
+    const at = Date.parse(history.date);
+    return at > bounds.after && at <= bounds.today
+      ? [{ age: (bounds.today - at) / DAY, quantity: signedQuantity(history.quantity), id: history.id }]
+      : [];
+  });
   return [...new Set([30, 90, 365, selectedWindow])].sort((a, b) => a - b).map(days => {
     const from = Math.max(now - days * DAY, after ? Date.parse(after) : -Infinity);
     const inWindow = (o: { at: number }) => o.at > from && o.at <= now;
     const rows = observations.filter(o => inWindow(o) && o.quantity > 0n);
     const channelRows = channelObservations.filter(o => inWindow(o) && o.quantity > 0n);
-    const importedRows = imported.filter(inWindow);
+    const importedRows = imported.filter(row => row.age < days);
     const nativeShipped = rows.reduce((n, o) => n + o.quantity, 0n);
     const channelOrdered = channelRows.reduce((n, o) => n + o.quantity, 0n);
     const importedNet = importedRows.reduce((n, o) => n + o.quantity, 0n);

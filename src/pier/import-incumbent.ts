@@ -39,6 +39,16 @@ export function incumbentSource(p: any) {
       const allowed = moveInFields[file.kind];
       if (!allowed) fail('CSV_KIND', 'Choose the export content type.');
       const columns = file.columns ?? {}, constants = file.constants ?? {};
+      const hasMapping = (field: string) => !!(columns[field]?.trim() || constants[field]?.trim());
+      if (history) {
+        const required = file.kind === 'shippedSales'
+          ? ['key', 'orderKey', 'customerKey', 'date', 'itemKey', 'quantity', 'unit']
+          : ['key', 'saleKey', 'date', 'quantity'];
+        for (const field of required)
+          if (!hasMapping(field)) issue('HISTORY_MAPPING', `Supply a column or fixed value for history field “${field}”.`, { artifact: name, row: 1 }, field);
+        if (file.kind === 'shippedSales' && !hasMapping('locationKey') && !(hasMapping('warehouse') && (hasMapping('bin') || file.blankBin?.trim())))
+          issue('HISTORY_MAPPING', 'Map the ship-from bin key, or map a warehouse and supply its bin.', { artifact: name, row: 1 }, 'locationKey');
+      }
       for (const field of [...Object.keys(columns), ...Object.keys(constants)]) {
         if (!allowed.includes(field)) issue('MAPPING_FIELD', `Unknown target field ${field}.`, { artifact: name, row: 1 }, field);
         if (field in columns && field in constants) issue('MAPPING_FIELD', `Choose a column or a constant for ${field}, not both.`, { artifact: name, row: 1 }, field);
@@ -85,7 +95,7 @@ export function incumbentSource(p: any) {
           if (file.kind === 'items') {
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
           }
-          if (['positions', 'controls'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();
+          if (['positions', 'controls', 'shippedSales'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();
           if ((file.kind === 'positions' || file.kind === 'controls' || (file.kind === 'shippedSales' && (payload.warehouse || payload.bin))) && !payload.locationKey) {
             payload.locationKey = JSON.stringify([text(payload.warehouse, 'Warehouse'), text(payload.bin, 'Bin')]);
           }
