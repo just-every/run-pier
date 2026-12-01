@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "ffd5fadb298bd5164f3c6cff25bc0f4e9176386d28802f09d681c073ceddea5b",
+      "sha256": "d38e82f29b8e9f8754ce0b9d1064a74ba1b3c9f30540df36c8a2791dedcede02",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -515,7 +515,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "a3cc83fcd84657ca542d3bc51cefbf792ff75ffccfa6f5e2da34689ccc4d8f20",
+      "sha256": "5dd78f4e24f7398187e5f63dc409c2c0b92266521ad0f5aad47ccb0cf56cff7b",
       "executable": false
     },
     "docs/stall.md": {
@@ -3831,7 +3831,7 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "53349bcf9c0089fb7885c2fdbb0d839892a94630aec78f7057ef390796cf674a",
+      "sha256": "65ebf78239981db13739856c1645946e96f6c766113660c14155bf2d8cbbba59",
       "executable": false
     },
     "src/pier/import-kit.ts": {
@@ -3839,7 +3839,7 @@
       "executable": false
     },
     "src/pier/import-layouts.ts": {
-      "sha256": "34faffb5b056401213f6f216c7037175d0af34bc2801c822113f2d7fc55cc4fe",
+      "sha256": "f40dcf03009b411fa8d4fed184e62a845c3b8151128e07e486071cb1c5f2bfbf",
       "executable": false
     },
     "src/pier/import-normalize.ts": {
@@ -3847,11 +3847,15 @@
       "executable": false
     },
     "src/pier/import-presets.ts": {
-      "sha256": "fa7efe2ce646110ff35c60b3a478e200e2c26ffe05b6b06e59b52c889a72814d",
+      "sha256": "b53102ce6e24e71f3179835747dd2da11a5b0cb6643bf6fdcceb9d9317763cfd",
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
       "sha256": "e4a5e05b3963a8d7da3846e3e697fd3fa8cc579620d3f4e8b621e62a5c3b7d5a",
+      "executable": false
+    },
+    "src/pier/import-zoho.ts": {
+      "sha256": "3db88faa1c80a8a8ff2ed3923ed61e246df16ccb32d25b7ea6f6236d9661682e",
       "executable": false
     },
     "src/pier/imports.ts": {
@@ -4851,7 +4855,7 @@
       "executable": false
     },
     "src/ui/import-movein.tsx": {
-      "sha256": "fbf7e6bba3f6bed44e40415fb25873f2998b051bb3688f25e6f200b8572500fd",
+      "sha256": "118740d7429a6864f728f25a04ca74f49c92de126e2f329a2dc9aa880ef6237d",
       "executable": false
     },
     "src/ui/import-revision.tsx": {
@@ -4859,7 +4863,7 @@
       "executable": false
     },
     "src/ui/import-row-retention.tsx": {
-      "sha256": "c5d3c6c58f4ea65047b5e2e9e2ac6f9f1b05249195d6dde68d76ff9ff81aeb26",
+      "sha256": "89dc42c89d5296e1108d41a183f659b1bab5590eee9f5fd506bd892020146292",
       "executable": false
     },
     "src/ui/import-source.tsx": {
@@ -4867,7 +4871,7 @@
       "executable": false
     },
     "src/ui/import-summary.tsx": {
-      "sha256": "19437aa39057aa1afd549d6c0aaf60e0257f9d98487af924f95c5ed27a42fc91",
+      "sha256": "2a70d9c1668ba7fb2f09317f03f3a7b429bd8f208ac6d5dc84ced90c19a4cf5a",
       "executable": false
     },
     "src/ui/import-words.ts": {
@@ -5438,6 +5442,10 @@
       "sha256": "8e3cdf796f624d93983f6d5d6ab8de611edd54d2252d46f1db53f08a5404671c",
       "executable": false
     },
+    "tests/api/zoho-movein.test.mjs": {
+      "sha256": "d2dcbf4397d6140864f2e1675580fab0855555d80b6a561230933a7c79436824",
+      "executable": false
+    },
     "tests/browser/acceptance.mjs": {
       "sha256": "d7884f4e438bd324a65bb8a5befe6988a6d628cfbcb2aec7b05e4e2872ea6e11",
       "executable": false
@@ -5536,6 +5544,10 @@
     },
     "tests/browser/webhooks.spec.ts": {
       "sha256": "5fc6b24571026e2fb65baed0163348bf0dacb67af763db6759e80843b35e9bec",
+      "executable": false
+    },
+    "tests/browser/zoho-movein.spec.ts": {
+      "sha256": "2ec41e43c6a63da970f9627da1ca24880c98803acf75de85d59adbaee8f4646a",
       "executable": false
     },
     "tests/email-link.mjs": {
@@ -5788,6 +5800,10 @@
     },
     "tests/fixtures/movein/inflow/vendors.csv": {
       "sha256": "d42fa8f2d0599f785f33bfa810f02674f14c7794f304e3d0f88879cbe26cef14",
+      "executable": false
+    },
+    "tests/fixtures/movein/zoho-inventory/Items.csv": {
+      "sha256": "22cdb328ba86dd3a3ea42e3bb06701e05799dde5ff3fa03e11503cd661e2eb4d",
       "executable": false
     },
     "tests/fixtures/shipping/address.json": {

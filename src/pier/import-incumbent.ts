@@ -1,10 +1,10 @@
+import { validateZohoItem, zohoInventory } from './import-zoho';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
 import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
-import { validateZohoItem, zohoInventory } from './import-zoho';
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number } };
 export function incumbentSource(p: any) {
@@ -66,7 +66,6 @@ export function incumbentSource(p: any) {
         if (file.kind === 'archive') { excluded.push({ location, reason: text(file.archiveReason), original: row.values }); continue; }
         if (row.values['@record'] === 'PO') continue;
         try {
-          if (zohoCatalogue) validateZohoItem(row.values);
           if (mixed && row.values.Status !== '20') fail('OPEN_DOCUMENT', 'Only issued Fishbowl POs (Status 20) may become expected receipts.');
           if (mixed && row.values.POItemTypeID !== '10') fail('UNSUPPORTED_ROW', 'Only Fishbowl purchase item type 10 maps to an open stock purchase line. Retain other line types separately.');
           if (row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
@@ -81,6 +80,7 @@ export function incumbentSource(p: any) {
           const payload: Record<string, string> = { ...constants };
           for (const [field, column] of Object.entries(columns)) payload[field] = row.values[column] ?? '';
           if (file.kind === 'items') {
+            if (zohoCatalogue) validateZohoItem(row.values);
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
           }
           if (['positions', 'controls'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();

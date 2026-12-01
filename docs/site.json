@@ -131,7 +131,7 @@
           "slug": "move-in",
           "label": "Switch inventory systems",
           "file": "docs/move-in.md",
-          "summary": "Map Cin7 Core, inFlow or Fishbowl exports, compare independent bin totals and approve one reversible cutover."
+          "summary": "Import a Zoho Inventory catalogue or review opening stock from Cin7 Core, inFlow and Fishbowl."
         },
         {
           "slug": "moving-in",
