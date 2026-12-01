@@ -2,6 +2,25 @@
 
 Open **Floor → Shipping** (`/app#floor/shipping`) for parcel labels or manual pallet freight.
 
+## Parcels labelled outside Pier
+
+In **Floor → Pack**, mark the order packed, then save the carrier and tracking
+number from the external label on each applicable carton. Use the name printed
+on the label and keep any leading zeros in the tracking number. To remove an
+entry before dispatch, clear both fields and save. External tracking is available
+on packs without EasyPost shipping records.
+
+After staff confirm physical dispatch, the carton tracking appears under
+**Shipped from the pack station** and in **Shipments and returns** on the sales
+order. **Copy tracking notice** gives staff a customer-ready message for that
+shipment, including when the order ships in parts. Staff can paste it into their
+own message to the customer.
+
+The dispatch board shows an order as labeled once its remaining units are packed
+and each carton has a label. Recording external tracking does not confirm delivery.
+The full installation archive preserves the carton tracking. Native CSV cutover
+files carry remaining orders and omit shipment history, including carton tracking.
+
 ## Parcel labels
 
 Parcel setup works on an empty install.

@@ -51,7 +51,7 @@ export async function freightCommand(c: Context, type: string, p: any): Promise<
     return pack;
   }
 
-  if (c.s.shippingJobs.some(job => job.packId === pack.id))
+  if (pack.cartons.some((carton: Row) => carton.externalTracking) || c.s.shippingJobs.some(job => job.packId === pack.id))
     fail('SHIPPING_EXISTS', 'This pack already has parcel shipping records.');
   if (type === 'shipping.freight.discardDraft') {
     if (freight || !pack.palletManifest) fail('FREIGHT_STATE', 'Only an unquoted pallet manifest can be discarded.');

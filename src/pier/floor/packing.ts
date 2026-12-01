@@ -4,6 +4,7 @@ import { SCALE, min } from '../model';
 import {
   decimal,
   format,
+  fresh,
   get,
   text,
   fail,
@@ -15,6 +16,7 @@ import { orders } from "../orders";
 import { itemScan } from "./codes";
 import { reservedFor } from "./wave-coverage";
 import { zoneGroups } from './zone-picks';
+import { PARCEL_TRACKING_FIELD_LIMIT, type ExternalParcelTracking } from './parcel-tracking';
 
 // The pack step: units picked in a wave are scanned into numbered cartons, each
 // carton is weighed and measured by hand, and the order is marked packed. Only
@@ -44,7 +46,9 @@ function packOf(c: Context, p: any, create: boolean) {
 
 export function packing(c: Context, type: string, p: any, freightPickup = false): Row | undefined {
   const { w, pack } = packOf(c, p, type === "pack.scan");
-  if (type !== "pack.dispatch" && pack.status !== "packing") fail("PACK_STATE", "This order is already packed.");
+  if (type === "pack.dispatch" || type === "pack.tracking") {
+    if (pack.status !== "packed") fail("PACK_STATE", pack.status === "shipped" ? "This pack already shipped." : "Mark the order packed first.");
+  } else if (pack.status !== "packing") fail("PACK_STATE", "This order is already packed.");
   if (type === "pack.scan") {
     const hit = itemScan(c.s, p.code, "pack it");
     const lines = w.lines.filter((l: any) => l.orderId === pack.orderId && l.itemId === hit.item.id);
@@ -89,9 +93,24 @@ export function packing(c: Context, type: string, p: any, freightPickup = false)
     pack.packedAt = c.now;
     pack.packedBy = c.actor.id;
     if (contributions.length) pack.mergedZones = contributions.map(zone => zone.name);
+  } else if (type === "pack.tracking") {
+    if (pack.palletManifest || pack.palletFreight) fail('FREIGHT_STATE', 'This pack is assigned to pallet freight.');
+    fresh(pack, p.version);
+    const carton = pack.cartons.find((x: any) => x.number === Number(p.carton));
+    if (!carton) fail("CARTON", "Choose a carton on this order.");
+    if (c.s.shippingJobs.some(job => job.packId === pack.id)) fail("LABELS", "Use the Shipping records for this pack’s labels.");
+    const { carrier, trackingCode } = p;
+    const fields = [carrier, trackingCode];
+    if (fields.some(value => typeof value !== 'string' || value.length > PARCEL_TRACKING_FIELD_LIMIT || /[\p{Cc}\u2028\u2029]/u.test(value)))
+      fail("TRACKING", `Enter carrier and tracking number as single lines of up to ${PARCEL_TRACKING_FIELD_LIMIT} characters each.`);
+    const name = carrier.trim(), code = trackingCode.trim();
+    if (Boolean(name) !== Boolean(code)) fail("TRACKING", "Enter both the carrier and tracking number, or leave both blank to clear them.");
+    if (name) carton.externalTracking = { carrier: name, trackingCode: code };
+    else delete carton.externalTracking;
   } else if (type === "pack.dispatch") {
-    if (pack.status !== "packed") fail("PACK_STATE", pack.status === "shipped" ? "This pack already shipped." : "Mark the order packed first.");
     if ((pack.palletFreight || pack.palletManifest) && !freightPickup) fail('FREIGHT_PICKUP', 'Confirm pallet pickup in Shipping to dispatch these cartons.');
+    const labels = c.s.shippingJobs.filter(j => j.packId === pack.id);
+    if (labels.length && (labels.length !== pack.cartons.length || labels.some(j => !['labelled','delivered'].includes(j.status)))) fail('LABELS', 'Buy or reconcile every carton label before dispatching this carrier shipment.');
     const quantities = new Map<string, bigint>();
     for (const carton of pack.cartons) for (const l of carton.lines) quantities.set(l.orderLineId, (quantities.get(l.orderLineId) ?? 0n) + decimal(l.quantity));
     const order = get(c.s, 'orders', pack.orderId);
@@ -109,12 +128,14 @@ export function packing(c: Context, type: string, p: any, freightPickup = false)
       shipmentReference: text(p.shipmentReference, "Shipment reference"),
       lines: [...quantities].map(([orderLineId, q]) => ({ orderLineId, quantity: format(q) })),
     }, 'pack')!;
-    const labels = c.s.shippingJobs.filter(j => j.packId === pack.id);
-    if (labels.length && (labels.length !== pack.cartons.length || labels.some(j => !['labelled','delivered'].includes(j.status)))) fail('LABELS', 'Buy or reconcile every carton label before dispatching this carrier shipment.');
     if (labels.length) {
       shipment.tracking = labels.map(j => ({ carton: j.carton, trackingCode: j.trackingCode, trackingUrl: j.trackingUrl, providerShipmentId: j.providerShipmentId }));
       shipment.deliveryStatus = labels.every(j => j.status === 'delivered') ? 'delivered' : 'in_transit';
       for (const label of labels) { label.shipmentId = shipment.id; label.version++; }
+    } else {
+      const tracking: ExternalParcelTracking[] = pack.cartons.filter((carton: any) => carton.externalTracking)
+        .map((carton: any) => ({ source: 'external', carton: carton.number, ...carton.externalTracking }));
+      if (tracking.length) shipment.tracking = tracking;
     }
     shipment.packId = pack.id;
     shipment.waveId = w.id;

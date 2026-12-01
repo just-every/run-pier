@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { installation } from './harness.mjs';
+import { basics, buy, installation, receive } from './harness.mjs';
 import { shippingEdge } from './shipping-edge.mjs';
 
-import { destination, packedOrder } from './shipping-fixtures.mjs';
+import { destination, packedOrder, packUnit } from './shipping-fixtures.mjs';
 test('a short order comparison shows recorded freight for its rated carton only', async t => {
   const edge = shippingEdge(), h = await installation({ outboundService: edge.outbound });
   t.after(() => h.close());
@@ -39,6 +39,7 @@ test('packed order → verified rates → label → emailed tracking → deliver
   await h.command('sales.taxTable', { state: 'NV', rate: '8', reason: 'Reviewed origin rates', rules: { ...taxRules, basis: 'destination' } });
   await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed origin agreement', rules: { ...taxRules, basis: 'origin', originState: 'NV', originWarehouse: 'North' } });
   let job = await h.command('shipping.prepare', { packId: pack.id, carton: 1, address: destination, email: 'buyer@example.test' });
+  await h.command('pack.tracking', { ...payload, carton: 1, version: pack.version, carrier: 'USPS', trackingCode: '00001234' }, { error: 'LABELS' });
   edge.redirectNext();
   await h.command('shipping.verify', { jobId: job.id, version: job.version }, { error: 'TRANSACTION' });
   assert.deepEqual(edge.unapproved, [], 'an upstream redirect cannot send approved customer address data to another destination');
@@ -175,4 +176,44 @@ test('packed order → verified rates → label → emailed tracking → deliver
   assert.equal(managedEdge.calls.length, 0, 'Managed never attempts provider egress');
   assert.ok((await managed.state()).shippingUnavailable);
 
+});
+
+test('an externally labelled carton is ready for dispatch but a provider cannot confirm its delivery', async t => {
+  const edge = shippingEdge();
+  const h = await installation({ outboundService: edge.outbound });
+  t.after(() => h.close());
+  await h.command('shipping.save', { apiKey: 'synthetic-pier-321', mode: 'test', fromAddress: destination });
+  const promiseDate = '2026-11-01';
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '1'), '1');
+  const order = await h.command('order.create', { customerId: b.customer.id, promiseDate, lines: [{ itemId: b.item.id, quantity: '2', price: '2' }] });
+  const carrier = await h.command('carrier.save', { name: 'Local carrier', warehouse: 'North', dock: 'A', cutoff: '16:00', timeZone: 'America/Chicago' });
+  const { pack, payload } = await packUnit(h, b, order, carrier);
+  let job = await h.command('shipping.prepare', { packId: pack.id, carton: 1, address: destination, email: 'buyer@example.test' });
+  for (const [type, extra] of [['shipping.verify', {}], ['shipping.address', { choice: 'suggested' }], ['shipping.rates', {}], ['shipping.buy', { rateId: 'rate_usps' }]])
+    job = await h.command(type, { jobId: job.id, version: job.version, ...extra });
+  const first = await h.command('pack.dispatch', { ...payload, shipmentReference: job.trackingCode });
+
+  await receive(h, b, await buy(h, b, '1'), '1');
+  await h.command('order.reserve', { orderId: order.id });
+  const external = await packUnit(h, b, order, carrier);
+  const board = async () => {
+    const query = new URLSearchParams({ date: promiseDate, timeZone: carrier.timeZone, warehouse: carrier.warehouse });
+    const result = await (await h.request(`/api/pier/dispatch-summary?${query}`)).json();
+    return result.orders.find(row => row.orderId === order.id);
+  };
+  assert.equal((await board()).state, 'packed');
+  await h.command('pack.tracking', { ...external.payload, version: external.pack.version, carton: 1, carrier: 'Local Parcel', trackingCode: '0000042' });
+  const labelled = await board();
+  assert.deepEqual([labelled.state, labelled.reason, labelled.atRisk], ['labeled', 'awaiting dispatch', true]);
+  const second = await h.command('pack.dispatch', { ...external.payload, shipmentReference: 'External handoff' });
+  assert.equal((await board()).state, 'shipped');
+
+  edge.delivered();
+  job = (await h.state()).shippingJobs.find(row => row.id === job.id);
+  await h.command('shipping.track', { jobId: job.id, version: job.version });
+  const state = await h.invariant();
+  assert.equal(state.shipments.find(row => row.id === first.shipmentId).deliveryStatus, 'delivered');
+  assert.equal(state.shipments.find(row => row.id === second.shipmentId).deliveryStatus, undefined);
+  assert.equal(state.orders.find(row => row.id === order.id).deliveryStatus, 'partially_delivered');
 });

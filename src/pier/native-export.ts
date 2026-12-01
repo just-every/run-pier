@@ -175,7 +175,7 @@ export function nativeExport(s: State) {
     sourceVersion: "pier-native-v1",
     exportedAt: new Date().toISOString(),
     filters:
-      "current positions and remaining documents; credit policies, hold and override history require the complete installation archive; receipt-cost and webhook history are in the business export; webhook settings are excluded from CSV; transit requires completed transfer before cutover",
+      "current positions and remaining documents; credit policies, hold and override history require the complete installation archive; shipment history (including carton tracking), receipt-cost and webhook history are in the business export; webhook settings are excluded from CSV; transit requires completed transfer before cutover",
     cutoffTimezone: "Australia/Brisbane",
     currency: "USD",
     mappingRevision: "1",
