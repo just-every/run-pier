@@ -1,4 +1,5 @@
 import { transferSurplus } from './replenishment-transfers';
+import { countRecountProblem, requiresCountCaseApproval } from './operational-exceptions';
 import {
   decimal,
   format,
@@ -75,6 +76,7 @@ export function countView(c: Context, count: Row) {
   return {
     ...count,
     ...countReviewState(c.s, count),
+    recountProblem: countRecountProblem(c, count),
     interveningMovements: current.filter(
       (movement) => !count.movementIds.includes(movement.id),
     ),
@@ -191,10 +193,11 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   }
   if (type === "count.capture" || type === "count.recount") {
     const prior = type === "count.recount" ? get(c.s, "counts", p.countId) : undefined;
+    if (prior) requireCurrentCount(c, prior);
     const locationId = prior ? prior.locationId : p.locationId;
     get(c.s, "locations", locationId);
     const hold = recountHold(c.s, locationId);
-    if ((prior && hasRecount(c.s, prior)) || (hold && (!prior || (prior.id !== hold.id && prior.recountOf !== hold.id))))
+    if (hold && (!prior || (prior.id !== hold.id && prior.recountOf !== hold.id)))
       fail("COUNT_RECOUNT", "Use the latest count for this bin to capture a recount.", { countId: hold?.id });
     const lines = positions(c.s)
       .filter((x) => x.locationId === locationId)
@@ -228,8 +231,9 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   fresh(count, p.version);
   if (["posted", "matched", "recounted"].includes(count.status))
     fail("COUNT_STATE", "This count is already closed.");
+  requireCurrentCount(c, count);
   const hold = recountHold(c.s, count.locationId);
-  if (hasRecount(c.s, count) || (hold && count.recountOf !== hold.id))
+  if (hold && count.recountOf !== hold.id)
     fail("COUNT_RECOUNT", "Use the bin’s active recount to record or approve quantities.", { countId: hold?.id });
   if (type === "count.record") {
     if (!Array.isArray(p.lines))
@@ -237,6 +241,8 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
     const seen = new Set();
     const currentFrontier = binFrontier(c.s, count.locationId) === count.frontier;
     const bin = get(c.s, "locations", count.locationId);
+    const capturedIds = new Set(count.movementIds);
+    const captured = { ...c.s, movements: binMovements(c.s, bin.id).filter(movement => capturedIds.has(movement.id)) };
     const lines = p.lines.map((l: any) => {
       get(c.s, "items", l.itemId);
       const key = countLineKey(l);
@@ -252,7 +258,7 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
         itemId: l.itemId,
         status: l.status,
         expected: count.lines.find((old: any) => countLineKey(old) === key)?.expected ??
-          (currentFrontier ? format(balance(c.s, l.itemId, bin.id, l.status)) : "0"),
+          format(balance(captured, l.itemId, bin.id, l.status)),
         quantity: format(decimal(l.quantity)),
       };
     });
@@ -266,7 +272,7 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
     count.status = "review";
     count.version++;
     const variance = lines.some((line: any) => decimal(line.quantity) !== decimal(line.expected));
-    if (hold && !variance) {
+    if (hold && !variance && !requiresCountCaseApproval(c, hold.id)) {
       count.status = "matched";
       resolveRecount(hold, count);
     } else if (!hold && variance && bin.kind === "bin") {
@@ -286,6 +292,7 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
         removedMovementIds: currentCount.removedMovementIds,
       },
     );
+  if (currentCount.recountProblem) fail('COUNT_RECOUNT', currentCount.recountProblem);
   for (const l of count.lines) {
     const delta =
       decimal(l.quantity) - balance(c.s, l.itemId, count.locationId, l.status);
@@ -314,4 +321,9 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   count.version++;
   if (hold) resolveRecount(hold, count);
   return count;
+}
+
+function requireCurrentCount(c: Context, count: Row) {
+  if (hasRecount(c.s, count))
+    fail("COUNT_STATE", "This count was replaced. Open its linked recount.");
 }

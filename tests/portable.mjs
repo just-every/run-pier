@@ -461,7 +461,7 @@ try {
   const sourceFreightPdf = await running.request(freightPath);
   assert.equal(sourceFreightPdf.status, 200);
   const freightPdf = await sourceFreightPdf.arrayBuffer();
-  const invoiceItem = await running.cmd('item.save', { sku: 'PORTABLE-INVOICE', name: 'Invoice stock', unit: 'each' });
+  const invoiceItem = await running.cmd('item.save', { sku: 'PORTABLE-INVOICE', name: 'Invoice stock', unit: 'each', packSize: '1' });
   const invoicePO = await running.cmd('po.draft', { supplierId: supplier.id, promiseDate: '2026-11-01', reason: 'Invoice archive proof', lines: [{ itemId: invoiceItem.id, quantity: '2', price: '1' }] });
   await running.cmd('po.approve', { poId: invoicePO.id, version: invoicePO.version });
   await running.cmd('po.commit', { poId: invoicePO.id, version: invoicePO.version });
@@ -496,6 +496,18 @@ try {
   const beforeCard = await readCard();
   assert.deepEqual(beforeCard.rows.at(-1).source, { kind: 'count', id: reviewedCount.id });
   assert.equal(beforeCard.rows.at(-1).change, '0');
+  const countItem = await running.cmd('item.save', { sku: 'PORTABLE-COUNT', name: 'Counted item', unit: 'each', packSize: '1' });
+  const countBin = await running.cmd('location.save', { name: 'Count review', warehouse: 'North', kind: 'bin' });
+  const owner = (await (await running.request('/api/pier/state')).json()).actor.id;
+  await running.cmd('exception.policy', { version: 0, enabled: true, assigneeId: owner, escalationOwnerId: owner, dueHours: 1 });
+  const recordCount = (count, quantity) => running.cmd('count.record', {
+    countId: count.id, version: count.version, reason: 'Physical stock observed in Count review.',
+    lines: [{ itemId: countItem.id, status: 'sellable', quantity }],
+  });
+  const originalCount = await recordCount(await running.cmd('count.capture', { locationId: countBin.id }), '2');
+  await running.cmd('exception.check', {});
+  const caseRecount = await recordCount(await running.cmd('count.recount', { countId: originalCount.id }), '1');
+  const approvedRecount = await running.cmd('count.approve', { countId: caseRecount.id, version: caseRecount.version });
   const count = await running.cmd('count.capture', { locationId: location.id });
   const hold = await running.cmd('count.record', {
     countId: count.id, version: count.version, reason: 'Shelf count missed the last fractional unit',
@@ -504,9 +516,16 @@ try {
   assert.equal(hold.awaitingRecount, true);
   const recount = await running.cmd('count.recount', { countId: hold.id });
   assert.equal(recount.recountOf, hold.id);
+  await running.cmd('exception.check', {});
   const before=await(await running.request('/api/pier/export')).json();
   assert.equal(before.invoices.find(invoice => invoice.shipmentId === invoiceShipments[0].id)?.status, 'draft');
   assert.equal(before.invoiceShipmentReviews.find(review => review.shipmentId === invoiceShipments[1].id)?.code, 'INVOICE_TAX');
+  const countCase = before.operationalExceptions.find(record => record.sourceId === originalCount.id);
+  assert.equal(countCase.status, 'closed');
+  assert.deepEqual(countCase.closure.count.lines, originalCount.lines);
+  assert.deepEqual(countCase.closure.recount.approval, approvedRecount.approval);
+  assert.deepEqual(countCase.closure.recount.movementIds, before.movements.filter(movement => movement.documentId === caseRecount.id).map(movement => movement.id));
+  assert.equal(countCase.closure.recount.movementIds.length, 1);
   const oldSession = running.sessionCookie();
   assert.ok(before.importJournal.jobs.length > 0);
   assert.ok(
@@ -606,6 +625,11 @@ try {
   const restoredTaxOrder = after.orders.find(row => row.id === order.id);
   assert.deepEqual(restoredTaxOrder.tax, order.tax);
   assert.deepEqual(restoredTaxOrder.charges, order.charges);
+  assert.equal(after.operationalExceptionPolicies[0].enabled, false, 'restore pauses scheduled case checks');
+  assert.equal(after.operationalExceptionPolicies[0].restorePaused, true);
+  const restoredCase = (await (await running.request('/api/pier/state')).json()).operationalExceptions.find(record => record.id === countCase.id);
+  assert.equal(restoredCase.status, 'closed');
+  assert.deepEqual(restoredCase.evidence, countCase.closure, 'restored Activity keeps the original count, approval and movement links');
   assert.deepEqual(
     after.importJournal,
     before.importJournal,
@@ -727,7 +751,8 @@ try {
     countId: recount.id, version: recount.version, reason: 'Recount found the fractional unit',
     lines: recount.lines.map(line => ({ ...line, quantity: line.expected })),
   });
-  assert.equal(matched.status, 'matched');
+  assert.equal(matched.status, 'review', 'an open case still requires approval after restore');
+  assert.equal((await running.cmd('count.approve', { countId: matched.id, version: matched.version })).status, 'posted');
   const released = await (await running.request('/api/pier/export')).json();
   assert.equal(released.counts.find(count => count.id === hold.id).resolvedByCountId, recount.id);
   assert.deepEqual(released.movements, after.movements, 'restored matching recount posts no movement');

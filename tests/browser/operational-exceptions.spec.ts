@@ -30,20 +30,20 @@ test('owners assign overdue cases, see premature closure refusal and retain docu
   await settings.getByLabel('Default assigned owner', { exact: true }).selectOption(owner)
   await settings.getByLabel('Escalation owner', { exact: true }).selectOption(owner)
   await settings.getByLabel('Hours before escalation', { exact: true }).fill('24')
-  await settings.getByRole('checkbox', { name: 'Check overdue work every minute' }).check()
+  await settings.getByRole('checkbox', { name: 'Check for cases every minute' }).check()
   await settings.getByRole('button', { name: 'Save case settings', exact: true }).click()
   await expect.poll(async () => (await state()).operationalExceptionPolicies[0]).toMatchObject({ enabled: true, assigneeId: owner, escalationOwnerId: owner, dueHours: 24 })
   await page.reload()
   await settings.getByText('Case settings', { exact: true }).click()
   await expect(settings.getByLabel('Default assigned owner', { exact: true })).toHaveValue(owner)
-  await expect(settings.getByRole('checkbox', { name: 'Check overdue work every minute' })).toBeChecked()
+  await expect(settings.getByRole('checkbox', { name: 'Check for cases every minute' })).toBeChecked()
   if (shots) for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await settings.screenshot({ path: join(shots, `${width}-operational-case-settings.png`) })
   }
   await settings.getByText('Case settings', { exact: true }).click()
   const panel = page.getByRole('region', { name: 'Operational cases' })
-  await panel.getByRole('button', { name: 'Check overdue work', exact: true }).click()
+  await panel.getByRole('button', { name: 'Check for cases', exact: true }).click()
   await expect.poll(async () => (await state()).operationalExceptions.some((r: any) => r.sourceId === po.id)).toBe(true)
   const cases = (await state()).operationalExceptions
   const record = cases.find((r: any) => r.sourceId === po.id), delivery = cases.find((r: any) => r.sourceId === order.id)
@@ -127,5 +127,79 @@ test('owners assign overdue cases, see premature closure refusal and retain docu
   if (shots) for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await panel.screenshot({ path: join(shots, `${width}-operational-case-reassigned.png`) })
+  }
+})
+
+test('owners follow count discrepancy cases to approved recounts on desktop and phone', async ({ page, context }) => {
+  const origin = await ownerEntry(page)
+  const command = async (type: string, payload: object) => {
+    const response = await context.request.post(origin + '/api/pier/commands', { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
+    const body = await response.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result
+  }
+  const state = async () => (await context.request.get(origin + '/api/pier/state')).json()
+  const { actor, operationalExceptionPolicies: [policy] } = await state()
+  await command('exception.policy', { version: policy?.version ?? 0, enabled: true, assigneeId: actor.id, escalationOwnerId: actor.id, dueHours: 24 })
+  const item = await command('item.save', { sku: 'COUNT-CASE', name: 'Brass coupler', unit: 'each', packSize: '1' })
+  const panel = page.getByRole('region', { name: 'Operational cases' })
+  const activity = page.getByRole('navigation', { name: 'Stock operations' }).getByRole('link', { name: 'Activity', exact: true })
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const bin = await command('location.save', { name: `Count bay ${width}`, warehouse: width === 1440 ? 'North' : 'South', kind: 'bin' })
+    let original = await command('count.capture', { locationId: bin.id })
+    original = await command('count.record', { countId: original.id, version: original.version, reason: 'Initial count found two unlisted units.', lines: [{ itemId: item.id, status: 'sellable', quantity: '2' }] })
+    await page.goto(origin + '/app#activity')
+    await page.reload()
+    await panel.getByRole('button', { name: 'Check for cases', exact: true }).click()
+    const summary = panel.locator('summary').filter({ hasText: `${bin.warehouse} / ${bin.name} · Count discrepancy` })
+    const detail = summary.locator('..')
+    await expect(summary).toContainText('Open')
+    await summary.click()
+    await expect(detail.getByRole('cell', { name: /^(Expected )?0 each$/ })).toBeVisible()
+    await expect(detail.getByRole('cell', { name: /^(Counted )?2 each$/ })).toBeVisible()
+    await expect(detail).toContainText('Recount the bin and approve the physical quantities.')
+    await detail.getByRole('link', { name: 'Open original count' }).click()
+    await expect(page).toHaveURL(new RegExp(`#counts/${original.id}$`))
+    const originalCount = page.locator(`#document-${original.id}`)
+    await expect(originalCount).toContainText('Capture and record a linked recount')
+    await expect(originalCount.getByRole('button', { name: /^Approve version .* adjustment$/ })).toHaveCount(0)
+    await originalCount.getByRole('button', { name: 'Capture a recount', exact: true }).click()
+    await expect.poll(async () => (await state()).counts.find((row: any) => row.supersedes === original.id)?.status).toBe('captured')
+
+    await activity.click()
+    await summary.click()
+    await detail.getByRole('link', { name: 'Open recount', exact: true }).click()
+    const recount = (await state()).counts.find((row: any) => row.supersedes === original.id)
+    await expect(page).toHaveURL(new RegExp(`#counts/${recount.id}$`))
+    const recountCount = page.locator(`#document-${recount.id}`)
+    const adjustsStock = width === 1440
+    const recountReason = adjustsStock ? 'Checked again and found one unit in this bin.' : 'Checked again. Both units belong to the adjacent bin.'
+    await recountCount.getByLabel(/sellable \(each\)/).fill(adjustsStock ? '1' : '0')
+    await recountCount.getByLabel('Count evidence / reason', { exact: true }).fill(recountReason)
+    await recountCount.getByRole('button', { name: 'Save physical count for review', exact: true }).click()
+    const approveRecount = recountCount.getByRole('button', { name: /^Approve version .* adjustment$/ })
+    await expect(approveRecount).toBeVisible()
+    expect((await state()).counts.find((row: any) => row.id === original.id)?.awaitingRecount).toBe(true)
+    await approveRecount.click()
+    await expect.poll(async () => (await state()).operationalExceptions.find((row: any) => row.sourceId === original.id)?.status).toBe('closed')
+    expect((await state()).counts.find((row: any) => row.id === original.id)?.awaitingRecount).toBe(false)
+
+    await activity.click()
+    await page.reload()
+    await expect(summary).toContainText('Closed')
+    await summary.click()
+    await expect(detail).toContainText('Recount approved by')
+    await expect(detail.getByRole('link', { name: 'Open recount', exact: true })).toHaveAttribute('href', `#counts/${recount.id}`)
+    await detail.getByText('Closure and case history', { exact: true }).click()
+    await expect(detail).toContainText(recountReason)
+    if (process.env.PIER_SCREENSHOTS) await detail.screenshot({ path: join(process.env.PIER_SCREENSHOTS, `${width}-count-discrepancy-case.png`) })
+    if (adjustsStock) {
+      const movement = (await state()).movements.find((row: any) => row.documentId === recount.id)
+      await detail.getByRole('link', { name: 'Open adjustment movement 1', exact: true }).click()
+      await expect(page).toHaveURL(new RegExp(`#activity/${movement.id}$`))
+      await expect(page.locator(`#document-${movement.id}`)).toContainText(recountReason)
+    } else {
+      await expect(detail).toContainText('The approved recount matched stock.')
+    }
   }
 })

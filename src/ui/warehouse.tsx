@@ -40,9 +40,10 @@ export function Counts({ state, run, busy }: { state: PierState; run: RunCommand
         <details><summary>Movement changes since capture</summary>{count.interveningMovements?.length ? <Table numeric={[2]} headings={['When', 'Item', 'Signed quantity', 'Source']}>{count.interveningMovements.map((movement: any) => <tr key={movement.id}><td><span className="nowrap">{when(movement.createdAt)}</span></td><td><ItemName state={state} id={movement.itemId} /></td><td>{fromMillionths(String(movement.quantity))} {unit(state, movement.itemId)}</td><td><a href={`#activity/${movement.id}`}>{sourceDocument(state, movement.documentId).name}</a></td></tr>)}</Table> : <Empty>No movements since capture.</Empty>}{count.removedMovementIds?.length > 0 && <p className="muted">{count.removedMovementIds.length} captured movements no longer exist in this bin’s history.</p>}</details>
         {canRecord && <CountRecord key={`${count.id}-${count.version}`} state={state} count={count} run={run} busy={busy} />}
         <Table numeric={[2, 3]} headings={['Item', 'Status', 'Captured expected', 'Physical quantity']}>{count.lines.map((line: any) => <tr key={`${line.itemId}-${line.status}`}><td><ItemName state={state} id={line.itemId} /></td><td>{words(line.status)}</td><td>{line.expected} {unit(state, line.itemId)}</td><td>{line.quantity} {unit(state, line.itemId)}</td></tr>)}</Table>
+        {count.recountProblem && <p role="status">{count.recountProblem}</p>}
         {(canRecord || (open && count.awaitingRecount)) && <div className="actions">
           <button disabled={busy} onClick={() => run('count.recount', { countId: count.id })}>Capture a recount</button>
-          {count.canApprove && <button className="primary" disabled={busy || state.actor.role === 'agent'} onClick={() => run('count.approve', { countId: count.id, version: count.version })}>Approve version {count.version} adjustment</button>}
+          {count.canApprove && !count.recountProblem && <button className="primary" disabled={busy || state.actor.role === 'agent'} onClick={() => run('count.approve', { countId: count.id, version: count.version })}>Approve version {count.version} adjustment</button>}
         </div>}
       </section>
     })}
