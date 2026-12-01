@@ -6,7 +6,10 @@ import { installation, basics, buy, receive, parse } from './harness.mjs';
 import { channelEdge, locationEdge } from './channel-edge.mjs';
 
 test('CHANNEL-001: Stall shipment reports dispatch once or wait for warehouse review', async t => {
-  const h = await installation({ outboundService: () => Response.json({ products: [], orders: [] }) });
+  const shopOrders = new Map();
+  const h = await installation({ outboundService: request => Response.json({
+    products: [], orders: shopOrders.get(new URL(request.url).hostname) ?? [],
+  }) });
   t.after(() => h.close());
   const b = await basics(h);
   await receive(h, b, await buy(h, b, '9'), '9');
@@ -20,7 +23,7 @@ test('CHANNEL-001: Stall shipment reports dispatch once or wait for warehouse re
   assert.equal(manual.connection.fulfillmentMode, 'manual');
   assert.equal(automatic.connection.fulfillmentMode, 'automatic');
   const orderInput = quantity => ({ customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity, price: '2' }] });
-  const autoOrder = await h.command('order.create', orderInput('3'), { as: automatic.as });
+  const autoOrder = await h.command('order.create', { ...orderInput('3'), channel: 'stall' }, { as: automatic.as });
   const manualOrder = await h.command('order.create', orderInput('2'), { as: manual.as });
   const unrelated = await h.command('order.create', orderInput('4'));
   const report = (order, shipmentReference, quantity) => ({
@@ -57,6 +60,23 @@ test('CHANNEL-001: Stall shipment reports dispatch once or wait for warehouse re
   for (const order of [manualOrder, unrelated]) {
     await h.command('dispatch.create', report(order, 'STALL-FOREIGN-ORDER', '1'), { as: automatic.as, error: 'STALL_KEY' });
   }
+  const payment = { provider: 'stripe', reference: 'pi_review_fixture', amount: '6.00', currency: 'USD', paidAt: '2026-11-01T00:00:00.000Z', orderReference: 'shop-order' };
+  await h.command('order.channelPayment', { orderId: autoOrder.id, payment }, { as: manual.as, error: 'STALL_KEY' });
+  const sourceOrder = { id: payment.orderReference, totalCents: 600, currency: 'usd', reservation: { id: autoOrder.id },
+    payment: { intentId: payment.reference, paidAt: payment.paidAt }, lines: [{ sku: b.item.sku, quantity: 3, unitCents: 200 }] };
+  shopOrders.set('manual-shop.example.test', [sourceOrder]);
+  shopOrders.set('automatic-shop.example.test', [sourceOrder]);
+  await h.command('channel.sync', {});
+  const synced = await h.state();
+  assert.equal(synced.channelOrders.find(row => row.channelId === manual.connection.id).orderId, null);
+  assert.match(synced.channelOrders.find(row => row.channelId === manual.connection.id).problem, /different order source/);
+  assert.equal(synced.channelOrders.find(row => row.channelId === automatic.connection.id).orderId, autoOrder.id);
+  assert.deepEqual(synced.orders.find(row => row.id === autoOrder.id).channelPayment, payment);
+  const shopState = async as => (await h.request('/api/pier/state', { as })).json();
+  assert.deepEqual((await shopState(manual.as)).orders.map(row => row.id), [manualOrder.id]);
+  assert.deepEqual((await shopState(manual.as)).shipments, []);
+  assert.deepEqual((await shopState(automatic.as)).orders.map(row => row.id), [autoOrder.id]);
+  assert.deepEqual((await shopState(automatic.as)).shipments.map(row => row.id), [first.id]);
   assertPhysicalUnchanged(after, await h.state());
 
   const manualReport = report(manualOrder, 'STALL-MANUAL', '0.5');
@@ -93,6 +113,12 @@ test('CHANNEL-001: Stall shipment reports dispatch once or wait for warehouse re
   assert.equal(final.shipments.length, after.shipments.length + 1);
   assert.equal(final.movements.length, after.movements.length + 1);
   assert.deepEqual(allocations(final, unrelated), allocations(before, unrelated));
+
+  const legacy = report(autoOrder, 'STALL-EXISTING-DISPATCH', '0.5');
+  const posted = await h.command('dispatch.create', legacy);
+  await h.command('dispatch.create', { ...legacy, trace: { lot: 'unverified-lot' } }, { as: automatic.as, error: 'SHIPMENT_REPORT' });
+  assert.equal((await h.command('dispatch.create', legacy, { as: automatic.as })).id, posted.id);
+  assert.equal((await h.invariant()).movements.length, final.movements.length + 1);
 });
 
 test('channel order reserves once and publishes net stock to every channel within a minute', async t => {

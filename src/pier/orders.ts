@@ -29,6 +29,7 @@ import { orderPrice, priceUnpricedLines } from "./pricing";
 import { codeOwners } from "./catalogue-fields";
 import { money } from "./money";
 import { recordChannelPayment } from "./channel-payment";
+import { ownsStallOrder } from './channels/stall-orders';
 export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   const decision:any=route(c.s,sourceKey(p),p.shipTo,p.channelLocation,p.warehouse,override);
   o.shipTo=p.shipTo??null;o.channelLocation=p.channelLocation??null;o.routing=decision;
@@ -247,10 +248,10 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
         : null,
       lines,
     });
-    recordChannelPayment(c, o, p.channelPayment);
     if(p.fulfilment==='dropship'){o.fulfilment='dropship';o.routing={source:'dropship',mode:'supplier-direct',status:'direct',eligible:[],reserveWarehouses:[]};}
     else if(p.nativeCutover===true)o.allocationOrigin='reviewed-native-cutover';
     else routeOrder(c,o,p);
+    recordChannelPayment(c, o, p.channelPayment);
     reserve(c, o);
     return orderView(c, o);
   }
@@ -326,13 +327,6 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
   return r;
 }
 
-/** Physical intake shared by legacy returns and the scan bench; callers enforce authority. */
-export function ownsStallOrder(channel: Row, order: Row | undefined) {
-  if (!order || order.customerId !== channel.stallLink?.customerId) return false;
-  const source = order.routing?.source;
-  return source?.startsWith('channel:') ? source === `channel:${channel.id}` : order.channelId === channel.id;
-}
-
 type ShipmentDetails = {
   shipmentReference: string;
   warehouse?: string;
@@ -391,9 +385,10 @@ function dispatchOrder(c: Context, p: any): Row {
     // Reports from before fulfillment mode was added may already have posted a shipment.
     const existing = c.s.shipments.filter(shipment => shipment.orderId === order.id && shipment.reference === details.shipmentReference);
     if (existing.length) {
-      return existing.find(shipment => (!details.warehouse || shipment.warehouse === details.warehouse) &&
-        canonicalJson(shipmentLines(shipment.lines)) === canonicalJson(details.lines)) ??
-        fail('SHIPMENT_REPORT', 'The shipment reference already has different dispatched details.');
+      const [shipment] = existing;
+      if (existing.length === 1 && !details.trace?.length && (!details.warehouse || shipment.warehouse === details.warehouse) &&
+        canonicalJson(shipmentLines(shipment.lines)) === canonicalJson(details.lines)) return shipment;
+      fail('SHIPMENT_REPORT', 'The report cannot be matched to one dispatch with the same retained details.');
     }
     const report: StallShipmentReport = { ...details, id: id(), version: 1, createdAt: c.now, reportDigest, status: 'awaiting-review' };
     if (channel.fulfillmentMode === 'automatic') {
@@ -500,6 +495,7 @@ function dispatch(c: Context, o: Row, p: any): Row {
   return shipment;
 }
 
+/** Physical intake shared by legacy returns and the scan bench; callers enforce authority. */
 export function createReturn(c: Context, p: any): Row {
     const sh = get(c.s, "shipments", p.shipmentId),
       line = sh.lines.find((l: any) => l.id === p.shipmentLineId);

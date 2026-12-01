@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e64648f56290d0358483b4e7ed9a170377164dd18d3801c4d7f61594f4fb508e",
+      "sha256": "41cb535d28a9a9bca98de88a07d467da0c19c975642ef232f9d66eb00e37b3d8",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5cdf8d4ba047a6f5bd2d7b696b03ff31f3b90d461fa1f2a2a8d7872500e88224",
+      "sha256": "63c6c0c76e8b88de61810de6c0a99c527d10b9020090f65a0e59a31fc2277041",
       "executable": false
     },
     "DEMO.md": {
@@ -559,7 +559,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "078d6d7ed09eba6c12514b36a4719f0b6a96531663eab3f7c82df9bbd156c7b5",
+      "sha256": "598ac4f74b3cef16b4c45edbe43026baf2ec461d47b975d12017fc3c147c395c",
       "executable": false
     },
     "LICENSE": {
@@ -3583,7 +3583,7 @@
       "executable": false
     },
     "src/pier/channel-payment.ts": {
-      "sha256": "4eb075969f81e7ccc9b84d461e2c33b85240f0dc5c515877d6546663cfd95d0e",
+      "sha256": "075473be00a3889e7fe8fa2125819383a887dd29f186c51922b075650e995fdd",
       "executable": false
     },
     "src/pier/channels/adapters/amazon-client.ts": {
@@ -3635,7 +3635,7 @@
       "executable": false
     },
     "src/pier/channels/commands.ts": {
-      "sha256": "0514aa115e6c510259f9842851982252f6352548ed4e5a566d3eae5fe7dd8d76",
+      "sha256": "b2c606376f62ff350f7bd89b3dfe23ee925169b8d446c812d5a54881ab4ed62e",
       "executable": false
     },
     "src/pier/channels/publications.ts": {
@@ -3651,7 +3651,11 @@
       "executable": false
     },
     "src/pier/channels/stall-link.ts": {
-      "sha256": "070de7c697572b6ef05fe175a19a272df0a153c91b66ccfc4a6c0e4089c051a2",
+      "sha256": "72f2f0461070c57b9c737c9365a589eb8894d8f560331a16565e7d561b0a1a6c",
+      "executable": false
+    },
+    "src/pier/channels/stall-orders.ts": {
+      "sha256": "6241183f08caf18718b0aea0dd939775101d52dd2c76553d0105db4418dbc055",
       "executable": false
     },
     "src/pier/channels/sync.ts": {
@@ -3991,7 +3995,7 @@
       "executable": false
     },
     "src/pier/orders.ts": {
-      "sha256": "1edcaf26a56eec751b7a5b30613400aa6cfc6136f9ca87f471f0b094f0b66844",
+      "sha256": "826a9fbc78e9a431062292d1cf63a71ba1861fc907a9e6a576b11e04ce323a61",
       "executable": false
     },
     "src/pier/outbound-webhooks.ts": {
@@ -5247,7 +5251,7 @@
       "executable": false
     },
     "tests/api/channels.test.mjs": {
-      "sha256": "87fdb993ed80af05c7730958dfd3df0d4675a5c10dd16ec47ae95a3acce67fbd",
+      "sha256": "8a5a7773aa65d15b64cdb5d713029d2fcf5dd18d781fbfacbeea92b954389901",
       "executable": false
     },
     "tests/api/costing.test.mjs": {

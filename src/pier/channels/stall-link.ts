@@ -3,9 +3,10 @@ import { commandText } from '../documents/body';
 import { sha256 } from '../import-kit';
 import { publishedWarehouses } from '../routing';
 import { decimal, format, positions, type Actor } from '../model';
-import { orderView, ownsStallOrder } from '../orders';
+import { orderView } from '../orders';
 import { activeAutomationActors, load } from '../storage';
 import { execute } from '../api';
+import { ownsStallOrder } from './stall-orders';
 
 // Stall reads Pier's stock and reserves paid orders through Pier itself. The
 // owner creates Stall's key in Pier (Channels → the Stall connection); Pier keeps
@@ -33,7 +34,8 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
   const actor: Actor = { id: channel.approvedBy, role: 'owner', name: op.display_name, operatorVersion: op.version, sessionId: 'stall-link' };
   if (request.method === 'GET' && url.pathname === '/api/pier/state') {
     const c = { s, actor, commandId: '', now: new Date().toISOString() };
-    const own = s.orders.filter(o => o.customerId === customerId);
+    const own = s.orders.filter(order => ownsStallOrder(channel, order));
+    const orderIds = new Set(own.map(order => order.id));
     const eligible=publishedWarehouses(s,channel),visible=positions(s).filter(p=>eligible.includes(s.locations.find(l=>l.id===p.locationId)?.warehouse));
     const buffers=new Map<string,bigint>();
     for(const position of visible){const left=buffers.get(position.itemId)??decimal(channel.buffer??'0'),free=decimal(position.available),take=left<free?left:free;position.available=format(free-take);buffers.set(position.itemId,left-take);}
@@ -41,8 +43,8 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
     return Response.json({
       items: s.items, locations: s.locations.filter(l=>eligible.includes(l.warehouse)), positions: visible,
       parties: s.parties.filter(p => p.id === customerId).map(({creditClearance,resaleCertificates,...p})=>p),
-      orders: own.map(o => ({ ...orderView(c, o, false), ...(ownsStallOrder(channel, o) ? {} : { stallShipmentReports: undefined }) })),
-      shipments: s.shipments.filter(sh => own.some(o => o.id === sh.orderId)),
+      orders: own.map(order => orderView(c, order, false)),
+      shipments: s.shipments.filter(shipment => orderIds.has(shipment.orderId)),
     }, { headers: { 'cache-control': 'no-store' } });
   }
   if (request.method !== 'POST' || url.pathname !== '/api/pier/commands') return refuse('A Stall key reads stock and reserves shop orders only.', 403);
@@ -54,16 +56,20 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
   if (typeof commandId !== 'string' || !/^[-a-zA-Z0-9_]{8,100}$/.test(commandId) || !ALLOWED.includes(type) || !payload || typeof payload !== 'object' || Array.isArray(payload))
     return refuse('A Stall key reserves shop orders and reports their shipments only.', 403);
   if (type === 'order.create' && payload.customerId !== customerId) return refuse('Stall orders belong to the shop customer chosen in Pier.', 403);
-  if (type === 'order.channelPayment' && s.orders.find(o => o.id === payload.orderId)?.customerId !== customerId) return refuse('Stall records payment only for its own shop orders.', 403);
-  let admitted = { ...payload };
-  let identity = commandId;
-  if (type === 'dispatch.create') {
-    if (!ownsStallOrder(channel, s.orders.find(o => o.id === payload.orderId))) return refuse('Stall reports shipments only for orders from this connection.', 403);
-    admitted = Object.fromEntries(Object.entries(payload).filter(([field]) => ['orderId', 'shipmentReference', 'warehouse', 'lines', 'trace'].includes(field)));
-    // A scoped key may recover only its own transport's durable results.
-    identity = 'stall-shipment-' + sha256(`${channel.id}\u0000${commandId}`);
+  if (type !== 'order.create' && !ownsStallOrder(channel, s.orders.find(order => order.id === payload.orderId))) {
+    return refuse('Stall can update only orders from this connection.', 403);
   }
-  if(type==='order.create'){delete admitted.fulfilment;delete admitted.nativeCutover;Object.assign(admitted,{channelId:channel.id,warehouse:channel.warehouse,routingSource:`channel:${channel.id}`});}
+  let admitted = { ...payload };
+  if (type === 'dispatch.create') {
+    admitted = Object.fromEntries(Object.entries(payload).filter(([field]) => ['orderId', 'shipmentReference', 'warehouse', 'lines', 'trace'].includes(field)));
+  }
+  if (type === 'order.create') {
+    delete admitted.fulfilment;
+    delete admitted.nativeCutover;
+    Object.assign(admitted, { channelId: channel.id, warehouse: channel.warehouse, routingSource: `channel:${channel.id}` });
+  }
+  // Preserve durable checkout/payment identities used before shipment reports.
+  const identity = type === 'dispatch.create' ? 'stall-shipment-' + sha256(`${channel.id}\u0000${commandId}`) : commandId;
   const outcome = await execute(env, actor, identity, type, admitted, undefined, { collection: 'channels', id: channel.id, version: channel.version });
   if (!outcome) return Response.json({ ok: false, error: { code: 'BUSY', message: 'Retry the same command identity.' } }, { status: 409 });
   // Stall records the reservation after this reply; Pier's channel sync links the paid order then.
