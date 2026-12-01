@@ -461,16 +461,17 @@ try {
   const sourceFreightPdf = await running.request(freightPath);
   assert.equal(sourceFreightPdf.status, 200);
   const freightPdf = await sourceFreightPdf.arrayBuffer();
+  const invoiceBin = await running.cmd('location.save', { name: 'Invoice stock', warehouse: 'North', kind: 'bin' });
   const invoiceItem = await running.cmd('item.save', { sku: 'PORTABLE-INVOICE', name: 'Invoice stock', unit: 'each', packSize: '1' });
   const invoicePO = await running.cmd('po.draft', { supplierId: supplier.id, promiseDate: '2026-11-01', reason: 'Invoice archive proof', lines: [{ itemId: invoiceItem.id, quantity: '2', price: '1' }] });
   await running.cmd('po.approve', { poId: invoicePO.id, version: invoicePO.version });
   await running.cmd('po.commit', { poId: invoicePO.id, version: invoicePO.version });
-  await running.cmd('receipt.create', { poId: invoicePO.id, supplierReference: 'Invoice stock receipt', lines: [{ poLineId: invoicePO.lines[0].id, locationId: location.id, quantity: '2', cost: '1' }] });
+  await running.cmd('receipt.create', { poId: invoicePO.id, supplierReference: 'Invoice stock receipt', lines: [{ poLineId: invoicePO.lines[0].id, locationId: invoiceBin.id, quantity: '2', cost: '1' }] });
   const invoiceCustomer = await running.cmd('party.save', { kind: 'customer', name: 'Invoice archive buyer' });
   await running.cmd('invoice.policy', { customerId: invoiceCustomer.id, mode: 'shipment', reason: 'Retain draft and blocked dispatch' });
   const invoiceShipments = [];
   for (const state of ['CA', 'OR']) {
-    const sale = await running.cmd('order.create', { customerId: invoiceCustomer.id, warehouse: 'Main', shipTo: { state, country: 'US' }, lines: [{ itemId: invoiceItem.id, quantity: '1', price: '10' }] });
+    const sale = await running.cmd('order.create', { customerId: invoiceCustomer.id, warehouse: invoiceBin.warehouse, shipTo: { state, country: 'US' }, lines: [{ itemId: invoiceItem.id, quantity: '1', price: '10' }] });
     invoiceShipments.push(await running.cmd('dispatch.create', { orderId: sale.id, shipmentReference: `Invoice archive ${state}`, lines: [{ orderLineId: sale.lines[0].id, quantity: '1' }] }));
   }
   let orderWebhook = await running.cmd('webhook.save', { name: 'Portable order receiver', destination: 'https://receiver.example.com/orders', fields: ['status'], secret: 'synthetic-pier-19-private-signing-material' });
