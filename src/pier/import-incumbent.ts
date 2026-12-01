@@ -3,11 +3,12 @@ import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
-import { fishbowlPurchase, moveInFields, moveInFileSize, providerNames, type ExportFile, type ExportRow } from './import-layouts';
+import { fishbowlPurchase, moveInFields, moveInFileSize, providerNames, salesHistoryKind, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
 import { applyPreset } from './import-presets';
 import { cin7StockWorkbook, moveInWorkbookBytes } from './import-workbook';
+import { historyPeriod, normalizeHistory } from './import-sales-history';
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number }; inflowSale?: boolean };
 export function incumbentSource(p: any) {
@@ -16,12 +17,18 @@ export function incumbentSource(p: any) {
   const zohoCatalogue = p.provider === zohoInventory.id;
   if (zohoCatalogue && (p.files.some((file: ExportFile) => !['items', 'archive'].includes(file.kind)) || !p.files.some((file: ExportFile) => file.kind === 'items')))
     fail('CSV_KIND', 'Supply a Zoho Inventory Items export. This move-in imports catalogue items only.');
+  const files: ExportFile[] = p.files;
+  const hasHistory = files.some(file => salesHistoryKind(file.kind));
+  if (hasHistory && p.provider !== 'cin7-core') fail('IMPORT_PROVIDER', 'Shipped sales and credit history currently move in from Cin7 Core.');
+  const period = hasHistory ? historyPeriod(p.exportedAt, p.cutoffTimezone, p.historyCutoffDate) : undefined;
+  const historyOnly = hasHistory && files.every(file => salesHistoryKind(file.kind) || file.kind === 'archive');
   const source: SourceBundle = { records: [], artifacts: [], diagnostics: [] };
   const mapped: Mapped[] = [], coverage: any[] = [], excluded: any[] = [];
   const mappings: Omit<ExportFile, 'csv' | 'xlsxBase64'>[] = [];
   const workbooks: string[] = [];
   const issue = (code: string, message: string, location?: { artifact: string; row: number }, field?: string) => source.diagnostics.push({ severity: 'error', code, message, ...(location ? { location } : {}), ...(field ? { field } : {}) });
-  for (let file of p.files as ExportFile[]) {
+  for (let file of files) {
+    const history = salesHistoryKind(file.kind);
     const name = text(file.name), workbook = file.xlsxBase64 !== undefined;
     if (workbook && (p.provider !== 'cin7-core' || file.csv !== undefined || file.kind !== 'positions' || file.layout)) {
       fail('SPREADSHEET', 'Workbook uploads are for original Cin7 Core stock reports only.');
@@ -33,8 +40,9 @@ export function incumbentSource(p: any) {
     source.artifacts.push({ name, sha256: artifactHash, size: bytes.length, original: { status: 'available', base64: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) } });
     if (workbook) workbooks.push(name);
     try {
+      const sourceRows: number[] = [];
       const report = workbook ? cin7StockWorkbook(name, bytes) : undefined;
-      const all = report?.values ?? parseCSV(file.csv!);
+      const all = report?.values ?? parseCSV(file.csv!, history ? sourceRows : undefined);
       if (report && file.columns === undefined) {
         const { preset, ...prepared } = applyPreset(file, report.preset, all, providerNames[p.provider]);
         file = { ...prepared, constants: { ...prepared.constants, ...file.constants }, archivedColumns: { ...prepared.archivedColumns, ...file.archivedColumns } };
@@ -48,7 +56,7 @@ export function incumbentSource(p: any) {
       const header = inflowHeaders ?? originalHeader;
       if (!mixed && (!header.length || new Set(header).size !== header.length || header.some(h => !h))) fail('CSV_HEADERS', 'Provide unique non-empty column names.');
       const rows: ExportRow[] = mixed ? fishbowlPurchase(all) : all.slice(1).map((cells, i) => {
-        const row = report?.sourceRows[i + 1] ?? i + 2;
+        const row = report?.sourceRows[i + 1] ?? (history ? sourceRows[i + 1] : i + 2);
         if (cells.length !== header.length) fail('CSV_COLUMNS', `Row ${row} has ${cells.length} cells; expected ${header.length}.`);
         return { values: Object.fromEntries(header.map((h, n) => [h, cells[n]])), headers: header, row };
       });
@@ -60,6 +68,16 @@ export function incumbentSource(p: any) {
         issue('ZOHO_ITEM_MAPPING', 'Use Zoho Item ID as the source key and one base unit per pack.', { artifact: name, row: 1 });
       if (report && (columns.quantity !== report.onHandColumn || Object.hasOwn(constants, 'quantity'))) {
         issue('MAPPING_FIELD', `Map opening quantity to the workbook’s “${report.onHandColumn}” column.`, { artifact: name, row: 1 }, 'quantity');
+      }
+      const hasMapping = (field: string) => !!(columns[field]?.trim() || constants[field]?.trim());
+      if (history) {
+        const required = file.kind === 'shippedSales'
+          ? ['key', 'orderKey', 'customerKey', 'date', 'itemKey', 'quantity', 'unit']
+          : ['key', 'saleKey', 'date', 'quantity'];
+        for (const field of required)
+          if (!hasMapping(field)) issue('HISTORY_MAPPING', `Supply a column or fixed value for history field “${field}”.`, { artifact: name, row: 1 }, field);
+        if (file.kind === 'shippedSales' && !hasMapping('locationKey') && !(hasMapping('warehouse') && (hasMapping('bin') || file.blankBin?.trim())))
+          issue('HISTORY_MAPPING', 'Map the ship-from bin key, or map a warehouse and supply its bin.', { artifact: name, row: 1 }, 'locationKey');
       }
       for (const field of [...Object.keys(columns), ...Object.keys(constants)]) {
         if (!allowed.includes(field)) issue('MAPPING_FIELD', `Unknown target field ${field}.`, { artifact: name, row: 1 }, field);
@@ -96,13 +114,13 @@ export function incumbentSource(p: any) {
         const ordinal = (documentLines.get(document) ?? 0) + 1;
         if (documentField && row.values['@record'] !== 'PO') documentLines.set(document, ordinal);
         const retainedReason = file.excludedRows?.[String(row.row)];
-        if (retainedReason?.trim()) { excluded.push({ location, reason: text(retainedReason, 'Row retention reason'), original: row.values }); continue; }
-        if (row.values['@invalid']) { issue('UNMAPPED_ROW', 'Unrecognized Fishbowl record or missing PO/Item header.', location); continue; }
+        if (retainedReason?.trim()) { excluded.push({ location, reason: text(retainedReason, 'Row retention reason'), original: row.values, ...(history ? { kind: file.kind } : {}) }); continue; }
+        if (mixed && row.values['@invalid']) { issue('UNMAPPED_ROW', 'Unrecognized Fishbowl record or missing PO/Item header.', location); continue; }
         if (file.kind === 'archive') { excluded.push({ location, reason: text(file.archiveReason), original: row.values }); continue; }
-        if (row.values['@record'] === 'PO') continue;
+        if (mixed && row.values['@record'] === 'PO') continue;
         try {
           if (zohoItems) validateZohoItem(row.values);
-          else {
+          else if (!history) {
             if (inflowSale) {
               const problem = inflowSalesStatusProblem(row.values);
               if (problem) fail('OPEN_DOCUMENT', problem);
@@ -137,10 +155,11 @@ export function incumbentSource(p: any) {
           if (file.kind === 'items') {
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
           }
-          if (['positions', 'controls'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();
-          if ((file.kind === 'positions' || file.kind === 'controls') && !payload.locationKey) {
+          if (['positions', 'controls', 'shippedSales'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();
+          if ((file.kind === 'positions' || file.kind === 'controls' || (file.kind === 'shippedSales' && (payload.warehouse || payload.bin))) && !payload.locationKey) {
             payload.locationKey = JSON.stringify([text(payload.warehouse, 'Warehouse'), text(payload.bin, 'Bin')]);
           }
+          if (history && period) normalizeHistory(file.kind, payload, file.dateFormat, period);
           if (file.kind === 'purchaseOrders' || file.kind === 'orders') {
             text(document, 'Document identity');
             if (file.lineIdentity === 'document-ordinal' && !payload.key) payload.key = `${document}:line:${ordinal}`;
@@ -157,7 +176,10 @@ export function incumbentSource(p: any) {
               : sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
           }
           mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location, inflowSale });
-        } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, location); }
+        } catch (error) {
+          if (history) excluded.push({ kind: file.kind, location, reason: (error as Error).message, original: row.values });
+          else issue((error as any).code ?? 'MAPPING', (error as Error).message, location);
+        }
       }
     } catch (error) { issue((error as any).code ?? 'CSV', (error as Error).message, { artifact: name, row: 1 }); }
     const { csv, xlsxBase64, ...mapping } = file;
@@ -201,6 +223,6 @@ export function incumbentSource(p: any) {
       source.records.push({ namespace: text(p.namespace), kind, sourceId: payload.key, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: row.artifactHash, location: row.location });
     } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, row.location); }
   }
-  const controls = zohoCatalogue ? [] : reconcileMoveIn(source, mapped.filter(r => r.kind === 'controls'));
-  return { source, review: { provider: p.provider, coverage, excluded, controls, mappings, ...(workbooks.length ? { workbooks } : {}), sourceRows: mapped.map(row => ({ kind: row.kind, location: row.location, original: row.original, mapped: row.payload })) } };
+  const controls = zohoCatalogue || historyOnly ? [] : reconcileMoveIn(source, mapped.filter(r => r.kind === 'controls'));
+  return { source, review: { provider: p.provider, coverage, excluded, controls, ...(period ? { historyPeriod: period, historyOnly } : {}), mappings, ...(workbooks.length ? { workbooks } : {}), sourceRows: mapped.map(row => ({ kind: row.kind, location: row.location, original: row.original, mapped: row.payload })) } };
 }

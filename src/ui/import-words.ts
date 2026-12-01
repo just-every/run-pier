@@ -1,14 +1,20 @@
 // Move-in screens in plain words: what each mapped field means, and source
 // identities ("[\"Overflow\",\"C-02\"]") as the names people know them by.
 
-const keys: Record<string, string> = { items: 'Item ID', locations: 'Bin ID', suppliers: 'Supplier ID', customers: 'Customer ID', positions: 'Stock row ID', orders: 'Order line ID', purchaseOrders: 'PO line ID' }
+const keys: Record<string, string> = { items: 'Item ID', locations: 'Bin ID', suppliers: 'Supplier ID', customers: 'Customer ID', positions: 'Stock row ID', orders: 'Order line ID', purchaseOrders: 'PO line ID', shippedSales: 'Shipped line ID', salesCredits: 'Credit line ID' }
 const names: Record<string, string> = {
   sku: 'SKU', name: 'Name', barcode: 'Barcode', unit: 'Unit', packSize: 'Units per case', openingCost: 'Opening unit cost',
   warehouse: 'Warehouse', kind: 'Bin or transit', bin: 'Bin', itemKey: 'Item', locationKey: 'Bin', status: 'Stock status',
   quantity: 'Quantity', cost: 'Unit cost', orderKey: 'Sales order number', customerKey: 'Customer', fulfilled: 'Already fulfilled',
   promiseDate: 'Promise date', poKey: 'Purchase order number', supplierKey: 'Supplier', price: 'Unit price', value: 'Stock value',
+  saleKey: 'Linked shipped line ID', invoiceNumber: 'Invoice number', creditNumber: 'Credit note number', channel: 'Channel', channelOrderId: 'Channel order ID', currency: 'Source currency', salesRep: 'Sales representative',
 }
-export const fieldLabel = (kind: string, field: string) => field === 'key' ? keys[kind] ?? 'Row ID' : names[field] ?? field
+export const fieldLabel = (kind: string, field: string) => {
+  if (field === 'key') return keys[kind] ?? 'Row ID'
+  if (field === 'date') return kind === 'shippedSales' ? 'Ship date' : 'Credit date'
+  if (field === 'price' && kind === 'shippedSales') return 'Net unit price'
+  return names[field] ?? field
+}
 
 /** A source identity as people read it: a JSON list becomes "Overflow · C-02". */
 export function identity(value: unknown): string {

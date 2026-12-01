@@ -8,10 +8,10 @@ The primary journey: an owner moves stock, parties and open orders in from the i
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 30 | 57 | 4 | 91 |
+| Core | 30 | 58 | 3 | 91 |
 | Agent surface | 0 | 0 | 7 | 7 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 30 | 57 | 11 | 98 |
+| Full target | 30 | 58 | 10 | 98 |
 
 Judged from the code and tests at commit `16621913112a7ac4888f34324a047f41a554679a` (29 October 2026). CAT-003 is revalidated on the exact final sx-pier-c-f26 candidate, whose full SHA accompanies its recorded Verify and handoff. Earlier status judgments are preserved. Field proof register: 8 rows; 0 passed, 0 failed, 8 not run.
 
@@ -619,7 +619,7 @@ Core · target · **partial**
 3. On cutover day, with only MIGRATE-002 imported history, average daily sales, days of cover, projected stockout dates and proposed reorder points for three SKUs equal an independent calculation from the same history, and applying the proposed points needs a buyer’s approval.
 
 **Evidence.** `tests/api/replenishment.test.mjs` — “native channel demand and shipments reconcile once across dispatch, cancellation and planning windows” and “sell-through drafts an approved supplier PO and re-promises backorders by email”; `tests/browser/reorder-list.spec.ts` — BUY-005 buyer journey, native demand review at 1440 and 390
-**Gap.** Native demand now combines native shipments with mapped channel orders at their first Pier capture, net of cancellations and without counting linked shipments twice; company totals and buyer-applied learned parameters retain source references. The public comparison command adds exact cash-capped and minimum, recommended and stretch horizon options, including supplier rounding, freight, duty, draft netting and receipt recalculation; `tests/api/replenishment.test.mjs` — “cash and service horizon comparisons net supply and drafts with exact supplier rounding” proves this slice. Remaining: MIGRATE-002 incumbent history and CHANNEL-001 historic backfill, stockout-censor correction, seasonality, promotions, full seasonal cash and service optimization, comparison UI, transfer alternatives and backtesting.
+**Gap.** Native demand now combines native shipments with mapped channel orders at their first Pier capture, net of cancellations and without counting linked shipments twice; company totals and buyer-applied learned parameters retain source references. The public comparison command adds exact cash-capped and minimum, recommended and stretch horizon options, including supplier rounding, freight, duty, draft netting and receipt recalculation; `tests/api/replenishment.test.mjs` — “cash and service horizon comparisons net supply and drafts with exact supplier rounding” proves this slice. Approved Cin7 Core shipments and linked credits feed day-one net demand, cover and buyer-reviewed parameters in `tests/api/movein.test.mjs`. Remaining: other MIGRATE-002 source adapters and CHANNEL-001 historic backfill, stockout-censor correction, seasonality, promotions, full seasonal cash and service optimization, comparison UI, transfer alternatives and backtesting.
 
 #### BUY-002 — Purchase approval limits and spend routing
 
@@ -1118,7 +1118,7 @@ Core · target · **partial**
 
 #### MIGRATE-002 — Sales, purchase and consumption history at cutover
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** A switching buyer keeps the history their planning and reports depend on, including historical sales imports and channel backfill. From each supported source, Pier imports at least the 24 months before cutover (all available history when the owner asks), using the source’s API or exports: sale and purchase lists, the Sale Tasks CSV and stock movement history; sales and purchase order history; inventory history; and sales-history exports from supported planning systems. The history covers shipped sales lines with order and invoice number, customer, channel and channel order ID, ship-from location, ship date, SKU, quantity in base units, net unit price after discounts, currency, unit cost (COGS) and sales rep; customer credit notes and returns, as negative lines linked to their sale; purchase receipts with supplier, location, PO number, ordered, promised and received dates, SKU, quantity and unit cost; kit and assembly consumption of components, and transfers out; and month-end inventory quantity and value by SKU and location. Every record keeps its source ID and is marked imported. History is reporting and planning data only: it creates no stock movement, reservation, cost layer, invoice, payment, tax transaction, ledger posting, supplier message or customer message. History lines map through the MIGRATE-001 mappings. A discontinued SKU or departed customer comes across as an archived record. Lines that cannot be mapped are listed and retained with their source rows, never dropped. Imports are idempotent by source ID, so a replay or a final-delta import adds only new records. CHANNEL-001 backfill deduplicates against this history by channel order ID, and where the incumbent did not keep that ID, by channel, date, customer and total, with uncertain matches sent to review. On cutover day the history feeds BUY-001 and AGENT-002 velocity and forecasting, BUY-005 days of cover, REPORT-002 sales, margin, dead stock, turnover and purchasing, SALES-002 customer history, SALES-005 reorder history and BUY-004 supplier scorecards.
 
@@ -1132,8 +1132,8 @@ Core · target · **missing**
 7. The Shopify backfill adds no order already imported from the source inventory system, and replaying the history import adds nothing.
 8. Repeat with representative exports from every supported source inventory system.
 
-**Evidence.** None.
-**Gap.** No history record or importer exists; the native kit in `src/pier/imports.ts` carries openings and open documents only, and the native exit snapshot omits historic movements and shipments.
+**Evidence.** `tests/api/movein.test.mjs` — “Cin7 shipped sales and linked credits feed day-one net velocity after exact approval without stock or financial writes”; `tests/browser/movein-history.spec.ts` — owner preview, approval and demand at 1440 and 390
+**Gap.** Cin7 Core CSV accepts a reviewed 24-month window, retains unmapped rows and originals, and adds approved shipment and credit quantities to replenishment. Source IDs deduplicate on replay and delta. Synthetic local evidence covers exact velocity, cover, learned points and zero operational writes. Remaining: authorized owner exports, other supported source adapters, all-history import, archived-entity migration, receipts, consumption, transfers, month-end valuation, channel backfill matching, and reports, customer history and supplier scorecards.
 
 ### Authority, security, data and operation
 

@@ -52,5 +52,6 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 44 | "Open source inventory and order management for wholesalers and distributors" | `STOCK-001` done; `CHANNEL-001` partial; `OPEN-001` done | partial |
 | 45 | Tag "PO-1061 sent · 600 Blue Mug 12oz" | `AGENT-002` done; `BUY-006` partial | partial |
 | 46 | "Free and open source, MIT licensed" | `OPEN-001` done | done |
+| 47 | "24 months of Cin7 Core shipments and linked credits" for day-one replenishment | `MIGRATE-002` partial; `BUY-001` partial | partial |
 
-Claims: 46; 10 done, 36 partial, 0 missing.
+Claims: 47; 10 done, 37 partial, 0 missing.

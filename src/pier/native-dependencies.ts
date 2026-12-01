@@ -1,4 +1,5 @@
 import { collections, type Row, type State } from "./model";
+import { postedSalesHistory } from "./import-sales-history";
 
 export function importReservationDependencies(state: State, batch: Row) {
   const affected = new Set(batch.itemIds ?? []);
@@ -42,7 +43,21 @@ export function importRecordDependencies(state: State, batch: Row) {
       Object.values(value).forEach((entry) => references(entry, found));
     return found;
   }
-  return collections
+  const sales = new Set(postedSalesHistory(batch).map(row => row.id));
+  const historyMappings = new Set([
+    ...catalogue,
+    ...(batch.beforeRecords ?? []).filter(({ kind, data }: any) =>
+      kind === 'items' && state.items.find(row => row.id === data.id)?.unit !== data.unit ||
+      kind === 'locations' && state.locations.find(row => row.id === data.id)?.kind !== data.kind,
+    ).map(({ data }: any) => data.id),
+  ]);
+  const historyDependencies = state.imports.filter(other => other.id !== batch.id && other.status === 'committed')
+    .flatMap(other => postedSalesHistory(other).flatMap(({ history }) => {
+      const ids = [history.itemId, history.locationId, history.customerId, history.saleId]
+        .filter((id): id is string => !!id && (historyMappings.has(id) || sales.has(id)));
+      return ids.length ? [{ kind: 'imports', id: other.id, references: ids, record: history }] : [];
+    }));
+  const recordDependencies = collections
     .filter((kind) => kind !== "imports")
     .flatMap((kind) =>
       state[kind].flatMap((record) => {
@@ -59,4 +74,5 @@ export function importRecordDependencies(state: State, batch: Row) {
           : [];
       }),
     );
+  return [...recordDependencies, ...historyDependencies];
 }

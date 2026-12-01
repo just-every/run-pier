@@ -2,6 +2,7 @@ import { parsePreparationGrant } from './preparation-scope';
 import { typedFields } from './custom-fields';
 import { parsePermissions } from './permissions';
 import { parseVisibility } from './role-visibility';
+import { committedSalesHistory } from './import-sales-history';
 import {
   decimal,
   format,
@@ -78,6 +79,8 @@ export function catalogue(c: Context, type: string, p: any): Row | undefined {
       ...catalogueFields(c, p, old),
     };
     uniqueItemCodes(c.s, { ...data, id: old?.id ?? "new", version: 1 }, old);
+    if (old && old.unit !== data.unit && committedSalesHistory(c.s).some(({ history }) => history.itemId === old.id))
+      fail("HISTORY", "An item referenced by approved sales history cannot change its base unit. Create a new SKU.");
     if (
       old &&
       (c.s.movements.some((m) => m.itemId === old.id) ||
@@ -112,7 +115,8 @@ export function catalogue(c: Context, type: string, p: any): Row | undefined {
       old &&
       old.kind !== p.kind &&
       (c.s.movements.some((m) => m.locationId === old.id) ||
-        c.s.counts.some((count) => count.locationId === old.id))
+        c.s.counts.some((count) => count.locationId === old.id) ||
+        committedSalesHistory(c.s).some(({ history }) => history.locationId === old.id))
     )
       fail("HISTORY", "Used location kind is immutable.");
   }

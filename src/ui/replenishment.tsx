@@ -23,7 +23,7 @@ export function Replenishment({ state, run, busy }: Props) {
     <section className="panel"><h2>Demand and replenishment</h2>
       <p className="muted">Observed demand proposes reorder points and quantities. A buyer applies the parameters; planning creates supplier purchase drafts for exact approval.</p>
       <div className="actions"><button className="primary" disabled={busy || !canBuy(state)} onClick={() => run('replenishment.plan', {})}>Create replenishment drafts</button></div>
-      {!rows.length ? <Empty>Define an item and a warehouse bin to plan replenishment. Demand rates use native shipments and captured channel orders.</Empty> : <Table numeric={[1, 3, 5]} headings={['Item / warehouse', 'Demand per day', 'Cover / stockout', 'Supply position', 'Applied rule', 'Suggested purchase', '']}>
+      {!rows.length ? <Empty>Define an item and a warehouse bin to plan replenishment.</Empty> : <Table numeric={[1, 3, 5]} headings={['Item / warehouse', 'Demand per day', 'Cover / stockout', 'Supply position', 'Applied rule', 'Suggested purchase', '']}>
         {rows.map(row => <tr key={JSON.stringify([row.itemId, row.warehouse])}>
           <td><ItemName state={state} id={row.itemId} /><small>{row.warehouse}</small>{row.autoDraft && <Badge>Automatic drafts enabled</Badge>}</td>
           <td>{perDay(row.soldPerDay)} {unit(state, row.itemId)}<small>{row.observedSold} observed / {row.windowDays} days</small>{!row.hasHistory && <small>No observed demand in this window</small>}</td>
@@ -65,7 +65,12 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
       {f.minimumValueUnmet && <p>Supplier minimum order value of <Amount value={f.minimumValue} /> USD is unmet by this line. Review the grouped purchase draft; quantities are not padded to meet a spend target.</p>}
       <h3>Observed demand</h3>
       <Table numeric={[0, 1, 2]} headings={['Window (days)', 'Demand quantity', 'Average per day', 'Evidence']}>
-        {f.windows.map((window: any) => <tr key={window.days}><td>{window.days}</td><td>{window.sold} {unit(state, f.itemId)}</td><td>{window.soldPerDay} {unit(state, f.itemId)}</td><td>{<>Native shipped: {window.nativeShippedQuantity}; channel ordered: {window.channelOrderedQuantity}{window.shipmentIds.map((id: string) => <small key={id}><a href={`#sales/${id}`}>{reference(records(state, 'shipments').find(shipment => shipment.id === id))}</a></small>)}{window.channelOrderIds.map((id: string) => { const source = records(state, 'channelOrders').find(order => order.id === id); return <small key={id}><a href={`#sales/${source?.orderId}`}>Channel order {source?.reference ?? id}</a></small> })}</>}</td></tr>)}
+        {f.windows.map((window: any) => <tr key={window.days}><td>{window.days}</td><td>{window.sold} {unit(state, f.itemId)}</td><td>{window.soldPerDay} {unit(state, f.itemId)}</td><td>
+          Native shipped: {window.nativeShippedQuantity}; channel ordered: {window.channelOrderedQuantity}
+          {!!window.importedHistoryIds?.length && <small>Imported Cin7 net demand {window.importedNetQuantity} {unit(state, f.itemId)} · {window.importedHistoryIds.length} source lines</small>}
+          {window.shipmentIds.map((id: string) => <small key={id}><a href={`#sales/${id}`}>{reference(records(state, 'shipments').find(shipment => shipment.id === id))}</a></small>)}
+          {window.channelOrderIds.map((id: string) => { const source = records(state, 'channelOrders').find(order => order.id === id); return <small key={id}><a href={`#sales/${source?.orderId}`}>Channel order {source?.reference ?? id}</a></small> })}
+        </td></tr>)}
       </Table>
       <p className="muted">{f.projectionBasis}</p><p className="muted">{f.assumption}</p>
       {f.receipts.length > 0 && <><h3>Expected purchase receipts in the position</h3><Table headings={['Purchase order', 'Remaining quantity', 'Expected date', 'Supplier confirmation']}>

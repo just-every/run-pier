@@ -1,4 +1,4 @@
-import { links } from '../../links'
+import { docsPath, links } from '../../links'
 import { Arrow } from '../../shell/Actions'
 import { Check, Icon, SectionHead } from '../parts'
 import { IMPORTED } from '../story'
@@ -36,6 +36,7 @@ export function MoveIn() {
           <SectionHead id="move-in" eyebrow="Move in" title={<>Bring your warehouse<br />with you.</>}>
             Items, bins, stock on hand, customers, suppliers and open orders come across from Cin7, inFlow or Fishbowl. Channels reconnect to the same listings.
           </SectionHead>
+          <p>Bring <a href={docsPath('move-in')}>24 months of Cin7 Core shipments and linked credits</a> into replenishment planning on day one.</p>
           <div className="terminal" role="img" aria-label={`One command: ${START}. It installs rer, then clones, installs and starts Pier on your computer. Already have Node 22 or later? ${ALTERNATIVE} does the same.`}>
             <div className="terminal-bar" aria-hidden="true"><span /><span /><span /></div>
             <pre aria-hidden="true"><span className="terminal-line"><span className="prompt">$</span>{words(START)}{'\n'}</span>{OUTPUT.map(line => <span key={line} className="terminal-line out">{words(line)}{'\n'}</span>)}</pre>

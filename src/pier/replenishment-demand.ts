@@ -1,18 +1,20 @@
 import { componentQuantity } from './kits';
+import { committedSalesHistory, historyLocalDate } from './import-sales-history';
 import { decimal, format, SCALE, type Context } from './model';
 import { ceilDivide, signedQuantity, supplyPosition } from './replenishment-position';
 
 const DAY = 86_400_000;
-export function sellThrough(c: Context, itemId: string, warehouse: string, selectedWindow: number, after?: string) {
+export function sellThrough(c: Context, itemId: string, warehouse: string | string[], selectedWindow: number, after?: string) {
   const now = Date.parse(c.now);
   const warehouses = new Map(c.s.locations.map(l => [l.id, l.warehouse]));
+  const included = new Set(typeof warehouse === 'string' ? [warehouse] : warehouse);
   // Channel quantities are dated at native capture, never at an invented provider date.
   const channelOrders = new Map(c.s.channelOrders.filter(source => source.orderId).map(source => [source.orderId, source]));
   const channelObservations = c.s.orders.filter(order => channelOrders.has(order.id) && order.fulfilment !== 'dropship')
     .flatMap(order => {
       const source = channelOrders.get(order.id)!;
       const destination = order.warehouse ?? c.s.channels.find(channel => channel.id === source.channelId)?.warehouse;
-      if (destination !== warehouse) return [];
+      if (!included.has(destination)) return [];
       const quantity = order.lines.reduce((total: bigint, line: any) => {
         const active = decimal(line.quantity) - decimal(line.cancelled);
         const component = line.kit?.components.find((part: any) => part.itemId === itemId);
@@ -26,18 +28,41 @@ export function sellThrough(c: Context, itemId: string, warehouse: string, selec
     .map((line: any) => ({
       at: Date.parse(shipment.createdAt),
       quantity: (line.reservations as { locationId: string; quantity: string }[])
-        .filter(link => warehouses.get(link.locationId) === warehouse && (!('itemId' in link) || link.itemId === itemId))
+        .filter(link => included.has(warehouses.get(link.locationId)) && (!('itemId' in link) || link.itemId === itemId))
         .reduce((n, link) => n + decimal(link.quantity), 0n),
       shipmentId: shipment.id,
     })));
+  const localDays = new Map<string, { today: number; after: number }>();
+  const imported = committedSalesHistory(c.s).filter(({ history }) =>
+    history.itemId === itemId && included.has(warehouses.get(history.locationId)),
+  ).flatMap(({ history, timezone }) => {
+    let bounds = localDays.get(timezone);
+    if (!bounds) {
+      bounds = {
+        today: Date.parse(historyLocalDate(now, timezone)),
+        after: after ? Date.parse(historyLocalDate(Date.parse(after), timezone)) : -Infinity,
+      };
+      localDays.set(timezone, bounds);
+    }
+    const at = Date.parse(history.date);
+    return at > bounds.after && at <= bounds.today
+      ? [{ age: (bounds.today - at) / DAY, quantity: signedQuantity(history.quantity), id: history.id }]
+      : [];
+  });
   return [...new Set([30, 90, 365, selectedWindow])].sort((a, b) => a - b).map(days => {
-    const rows = observations.filter(o => o.at > Math.max(now - days * DAY, after ? Date.parse(after) : -Infinity) && o.at <= now && o.quantity > 0n);
-    const channelRows = channelObservations.filter(o => o.at > Math.max(now - days * DAY, after ? Date.parse(after) : -Infinity) && o.at <= now && o.quantity > 0n);
+    const from = Math.max(now - days * DAY, after ? Date.parse(after) : -Infinity);
+    const inWindow = (o: { at: number }) => o.at > from && o.at <= now;
+    const rows = observations.filter(o => inWindow(o) && o.quantity > 0n);
+    const channelRows = channelObservations.filter(o => inWindow(o) && o.quantity > 0n);
+    const importedRows = imported.filter(row => row.age < days);
     const nativeShipped = rows.reduce((n, o) => n + o.quantity, 0n);
     const channelOrdered = channelRows.reduce((n, o) => n + o.quantity, 0n);
-    const sold = nativeShipped + channelOrdered;
+    const importedNet = importedRows.reduce((n, o) => n + o.quantity, 0n);
+    const net = nativeShipped + channelOrdered + importedNet;
+    const sold = net > 0n ? net : 0n;
     return { days, sold: format(sold), soldPerDay: format(sold / BigInt(days)),
       nativeShippedQuantity: format(nativeShipped), channelOrderedQuantity: format(channelOrdered),
+      importedNetQuantity: format(importedNet), importedHistoryIds: importedRows.map(o => o.id),
       channelOrderIds: channelRows.map(o => o.channelOrderId),
       hasHistory: sold > 0n, shipmentIds: [...new Set(rows.map(o => o.shipmentId))],
       from: new Date(now - days * DAY).toISOString(), through: c.now };

@@ -295,8 +295,10 @@ export async function execute(
     validateKitReservations(s);
     validatePlacements(s, before);
     if (type === "import.commit" || type === "import.undo") {
-      refreshReorderExceptions(c);
-      captureOrderWebhooks(c, before);
+      if (!result.moveIn?.historyOnly) {
+        refreshReorderExceptions(c);
+        captureOrderWebhooks(c, before);
+      }
       await publishImport(
         env,
         c,
@@ -314,7 +316,8 @@ export async function execute(
       return outcome;
     }
     // Retaining and reviewing untrusted evidence never triggers unrelated plans.
-    if (type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
+    const reviewingHistory = type.startsWith('import.') && !!result.moveIn?.historyPeriod;
+    if (!reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
     // Immediate planning stays within the signing buyer's own approved policies.
     for (const policy of c.s.replenishmentPolicies.filter(p => p.autoDraft && p.approvedBy === actor.id && ['owner','buyer'].includes(actor.role))) {
       if (!backgroundPolicy && type !== 'po.delete' && !type.startsWith('itemAgent.') && !type.startsWith('ai.')) draftReplenishment(c, { policyId: policy.id, autoOnly: true });
@@ -324,12 +327,12 @@ export async function execute(
     refreshSlowStock(c, backgroundPolicy?.collection === "slowStockPolicies");
     markChannelPending(c, before);
     }
-    if (type !== 'proposal.prepare' && !type.startsWith('substitute.')) {
+    if (!reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('substitute.')) {
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }
     if (type === 'itemAgent.bulkApply') result.sourceDigest = bulkInputDigest(c);
-    captureOrderWebhooks(c, before);
+    if (!reviewingHistory) captureOrderWebhooks(c, before);
     const visibleResult = physicalResult(s, actor, result);
     c.audit = auditEvent(c, before, type, payload, result, type.endsWith(".failed") ? "failed" : "accepted");
     try {
@@ -722,6 +725,10 @@ export async function pierResponse(
     catch (error) {
       if (error instanceof Problem) await refusedScan(env.DB, actor, commandId, type, payload, error.code, await load(env.DB));
       throw error;
+    }
+    if (outcome && type.startsWith('import.') && outcome.result?.moveIn?.historyPeriod) {
+      const publishesOpening = !outcome.result.moveIn.historyOnly && ['import.commit', 'import.undo'].includes(type);
+      if (!publishesOpening) return reply(outcome);
     }
     if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
     if(outcome && ['quote.send','order.confirm','print.send'].includes(type)) await deliverDocument(env,actor,outcome.result.id);

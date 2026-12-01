@@ -2,7 +2,7 @@
 
 Use **Imports → Move from your inventory system** to prepare a cutover without posting stock. Select the system, retain its export files and review the column mapping. For opening stock, upload independent stock controls. Preview shows source rows, native mappings, unsupported columns, items/SKUs, bins, on-hand quantities, cost evidence, customers, suppliers and remaining purchase/sales lines. A SKU variant becomes a separate stock item; family/group labels remain in the retained export unless already part of the product name.
 
-These adapters use explicit field maps because vendor editions and configurable report layouts differ. The synthetic fixtures exercise the documented layouts below through the signed-in import workflow. They are authored test data, not an owner's export. Production cutover still needs the owner's authorized export, source reconciliation and exact frozen approval. This does not establish all of MIGRATE-001 or imported history under MIGRATE-002.
+These adapters use explicit field maps because vendor editions and configurable report layouts differ. The synthetic fixtures exercise the documented layouts through the signed-in import workflow. Production cutover still needs the owner's authorized export, source reconciliation and exact frozen approval.
 
 ## Prepare the source
 
@@ -41,6 +41,18 @@ Every file has a content type and an explicit target-field-to-source-column map.
 
 The adapter does not create live tracked inventory from populated lot/serial fields. A tracked export must be reconciled separately, not stripped to look untracked. Exact native allocations are supported by the separate native CSV kit; these incumbent adapters do not reconstruct source allocation IDs or bin priority.
 
+## Bring 24 months of Cin7 Core sales history
+
+In **Imports → Move from your inventory system**, select **Cin7 Core**. Use shipment lines from Cin7 Core's Sale Tasks or shipment export and link each credit note line to the shipped line it credits. The downloadable headers describe Pier's mapped format. Use the column picker for a different layout. When you prepare a separate CSV, keep the untouched export in the batch as **Retain unsupported records**. Use the same source namespace as the opening batch for this Cin7 company. Upload the history alongside opening data or on its own after the item, ship-from bin and customer mappings are approved. History-only batches need no stock check file.
+
+- **Shipped sales history** needs a stable shipped line ID, order number, customer key, ship-from bin key (or warehouse and bin), ship date, item key, quantity and base unit. For a source warehouse without sublocations, enter the bin name used in its opening mapping. Map invoice number, channel, channel order ID, net unit price, cost and sales rep when the source supplies them. Include the exact ISO currency with any monetary values. Those amounts stay in the source record.
+- **Linked sales credit history** needs a stable credit line ID, the original shipped line ID, credit date and credited quantity in the shipment's base unit. Positive magnitudes and negative quantities both import as negative lines. Map a unit when the source includes one, as well as the credit note number and any unit price, cost and currency. The link resolves only within the same source company, including approved shipments from earlier batches.
+- Download the two header templates from the upload form, or map your own column names. Use actual ship and credit dates. The default cutoff is the export date in the cutoff timezone. Enter a **History cutoff date** to use an earlier cutoff. Pier includes both cutoff dates and shows the range starting 24 calendar months earlier.
+
+Preview lists the file, row, mapped quantity and result. Missing required column mappings block approval. Unresolved items, bins, customers or shipments, incompatible units, out-of-period rows and credits exceeding the remaining shipped quantity stay visible with their reason and source evidence. Check the retained rows and reconcile the mapped quantities before recording mapping, reconciliation, shadow and freeze reviews. Approve that exact frozen version. Already approved source IDs with identical content are skipped on replay. A conflicting ID blocks approval. To correct approved content, undo the original batch in reverse dependency order, then preview the correction. If the import hits the file, command or retained-record size limit, split by period and approve shipments before submitting credits that refer to them.
+
+In **Purchasing → Demand and replenishment**, review a SKU and warehouse to see imported net demand. A shipment counts on its ship date and a credit on its credit date, using the batch's source timezone to determine the current calendar day. The planning rate uses net units across the selected window and warehouses, with a floor of zero. It combines approved history with native shipments and captured channel orders. History-only approval creates no stock movements, reservations, cost layers or financial documents and does not initiate channel or accounting sync.
+
 ## Check an inFlow export before approval
 
 The importer states its supported subset on the upload page. The vendor’s public examples contain non-stocked/service products, serial tracking, blank SKUs or sublocations, negative balances, completed/cancelled purchases and purchase units such as boxes. They are examples of source layouts, not a ready-to-post company opening snapshot.
@@ -65,7 +77,7 @@ Review proceeds captured → mapped → reconciled → shadow → frozen. Materi
 
 **Undo accepted batch** checks dependencies and restores prior native rows in one command while retaining source custody. Later movements, counts, native edits or dependent reservations/documents prevent unsafe undo. Reconcile those differences through the corresponding operational correction.
 
-Opening values enter USD operational valuation. These adapters use cutover posting dates for opening layers; original FIFO receipt ages are not reconstructed. Source layer dates, terms, taxes, sales prices, reorder/routing settings, credits, invoices, payments, tracking, attachments, manufacturing and transaction history remain unsupported unless covered by another explicitly reviewed flow. Account for them in the archive coverage review. There are no outbound vendor API calls or supplier/customer messages.
+Opening values enter USD operational valuation and use cutover posting dates for opening layers. Account for source FIFO receipt ages, terms, taxes, reorder and routing settings, invoices, payments, tracking, attachments, manufacturing and other transaction history in the archive coverage review. There are no outbound vendor API calls or supplier/customer messages.
 
 ## Bring your Zoho Inventory item catalogue
 
@@ -80,5 +92,7 @@ In Pier, open **Imports → Move from your inventory system → Zoho Inventory**
 `tests/fixtures/movein/zoho-inventory/Items.csv` is a synthetic Items export fixture. `tests/api/zoho-movein.test.mjs` checks row diagnostics, source identity, unmapped fields, replay and installation isolation through the Worker and D1. `tests/browser/zoho-movein.spec.ts` exercises preview, retained-file download, review, commit and undo at desktop and phone widths.
 
 The synthetic Cin7 Core `Product Availability.xlsx` fixture includes 14 data rows and is exercised with its catalogue and stock check through the signed-in browser and API. The API verifies original workbook custody, worksheet row diagnostics, quantity and value reconciliation, replay and isolation between two installations.
+
+The Cin7 history fixture covers the 24-month boundary, retained source rows, linked credits, independently calculated SKU and warehouse velocity, replay and delta approval, and zero operational writes. The browser journey exercises preview, approval and planning at 1440px and 390px.
 
 Technical test commands and source boundaries are in [the repository import guide](../IMPORT.md).

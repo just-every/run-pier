@@ -1,4 +1,4 @@
-import { decimal, fail, format, fresh, get, requireRole, row, text, type Context, type Row } from './model';
+import { fail, format, fresh, get, requireRole, row, text, type Context, type Row } from './model';
 import { planningWarehouses, signedQuantity, supplyPosition } from './replenishment-position';
 import { sellThrough } from './replenishment-demand';
 
@@ -35,9 +35,5 @@ export function companyPosition(c: Context, itemId: string, warehouses: string[]
   return first;
 }
 export function companyHistory(c: Context, itemId: string, warehouses: string[], days: number) {
-  const histories = warehouses.map(w => sellThrough(c, itemId, w, days));
-  return (histories[0] ?? []).map((entry, index) => {
-    const sold = histories.reduce((sum, h) => sum + decimal(h[index].sold), 0n);
-    return { ...entry, sold: format(sold), soldPerDay: format(sold / BigInt(entry.days)), hasHistory: sold > 0n, shipmentIds: [...new Set(histories.flatMap(h => h[index].shipmentIds))], channelOrderIds: [...new Set(histories.flatMap(h => h[index].channelOrderIds))], nativeShippedQuantity: format(histories.reduce((n, h) => n + decimal(h[index].nativeShippedQuantity), 0n)), channelOrderedQuantity: format(histories.reduce((n, h) => n + decimal(h[index].channelOrderedQuantity), 0n)) };
-  });
+  return warehouses.length ? sellThrough(c, itemId, warehouses, days) : [];
 }
