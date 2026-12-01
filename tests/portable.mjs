@@ -242,14 +242,19 @@ try {
     name: "Restore customer",
     kind: "customer",
   });
+  const table = await running.cmd('sales.taxTable', { state: 'CA', rate: '8.25', reason: 'Portable tax evidence' });
   const order = await running.cmd("order.create", {
     customerId: customer.id,
     warehouse: "Main",
     promiseDate: "2026-11-01",
-    lines: [{ itemId: item.id, quantity: "0.2" }],
+    shipTo: { state: 'CA', country: 'US' },
+    freight: '0.25',
+    lines: [{ itemId: item.id, quantity: "0.2", price: "5" }],
   });
   assert.equal(order.lines[0].reserved, "0.1");
   assert.equal(order.lines[0].backorder, "0.1");
+  assert.equal(order.tax.rateTable.id, table.id);
+  assert.equal(order.tax.estimatedTotal, '1.330000000000');
   const importInput = {
     namespace: "portable-csv",
     sourceVersion: "1",
@@ -441,6 +446,9 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  const restoredOrder = after.orders.find(row => row.id === order.id);
+  assert.deepEqual(restoredOrder.tax, order.tax);
+  assert.deepEqual(restoredOrder.charges, order.charges);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

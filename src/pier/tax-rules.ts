@@ -55,10 +55,10 @@ export function estimateTax(c: Context, customerId: string, destination: any, wa
   const country = typeof countryValue === 'string' ? countryValue.trim().toUpperCase() : null;
   const table = c.s.salesPolicies.find(r => r.kind === 'tax-table' && r.state === state && r.country === country);
   const customer = get(c.s, 'parties', customerId), certificates = customer.resaleCertificates ?? [];
-  const certificate = certificates.find((r: any) => r.state === state) ?? null;
+  const certificate = country === 'US' ? certificates.find((r: any) => r.state === state) ?? null : null;
   const base = { source: 'Owner-maintained jurisdiction table', providerCommit: 'not-configured', destination: state ? { state, country } : null, table: structuredClone(table ?? null), certificate: structuredClone(certificate), lines: [] as any[], amount: null as string | null };
   const review = (source: string) => ({ ...base, status: 'review', source });
-  if (certificates.length && !certificate) return review('Missing exemption certificate for this destination');
+  if (country === 'US' && certificates.length && !certificate) return review('Missing exemption certificate for this destination');
   if (certificate && certificate.expires < c.now.slice(0, 10)) return review('Expired exemption certificate');
   if (!table) return { ...base, status: 'pending', source: 'No owner tax table for this destination' };
   let rateTable = table;

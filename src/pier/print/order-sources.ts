@@ -1,7 +1,7 @@
 import type { DocumentSource } from "./source";
 import { businessParticulars } from "./display";
 import { decimal, format, get, type Context, type Row } from '../model';
-import { money, toCents } from '../money';
+import { amount, money, toCents } from '../money';
 import type { BusinessPDFInput } from './pdf-types';
 export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['lines'][number] {
   const item=get(c.s,'items',line.itemId),quantity=line.quantity ?? '0',pack=decimal(line.packSize??item.packSize,true);
@@ -16,12 +16,14 @@ export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['l
 export function orderSource(c:Context,kind:string,sourceId:string):DocumentSource|undefined{
   if(['quote','order-confirmation','pick-list'].includes(kind)){
     const order=get(c.s,'orders',sourceId),customer=get(c.s,'parties',order.customerId);
+    const manualTax = order.tax?.estimatedTotal !== undefined ? order.tax : null;
     const lines=kind==='pick-list'?c.s.reservations.filter(r=>r.orderId===order.id).map(r=>{
       const line=order.lines.find((l:any)=>l.id===r.orderLineId),bin=get(c.s,'locations',r.locationId);
       return itemLine(c,{...line,itemId:r.itemId,quantity:format(BigInt(r.quantity)),commercialQuantity:undefined,commercialUnit:undefined,lineTotal:undefined,amount:undefined,description:`Pick ${bin.warehouse} / ${bin.name}`},customer.id);
-    }):order.lines.map((l:any)=>itemLine(c,l,customer.id));
+    }):order.lines.map((l:any)=>itemLine(c,manualTax && l.lineTotal != null
+      ? { ...l, amount: money(toCents(amount(l.lineTotal))) }
+      : l,customer.id));
     if(kind!=='pick-list')for(const charge of order.charges??[])lines.push({description:charge.kind,quantity:'1',total:charge.amount});
-    const manualTax = order.tax?.estimatedTotal !== undefined ? order.tax : null;
     const subtotal = manualTax ? manualTax.subtotal : order.total && (order.subtotal ?? order.total);
     const total = manualTax ? manualTax.estimatedTotal : order.total;
     return {source:order,sourceKind:'orders',reference:order.reference,recipient:customer.name,lines,

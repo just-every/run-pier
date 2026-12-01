@@ -1970,6 +1970,7 @@ test('native tax rules show manual order estimates and expired certificate revie
     await form.getByLabel('Order warehouse', { exact: true }).selectOption(fixture.name);
     await form.getByLabel('Ship-to state', { exact: true }).fill('CA');
     await form.getByLabel('Order freight', { exact: true }).fill('3.33');
+    await form.getByLabel('Order handling', { exact: true }).fill('1.01');
     await form.getByLabel('Item 1', { exact: true }).selectOption(fixture.item.id);
     await form.getByLabel('Quantity (base units)', { exact: true }).fill('3');
     await form.getByLabel('Unit price (USD)', { exact: true }).fill('0.99');
@@ -1980,7 +1981,7 @@ test('native tax rules show manual order estimates and expired certificate revie
     await page.reload();
     const evidence = page.getByRole('region', { name: 'Sales order tax estimate', exact: true });
     const queueRow = page.getByRole('row').filter({ has: page.getByRole('button', { name: `Open order ${order.reference}`, exact: true }) });
-    return { evidence, queueRow };
+    return { evidence, queueRow, order };
   };
   for (const width of [1440, 390]) {
     const { evidence, queueRow } = await openOrder(width);
@@ -1988,23 +1989,36 @@ test('native tax rules show manual order estimates and expired certificate revie
     await expect(evidence).toContainText('table CA version 1');
     await expect(evidence.getByRole('row').filter({ hasText: fixture.item.sku }).getByRole('cell').last()).toHaveText('0.25');
     await expect(evidence.getByRole('row').filter({ hasText: 'freight' }).getByRole('cell').last()).toHaveText('0.27');
-    await expect(evidence).toContainText('Estimated order total $6.82');
-    await expect(queueRow).toContainText('Est. $6.82');
+    await expect(evidence.getByRole('row').filter({ hasText: 'handling' })).toContainText('Not taxable');
+    await expect(evidence).toContainText('Estimated order total $7.83');
+    await expect(queueRow).toContainText('Est. $7.83');
     await evidence.scrollIntoViewIfNeeded();
     await h.shot(width, 'manual-order-tax');
   }
-  await h.command('customer.resaleCertificate', {
+  const customer = await h.command('customer.resaleCertificate', {
     customerId: fixture.customer.id, version: fixture.customer.version, state: 'CA', number: 'CA-RESALE',
     expires: '2020-01-01', reason: 'Reviewed expired reference', document: 'Owner-held reference',
   });
-  const { evidence, queueRow } = await openOrder(390);
-  await expect(evidence.getByRole('status')).toHaveText('Tax pending · Needs review');
-  await expect(evidence).toContainText('Expired exemption certificate');
-  await expect(evidence).toContainText('Estimated order total Pending');
-  await expect(queueRow).toContainText('Subtotal $6.30');
-  await expect(evidence.getByRole('table')).toHaveCount(0);
-  await evidence.scrollIntoViewIfNeeded();
-  await h.shot(390, 'manual-order-tax-pending');
+  for (const width of [1440, 390]) {
+    const { evidence, queueRow } = await openOrder(width);
+    await expect(evidence.getByRole('status')).toHaveText('Tax pending · Needs review');
+    await expect(evidence).toContainText('Expired exemption certificate');
+    await expect(evidence).toContainText('Estimated order total Pending');
+    await expect(queueRow).toContainText('Subtotal $7.31');
+    await expect(evidence.getByRole('table')).toHaveCount(0);
+    await evidence.scrollIntoViewIfNeeded();
+    await h.shot(width, 'manual-order-tax-pending');
+  }
+  const { evidence, order } = await openOrder(390);
+  const before = (await h.state()).reservations.filter((row: any) => row.orderId === order.id);
+  await h.command('customer.resaleCertificate', {
+    customerId: customer.id, version: customer.version, state: 'CA', number: 'CA-RENEWED',
+    expires: '2099-01-01', reason: 'Reviewed renewed reference', document: 'Owner-held reference',
+  });
+  await evidence.getByRole('button', { name: 'Refresh tax estimate' }).click();
+  await expect(evidence).toContainText('Certificate CA-RENEWED');
+  await expect(evidence).toContainText('Estimated order total $7.31');
+  expect((await h.state()).reservations.filter((row: any) => row.orderId === order.id)).toEqual(before);
 });
 
 test('native tax rules show owner configuration, review recovery and retained quote and invoice calculations', async ({page,context}) => {
