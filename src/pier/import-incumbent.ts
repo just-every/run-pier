@@ -1,10 +1,10 @@
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
+import { checkInflowSalesLine, inflowSalesBaseUnit, inflowSalesHeaders } from './import-inflow-sales';
 import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
-import { checkInflowSalesLine, inflowSalesBaseUnit, inflowSalesHeaders } from './import-inflow-sales';
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number }; inflowSale?: boolean };
 export function incumbentSource(p: any) {

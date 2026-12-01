@@ -3831,7 +3831,7 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "de85ae8cf9ffe401c8485e06b360f3aff25e790ce3fa48713765d9c4e42339a9",
+      "sha256": "221c7f83230b8b9d3478b9e4a9f15164c231bd42bf5c3d5fab6db031269ff476",
       "executable": false
     },
     "src/pier/import-inflow-sales.ts": {
@@ -4871,7 +4871,7 @@
       "executable": false
     },
     "src/ui/import-summary.tsx": {
-      "sha256": "19437aa39057aa1afd549d6c0aaf60e0257f9d98487af924f95c5ed27a42fc91",
+      "sha256": "b0ee119b9861c17cb29c227a5ce126ff03eef428d51b8ab4507204ff1203400a",
       "executable": false
     },
     "src/ui/import-words.ts": {
@@ -5290,6 +5290,10 @@
       "sha256": "b4581ef79e27d80547f489627c3ac7189782b1e9d26fe0f46f3c2c64dc3390e6",
       "executable": false
     },
+    "tests/api/inflow-sales-import.test.mjs": {
+      "sha256": "81c4af664e5a9bb9b3acee48bd12d5ce2a9982df2dffeb47f5eed1353be1e85a",
+      "executable": false
+    },
     "tests/api/item-agent.test.mjs": {
       "sha256": "75c6dc55b8d9b5f7b2114d2ef0a1ccdee8edcb829c0f1e7961c0adabeffd0078",
       "executable": false
@@ -5464,6 +5468,10 @@
     },
     "tests/browser/dispatch.spec.ts": {
       "sha256": "93c81114613508441306bc57349f9f3c6d9517b0d2a974f577fda8de2ef04453",
+      "executable": false
+    },
+    "tests/browser/inflow-sales-import.spec.ts": {
+      "sha256": "b5809ef49345bc9bc16de60e04833a5e1d0ba503fe008bd180e5411b10dd3e4f",
       "executable": false
     },
     "tests/browser/integration-health.spec.ts": {
