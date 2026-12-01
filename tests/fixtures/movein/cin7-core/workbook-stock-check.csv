@@ -1,0 +1,9 @@
+Warehouse,Bin,Unit,Quantity,Value
+"Québec, ""Nord""",A-01,ea,6.5,13.75
+"Québec, ""Nord""",A-01,kg,3,12
+"Québec, ""Nord""",A-02,ea,10,15
+"Québec, ""Nord""",A-02,kg,1.25,5
+West,Main stock,ea,8,11.25
+West,Main stock,kg,5,20
+West,B-02,ea,8.25,13.125
+West,B-02,kg,2.5,10

@@ -3,28 +3,42 @@ import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
-import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
+import { fishbowlPurchase, moveInFields, moveInFileSize, providerNames, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
+import { applyPreset } from './import-presets';
+import { cin7StockWorkbook, moveInWorkbookBytes } from './import-workbook';
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number }; inflowSale?: boolean };
 export function incumbentSource(p: any) {
   if (!Object.hasOwn(providerNames, p.provider)) fail('IMPORT_PROVIDER', `Choose an inventory system: ${Object.values(providerNames).join(', ')}.`);
-  if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20 || p.files.some((file: unknown) => !file || typeof file !== 'object')) fail('FILES', 'Supply 1–20 original CSV files.');
+  if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20 || p.files.some((file: unknown) => !file || typeof file !== 'object')) fail('FILES', 'Supply 1–20 original export and stock check files.');
   const zohoCatalogue = p.provider === zohoInventory.id;
   if (zohoCatalogue && (p.files.some((file: ExportFile) => !['items', 'archive'].includes(file.kind)) || !p.files.some((file: ExportFile) => file.kind === 'items')))
     fail('CSV_KIND', 'Supply a Zoho Inventory Items export. This move-in imports catalogue items only.');
   const source: SourceBundle = { records: [], artifacts: [], diagnostics: [] };
   const mapped: Mapped[] = [], coverage: any[] = [], excluded: any[] = [];
+  const mappings: Omit<ExportFile, 'csv' | 'xlsxBase64'>[] = [];
+  const workbooks: string[] = [];
   const issue = (code: string, message: string, location?: { artifact: string; row: number }, field?: string) => source.diagnostics.push({ severity: 'error', code, message, ...(location ? { location } : {}), ...(field ? { field } : {}) });
-  for (const file of p.files as ExportFile[]) {
-    const name = text(file.name), bytes = new TextEncoder().encode(file.csv);
-    if (typeof file.csv !== 'string' || bytes.length > 1024 * 1024) fail('CSV_SIZE', 'Each original file must be at most 1 MiB.');
+  for (let file of p.files as ExportFile[]) {
+    const name = text(file.name), workbook = file.xlsxBase64 !== undefined;
+    if (workbook && (p.provider !== 'cin7-core' || file.csv !== undefined || file.kind !== 'positions' || file.layout)) {
+      fail('SPREADSHEET', 'Workbook uploads are for original Cin7 Core stock reports only.');
+    }
+    const bytes = workbook ? moveInWorkbookBytes(name, file.xlsxBase64!) : new TextEncoder().encode(file.csv);
+    if ((!workbook && typeof file.csv !== 'string') || bytes.length > moveInFileSize) fail(workbook ? 'IMPORT_SIZE' : 'CSV_SIZE', 'Each original file must be at most 1 MiB.');
     if (source.artifacts.some(a => a.name === name)) fail('FILES', 'Original file names must be unique.');
     const artifactHash = sha256(bytes);
     source.artifacts.push({ name, sha256: artifactHash, size: bytes.length, original: { status: 'available', base64: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) } });
+    if (workbook) workbooks.push(name);
     try {
-      const all = parseCSV(file.csv);
+      const report = workbook ? cin7StockWorkbook(name, bytes) : undefined;
+      const all = report?.values ?? parseCSV(file.csv!);
+      if (report && file.columns === undefined) {
+        const { preset, ...prepared } = applyPreset(file, report.preset, all, providerNames[p.provider]);
+        file = { ...prepared, constants: { ...prepared.constants, ...file.constants }, archivedColumns: { ...prepared.archivedColumns, ...file.archivedColumns } };
+      }
       if (all.length > 1002) fail('CSV_ROWS', 'At most 1000 data rows per export file.');
       const mixed = file.layout === 'fishbowl-purchase';
       if (mixed && (p.provider !== 'fishbowl' || file.kind !== 'purchaseOrders')) fail('CSV_LAYOUT', 'Fishbowl purchase layout requires a Fishbowl purchase-order file.');
@@ -34,8 +48,9 @@ export function incumbentSource(p: any) {
       const header = inflowHeaders ?? originalHeader;
       if (!mixed && (!header.length || new Set(header).size !== header.length || header.some(h => !h))) fail('CSV_HEADERS', 'Provide unique non-empty column names.');
       const rows: ExportRow[] = mixed ? fishbowlPurchase(all) : all.slice(1).map((cells, i) => {
-        if (cells.length !== header.length) fail('CSV_COLUMNS', `Row ${i + 2} has ${cells.length} cells; expected ${header.length}.`);
-        return { values: Object.fromEntries(header.map((h, n) => [h, cells[n]])), headers: header, row: i + 2 };
+        const row = report?.sourceRows[i + 1] ?? i + 2;
+        if (cells.length !== header.length) fail('CSV_COLUMNS', `Row ${row} has ${cells.length} cells; expected ${header.length}.`);
+        return { values: Object.fromEntries(header.map((h, n) => [h, cells[n]])), headers: header, row };
       });
       const zohoItems = zohoCatalogue && file.kind === 'items';
       const allowed = zohoItems ? zohoItemFields : moveInFields[file.kind];
@@ -43,6 +58,9 @@ export function incumbentSource(p: any) {
       const columns = file.columns ?? {}, constants = file.constants ?? {};
       if (zohoItems && (columns.key !== 'Item ID' || constants.packSize !== '1' || Object.hasOwn(columns, 'packSize')))
         issue('ZOHO_ITEM_MAPPING', 'Use Zoho Item ID as the source key and one base unit per pack.', { artifact: name, row: 1 });
+      if (report && (columns.quantity !== report.onHandColumn || Object.hasOwn(constants, 'quantity'))) {
+        issue('MAPPING_FIELD', `Map opening quantity to the workbook’s “${report.onHandColumn}” column.`, { artifact: name, row: 1 }, 'quantity');
+      }
       for (const field of [...Object.keys(columns), ...Object.keys(constants)]) {
         if (!allowed.includes(field)) issue('MAPPING_FIELD', `Unknown target field ${field}.`, { artifact: name, row: 1 }, field);
         if (field in columns && field in constants) issue('MAPPING_FIELD', `Choose a column or a constant for ${field}, not both.`, { artifact: name, row: 1 }, field);
@@ -58,7 +76,7 @@ export function incumbentSource(p: any) {
         if (!fields.length && !archived?.trim()) issue('UNMAPPED_COLUMN', `Unmapped column “${column}”. Map it or record why it stays in the retained archive.`, { artifact: name, row: 1 }, column);
       }
       for (const [number, reason] of Object.entries(file.excludedRows ?? {})) {
-        if (!rows.some(row => String(row.row) === number) || !reason.trim()) issue('ROW_RETENTION', 'A retained-only row must name an existing CSV row and a non-empty reason.', { artifact: name, row: Number(number) || 1 });
+        if (!rows.some(row => String(row.row) === number) || !reason.trim()) issue('ROW_RETENTION', 'A retained-only row must name an existing source row and a non-empty reason.', { artifact: name, row: Number(number) || 1 });
       }
       const salesFile: InflowSalesFile = file;
       const promiseDates = Object.keys(salesFile.inflowPromiseDates ?? {});
@@ -101,6 +119,13 @@ export function incumbentSource(p: any) {
             if (p.provider === 'inflow' && row.values.IsCancelled?.trim().toUpperCase() === 'TRUE') fail('OPEN_DOCUMENT', 'A cancelled inFlow line cannot become expected stock. Retain this row without importing it and record the cancellation.');
             if (row.values.PartType && row.values.PartType !== 'Inventory' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only inventory parts are supported in this opening-stock mapping.');
             if (row.values.ItemType && row.values.ItemType !== 'Stockable' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only stockable inFlow products are supported in this opening-stock mapping.');
+            if (p.provider === 'cin7-core' && file.kind === 'items') {
+              const type = row.values.Type ?? row.values['Product Type'];
+              const costing = row.values.CostingMethod ?? row.values['Costing Method'] ?? '';
+              if (type && type.trim().toLowerCase() !== 'stock') fail('UNSUPPORTED_ROW', 'Only Cin7 Core Stock products can become Pier items.');
+              if (/batch|serial/i.test(costing)) fail('UNSUPPORTED_TRACKING', 'A Cin7 Core batch- or serial-costed product needs separate reconciliation.');
+            }
+            if (p.provider === 'cin7-core' && file.kind === 'positions' && ['Batch', 'Batch/Serial', 'Batch/Serial #', 'Expiry Date'].some(field => row.values[field]?.trim())) fail('UNSUPPORTED_TRACKING', 'A Cin7 Core batch, serial number or expiry date cannot be opened as untracked stock. Retain and reconcile this row separately.');
             if ((file.kind === 'items' && row.values.TrackSerials?.trim().toUpperCase() === 'TRUE') || Object.entries(row.values).some(([field, value]) => (field.startsWith('Tracking-') || ['Serial', 'ProductSerials'].includes(field)) && value.trim())) fail('UNSUPPORTED_TRACKING', 'Populated lot/serial tracking cannot be opened as untracked stock. Retain and reconcile these rows separately.');
             for (const field of ['Currency', 'CurrencyCode', 'CurrencyName']) {
               const currency = row.values[field];
@@ -135,6 +160,8 @@ export function incumbentSource(p: any) {
         } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, location); }
       }
     } catch (error) { issue((error as any).code ?? 'CSV', (error as Error).message, { artifact: name, row: 1 }); }
+    const { csv, xlsxBase64, ...mapping } = file;
+    mappings.push(mapping);
   }
   const items = new Map(mapped.filter(r => r.kind === 'items').map(r => [r.payload.key, r]));
   const seen = new Set<string>(), positions = new Set<string>();
@@ -175,5 +202,5 @@ export function incumbentSource(p: any) {
     } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, row.location); }
   }
   const controls = zohoCatalogue ? [] : reconcileMoveIn(source, mapped.filter(r => r.kind === 'controls'));
-  return { source, review: { provider: p.provider, coverage, excluded, controls, mappings: p.files.map(({ csv, ...file }: ExportFile) => file), sourceRows: mapped.map(row => ({ kind: row.kind, location: row.location, original: row.original, mapped: row.payload })) } };
+  return { source, review: { provider: p.provider, coverage, excluded, controls, mappings, ...(workbooks.length ? { workbooks } : {}), sourceRows: mapped.map(row => ({ kind: row.kind, location: row.location, original: row.original, mapped: row.payload })) } };
 }

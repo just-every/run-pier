@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { installation } from './harness.mjs';
+import { salesWorkbook } from './sales-workbook.mjs';
 
 async function fixture(provider) {
   const root = new URL(`../fixtures/movein/${provider}/`, import.meta.url);
@@ -120,4 +121,135 @@ for (const provider of ['cin7-core', 'inflow', 'fishbowl']) test(`${provider} mo
   assert.equal(undone.items.length, 0); assert.equal(undone.locations.length, 0); assert.equal(undone.parties.length, 0);
   assert.equal(undone.purchaseOrders.length, 0); assert.deepEqual(undone.positions, []);
   assert.ok(undone.imports.find(b => b.id === posted.id).source.artifacts.every(a => a.original.base64));
+});
+
+async function cin7WorkbookInput() {
+  const root = new URL('../fixtures/movein/cin7-core/', import.meta.url);
+  const name = 'Product Availability.xlsx';
+  const bytes = await readFile(new URL(name, root));
+  return {
+    bytes,
+    input: {
+      provider: 'cin7-core',
+      namespace: 'cin7-core:synthetic-company',
+      sourceVersion: 'Cin7 Core stock export',
+      mappingRevision: '1',
+      exportedAt: '2026-12-06T23:59:00Z',
+      cutoffTimezone: 'America/Toronto',
+      currency: 'USD',
+      filters: 'Ordinary stock on hand at cutoff',
+      files: [
+        { name, kind: 'positions', xlsxBase64: bytes.toString('base64'), blankBin: 'Main stock' },
+        {
+          name: 'Inventory List.csv', kind: 'items',
+          csv: await readFile(new URL('Inventory List.csv', root), 'utf8'),
+          columns: { key: 'Product SKU', sku: 'Product SKU', name: 'Product Name', unit: 'Unit of Measure', barcode: 'Barcode' },
+          constants: { packSize: '1' },
+          archivedColumns: { Type: 'Stock products checked', Category: 'Retained product grouping', 'Costing Method': 'FIFO dates unavailable in the stock report' },
+        },
+        {
+          name: 'workbook-stock-check.csv', kind: 'controls',
+          csv: await readFile(new URL('workbook-stock-check.csv', root), 'utf8'),
+          columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' },
+        },
+      ],
+    },
+  };
+}
+
+test('Cin7 Core Product Availability workbook opens on-hand stock once in the signed-in company', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const other = await installation();
+  t.after(() => other.close());
+  await other.command('item.save', { sku: 'CAP-BLU', name: 'Other company cap', unit: 'ea', packSize: '1' });
+  const otherBefore = await other.state();
+  const { bytes, input } = await cin7WorkbookInput();
+  const workbook = input.files[0];
+
+  const bad = await h.command('import.stage', input);
+  assert.ok(bad.errors.some(error => error.code === 'DUPLICATE' && error.location.artifact === workbook.name && error.location.row === 15));
+  assert.ok(bad.errors.some(error => error.code === 'UNSUPPORTED_TRACKING' && error.location.artifact === workbook.name && error.location.row === 16));
+  await h.command('import.review', { batchId: bad.id, version: bad.version, stage: 'mapped', reason: 'Unresolved duplicate and tracked stock' }, { error: 'IMPORT_ERRORS' });
+  assert.deepEqual((await h.state()).positions, []);
+
+  workbook.excludedRows = { 15: 'Duplicate of worksheet row 2', 16: 'Tracked lot stays in a separate reconciliation' };
+  const staged = await freeze(h, await h.command('import.stage', input));
+  assert.deepEqual(staged.moveIn.excluded.map(row => row.location.row), [15, 16]);
+  assert.equal(staged.moveIn.excluded[1].original['Expiry Date'], '4/30/2027');
+  assert.ok(staged.moveIn.sourceRows.some(row => row.location.row === 2 && row.original['Next Delivery'] === '12/7/2026'));
+  assert.equal(staged.moveIn.controls.length, 8);
+  assert.ok(staged.moveIn.controls.every(row => row.matched));
+  const west = staged.moveIn.controls.find(row => row.locationKey === '["West","B-02"]' && row.unit === 'ea');
+  assert.equal(west.expectedValue, '13.125000000000');
+  assert.equal(west.actualValue, '13.125000000000');
+  assert.equal(west.roundedValue, '13.130000000000');
+  assert.equal(west.roundingDifference, '0.005000000000');
+  const remapped = structuredClone(input);
+  remapped.files[0] = { ...workbook, ...staged.moveIn.mappings[0], columns: { ...staged.moveIn.mappings[0].columns, quantity: 'Available' } };
+  const wrongQuantity = await h.command('import.stage', remapped);
+  assert.ok(wrongQuantity.errors.some(error => error.code === 'MAPPING_FIELD' && error.field === 'quantity' && /On Hand/.test(error.message)));
+  await h.command('import.review', { batchId: wrongQuantity.id, version: wrongQuantity.version, stage: 'mapped', reason: 'Wrong quantity column' }, { error: 'IMPORT_ERRORS' });
+  const original = staged.source.artifacts.find(file => file.name === workbook.name);
+  const originalPath = `/api/pier/imports/${staged.id}/originals/${original.sha256}`;
+  const download = await h.request(originalPath);
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+  assert.notEqual((await other.request(originalPath)).status, 200);
+  await other.command('import.commit', { batchId: staged.id, version: staged.version }, { error: 'NOT_FOUND' });
+
+  await h.command('import.commit', { batchId: staged.id, version: staged.version });
+  const opened = await h.invariant();
+  assert.deepEqual(opened.items.map(item => [item.sku, item.name, item.unit, item.barcode ?? '']).sort(), [
+    ['BN-DARK', 'Café torréfié – noir', 'kg', ''],
+    ['CAP-BLU', 'Bouchon, bleu "Éco"', 'ea', '000891230011'],
+    ['GL-250', 'Verre 250 mL', 'ea', '000891230029'],
+  ]);
+  assert.equal(opened.positions.length, 12);
+  const cap = opened.items.find(item => item.sku === 'CAP-BLU');
+  const bin = opened.locations.find(location => location.warehouse === 'Québec, "Nord"' && location.name === 'A-01');
+  assert.equal(opened.positions.find(position => position.itemId === cap.id && position.locationId === bin.id).quantity, '4.5');
+  assert.equal(opened.movements.length, 12);
+  assert.ok(opened.locations.some(location => location.warehouse === 'West' && location.name === 'Main stock'));
+  const report = await h.request('/api/pier/reports');
+  assert.equal(report.status, 200);
+  const { valuation } = await report.json();
+  assert.equal(valuation.total, '100.130000000000');
+  assert.equal(valuation.reconciliation.openings, '100.130000000000');
+
+  const replay = await freeze(h, await h.command('import.stage', input));
+  await h.command('import.commit', { batchId: replay.id, version: replay.version });
+  const afterReplay = await h.state();
+  const otherAfter = await other.state();
+  assert.deepEqual(otherAfter.imports, otherBefore.imports);
+  for (const key of ['items', 'locations', 'positions', 'movements']) {
+    assert.deepEqual(afterReplay[key], opened[key], key);
+    assert.deepEqual(otherAfter[key], otherBefore[key], `other company ${key}`);
+  }
+});
+
+test('Cin7 Core Products Stock Level uses Quantity On Hand, unit cost and a reviewed bin', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const { input } = await cin7WorkbookInput();
+  const report = salesWorkbook([
+    ['SKU', 'Product', 'Unit', 'Quantity On Hand', 'Location', 'Unit Cost', 'Available', 'Allocated', 'On Order', 'Stock On Hand', 'Reorder Quantity', 'Barcode'],
+    ['CAP-BLU', 'Bouchon, bleu "Éco"', 'ea', '4.5', 'West', '2.5', '3', '1.5', '12', '11.25', '12', '000891230011'],
+  ]);
+  input.files[0] = { name: 'Products Stock Level.xlsx', kind: 'positions', xlsxBase64: Buffer.from(report).toString('base64') };
+  input.files[2].csv = 'Warehouse,Bin,Unit,Quantity,Value\nWest,Receiving,ea,4.5,11.25\n';
+  const noBin = await h.command('import.stage', input);
+  assert.ok(noBin.errors.some(error => error.location?.row === 2 && /Bin/.test(error.message)));
+  input.files[0].blankBin = 'Receiving';
+  input.files[0].archivedColumns = { 'Reorder Quantity': 'Compare against the future Pier reorder list.' };
+  const batch = await freeze(h, await h.command('import.stage', input));
+  assert.equal(batch.moveIn.mappings[0].columns.quantity, 'Quantity On Hand');
+  assert.equal(batch.moveIn.coverage.find(row => row.column === 'Reorder Quantity').reason, 'Compare against the future Pier reorder list.');
+  assert.equal(batch.moveIn.controls[0].actualValue, '11.250000000000');
+  await h.command('import.commit', { batchId: batch.id, version: batch.version });
+  const opened = await h.invariant();
+  assert.equal(opened.positions.length, 1);
+  assert.equal(opened.positions[0].quantity, '4.5');
+  assert.equal(opened.locations[0].name, 'Receiving');
 });

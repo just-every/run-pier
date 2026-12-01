@@ -1,5 +1,6 @@
 import { parseCSV } from "./import-csv";
 import { incumbentSource } from "./import-incumbent";
+import { workbookContentType } from "./import-workbook";
 import {
   decimal,
   format,
@@ -382,10 +383,11 @@ export function importOriginal(path: string, actor: Actor, state: State): Respon
   const batch = get(state, 'imports', decodeURIComponent(match[1]));
   const artifact = batch.source?.artifacts?.find((entry: any) => entry.sha256 === match[2]);
   if (!artifact || artifact.original?.status !== 'available') fail('NOT_FOUND', 'Retained original not found.');
+  const workbook = batch.moveIn?.workbooks?.includes(artifact.name);
   return new Response(Uint8Array.from(atob(artifact.original.base64), char => char.charCodeAt(0)), {
     headers: {
-      'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': `attachment; filename="pier-original.csv"; filename*=UTF-8''${encodeURIComponent(artifact.name)}`,
+      'content-type': workbook ? workbookContentType : 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="pier-original.${workbook ? 'xlsx' : 'csv'}"; filename*=UTF-8''${encodeURIComponent(artifact.name)}`,
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
     },

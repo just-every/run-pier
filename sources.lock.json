@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "fb4737d96656191c97088e23ab77ab20f1a566c399375669347a2f66d378a746",
+      "sha256": "5dda7481509a7ccd57f3a48bac7001d0fb28d3a32767e41e3f8125f1b8c44930",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -703,7 +703,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "965e6eedc9084cd0c2d035e9db38bc5f273d6378f154d6bd62b4aa601ebf92b9",
+      "sha256": "4e0334c4a091bf94779c91614de20bf24a68529ed3a457affe25ec8581a2769e",
       "executable": false
     },
     "packaging.json": {
@@ -3835,7 +3835,7 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "6d8e0d8c2a313fbcd7eeaafef9bf76088d2b51f4c59dad18dd8f2d5b57114625",
+      "sha256": "57c10b7accd8eb0bdecfc57ae46b1ca77bd6252331266862d771da1ba991e7f4",
       "executable": false
     },
     "src/pier/import-inflow-sales.ts": {
@@ -3847,7 +3847,7 @@
       "executable": false
     },
     "src/pier/import-layouts.ts": {
-      "sha256": "f40dcf03009b411fa8d4fed184e62a845c3b8151128e07e486071cb1c5f2bfbf",
+      "sha256": "46987cc88227279979b598dc717e61594d3aaacc19afa0430dcbf87a750fe21e",
       "executable": false
     },
     "src/pier/import-normalize.ts": {
@@ -3855,11 +3855,15 @@
       "executable": false
     },
     "src/pier/import-presets.ts": {
-      "sha256": "b48cbf1315174c8112836ac4839c3e8a78bc6f0478d682c0943ee1a35f797067",
+      "sha256": "d894be57117b84970ab0db530734026b8a9442752fdedbb75a23efe393d97bcd",
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
-      "sha256": "e4a5e05b3963a8d7da3846e3e697fd3fa8cc579620d3f4e8b621e62a5c3b7d5a",
+      "sha256": "36890c537577d1c1b4a7da13201b3bdbf39e1dd8f72a5a391838255db7d8fe36",
+      "executable": false
+    },
+    "src/pier/import-workbook.ts": {
+      "sha256": "f5a51f383d674edc80e4a07878cd36b06d469cfc6b05f1d307b29aa1e6c3d3a6",
       "executable": false
     },
     "src/pier/import-zoho.ts": {
@@ -3867,7 +3871,7 @@
       "executable": false
     },
     "src/pier/imports.ts": {
-      "sha256": "84082bb3f815f82dc83bae8886914dd891c850f37d76a0b9a56c9e8d217deb0d",
+      "sha256": "1687b30934a133c0ae275eaa1e9f87f06cabc5ff36cb2904b790424be3b64704",
       "executable": false
     },
     "src/pier/integration-health.ts": {
@@ -4275,7 +4279,7 @@
       "executable": false
     },
     "src/pier/sales-spreadsheet.ts": {
-      "sha256": "4247c5f4d7d46960515dde0ebbe8c17a17c25ee92476895f9b17809839c6aaed",
+      "sha256": "e3973fe0843c07e820e8ca9fe24f3ea2db2bedfb710d476730d8887d79d38f11",
       "executable": false
     },
     "src/pier/saved-reports.ts": {
@@ -4867,7 +4871,7 @@
       "executable": false
     },
     "src/ui/import-movein.tsx": {
-      "sha256": "dbea6e77fdd31d2d68d03b36c4e42a5b3cca6ffe4d6795a86abdcfe9c7eb28cb",
+      "sha256": "7136fc7bbe6765ff3d62cd156e081b7f7ba75255a6d12897bd3b4ecd9f4baa41",
       "executable": false
     },
     "src/ui/import-revision.tsx": {
@@ -4875,15 +4879,15 @@
       "executable": false
     },
     "src/ui/import-row-retention.tsx": {
-      "sha256": "89dc42c89d5296e1108d41a183f659b1bab5590eee9f5fd506bd892020146292",
+      "sha256": "10b809f1ad4ac3bab48cc553d6ce3faa3b9fd54d1edc3fe85f50dc165abce2e7",
       "executable": false
     },
     "src/ui/import-source.tsx": {
-      "sha256": "973e6d07523bdd2301fc989fc26ab090ed6e9d4f78d7e970d39efaec4cb48569",
+      "sha256": "177d497e9ec937e2f407b0a7c4add2dfcda78ab8abb6e2724013c721e41f8254",
       "executable": false
     },
     "src/ui/import-summary.tsx": {
-      "sha256": "b192157ba688eeee1088667b1aedb765251b47a6bf379e58a2b68c466161e1fb",
+      "sha256": "313a358a34870d480ffe080d98bc00af6823ad15ed083d3eaea309dba06c390a",
       "executable": false
     },
     "src/ui/import-words.ts": {
@@ -5235,7 +5239,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "a411efeca824f4bcf5ff109dd1f8973af68adcf9e72f1a9f67251d54baac590a",
+      "sha256": "8f2c93d99bb59cc96e32ded9e6bc9d409ebb0df60c5639d94c3dc593d4605aba",
       "executable": false
     },
     "tests/api/books-fixtures.mjs": {
@@ -5327,7 +5331,7 @@
       "executable": false
     },
     "tests/api/movein.test.mjs": {
-      "sha256": "0c942c744f7a12f7b9e9dca0accfbc76e72d87ed7516a953303b2b82c25ee39b",
+      "sha256": "a01f5324bee5a1570a325cb816f1fcfc485e1d69ded7a6e95e999ce54e2f545a",
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
@@ -5500,6 +5504,10 @@
     },
     "tests/browser/journey.spec.ts": {
       "sha256": "380a080223fe21b4fd1f79b3d5dbd956f9b4f64b53e33313a16985988a16d24a",
+      "executable": false
+    },
+    "tests/browser/movein.spec.ts": {
+      "sha256": "0e61d6042a755bf2ccf47a7fa4cbf76cefa42914156bce5864706708c98619aa",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
@@ -5750,6 +5758,10 @@
       "sha256": "f6f611b5e8dbd14e5a9f4f68d954cc4856ee3707327dccefb66b1298671b1c3d",
       "executable": false
     },
+    "tests/fixtures/movein/cin7-core/Inventory List.csv": {
+      "sha256": "892d22682694790fc5f03f10dcf298756f2c61daffde66b84608c0498c5b2912",
+      "executable": false
+    },
     "tests/fixtures/movein/cin7-core/mapping.json": {
       "sha256": "79e862922ee6168adb67b643369495dfc8681da4fc11670324ace5610145f19c",
       "executable": false
@@ -5762,8 +5774,16 @@
       "sha256": "7a382b9401e3ac5cc2151f591e56be02061315a62a92876947ebf505e6b47d48",
       "executable": false
     },
+    "tests/fixtures/movein/cin7-core/Product Availability.xlsx": {
+      "sha256": "133290d8980f670caa0ba69e2602d4f2c77f8d16c8cbdc0ed67db0f4cd744e11",
+      "executable": false
+    },
     "tests/fixtures/movein/cin7-core/suppliers.csv": {
       "sha256": "1ec8aa56f862279493417ddb73498e4532ffced2b156b91d234ecf4a155c2f62",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core/workbook-stock-check.csv": {
+      "sha256": "bfe29e977b78faa0039decba5fc67b351bf510fee1b891a1ffdc74750ae748b6",
       "executable": false
     },
     "tests/fixtures/movein/fishbowl/customers.csv": {
