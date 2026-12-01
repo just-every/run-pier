@@ -47,3 +47,5 @@ Choose **Dry-run last 30 days**, review it, then choose **Activate reviewed rule
 Generate and open the second order’s **Sales order confirmation** under **Business documents and templates**. Check that the PDF names Kettle & Crumb and includes the delivery and freshness wording. This example covers local wholesale allocation and customer wording with Pier’s USD defaults.
 
 Stop the example server with `rer dev --stop`.
+
+From the source checkout, run the browser rehearsal in a fresh installation with `PIER_SETUP_ANSWERS=examples/kettle-and-crumb/setup-answers.json node tests/browser/run.mjs adaptation.spec.ts`.

@@ -29,3 +29,5 @@ Use **Activity → Settings → Custom fields** for owner-only typed data. Those
 Set a warehouse and shortage policy for each relevant order source. Follow [Choose warehouses before reservation](orders.md#choose-warehouses-before-reservation) to draft, dry-run and activate a version as owner. Verify with a new order that leaves the warehouse blank. Check its routing decision, reserved quantity and any backorder before using the policy with live orders.
 
 For a coding agent driving these changes through authenticated commands, [Pier API integration](../API.md) lists the item, document and routing payloads.
+
+Use the complete `rer export` archive to carry business details, templates and routing policies to a fresh installation. The [native CSV snapshot](../IMPORT.md#native-exit-snapshot) carries catalogue categories and current allocations. Reapply the checkout's branding through setup.

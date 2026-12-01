@@ -17,7 +17,7 @@ Node 22.20.0 and pnpm 10.12.4 are pinned. Local setup does not require Cloudflar
 ## Commands and their boundaries
 
 - `rer build` produces the production Worker and assets with local development identity excluded.
-- `rer verify` invokes the adapter's declared local verification hook. `verify:app` in [package.json](package.json) lists the production build, typecheck, Worker/D1 API and site suites, email-link, fresh-install archive restore and selected Playwright journeys. Report the result from an actual run. For faster feedback, use `rer check`, `pnpm run typecheck` and the touched test files (see [Run Pier locally](RUN-LOCALLY.md#verify-a-change)).
+- `rer verify` invokes the adapter's declared local verification hook. `verify:app` in [package.json](package.json) lists the production build, typecheck, Worker/D1 API and site suites, email-link, fresh-install archive restore and selected Playwright journeys. Report the result from an actual run. For faster feedback, follow the [focused checkout checks](RUN-LOCALLY.md#verify-a-change).
 - `rer check` inspects this checkout's declared operation contract and source selections. `rer describe` reports supported commands, flags and effects. Use both before relying on a command's state effects.
 - `rer export --output exports/pier.rer` and `rer import --input exports/pier.rer --yes` handle the complete installation archive. This archive is distinct from Pier's native CSV import workflow documented in [IMPORT.md](IMPORT.md).
 - Native CSV import accepts the six established kinds and optional `reservations.csv`. Include that file to retain exact reviewed open-order allocations by bin and explicit zero backorders; omit it to use the six-kind import's normal hard-reservation allocation.

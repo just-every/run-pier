@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "08a757d840b61a11b825bcfee7259f1424809596ecf0dbf753affbe9083f8e70",
+      "sha256": "e2202f4bad292acc94015cbe097559aedef328b9cb3fc94cc5253359c4bbe333",
       "executable": false
     },
     "base-copies.json": {
@@ -375,7 +375,7 @@
       "executable": false
     },
     "docs/adapting.md": {
-      "sha256": "e69cc3cc9599d87ce19174e3306a8d3b71fd306a3ea3a19385ddeadef786a74e",
+      "sha256": "f122ac582b5f6f37a2cc661629f40ff32ca014036b60415d912ba66a1f28ec18",
       "executable": false
     },
     "docs/agent-access.md": {
@@ -563,7 +563,7 @@
       "executable": false
     },
     "examples/kettle-and-crumb/README.md": {
-      "sha256": "a02e35a63f0a9a658adb5b93f587a8a32eca716ad577bb66bb90b1dbc1ca10ed",
+      "sha256": "794556d05857b8f99f8fc33c9c0ee70c7d7a15faff84d5ce8c52e71ec8d9804f",
       "executable": false
     },
     "examples/kettle-and-crumb/setup-answers.json": {
@@ -575,7 +575,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "078d6d7ed09eba6c12514b36a4719f0b6a96531663eab3f7c82df9bbd156c7b5",
+      "sha256": "8cad1db843088620acb0c534207d8c8aa7a1e624bc5665855d94a3fb8476e5a4",
       "executable": false
     },
     "LICENSE": {
@@ -715,7 +715,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "8b940e4513a1323a7173b707be10bfa95e8a52fe2b0e95fadeaeeb697feac4c0",
+      "sha256": "854055d5a3f5c11e25a43e633925bb8a4c905e2b59135bf8c4b9dd3f51befec0",
       "executable": false
     },
     "package.json": {
@@ -1031,7 +1031,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "613a3b177608307c64122e0a2f00e05b02f370573064985cbf38086a1c41c720",
+      "sha256": "dff617ed78049199d41997c89f3b5c298e503571e1b3810e166208220355d2e2",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3979,7 +3979,7 @@
       "executable": false
     },
     "src/pier/native-catalogue.ts": {
-      "sha256": "2b02119860a9736f1fe3515ce3bdf68e053e98ea0d62a7d28fd0e21b7b05af44",
+      "sha256": "4d577fda7d3a149721cfe293b145dd695006ecb64d75ba08ed71e51d7a3ab193",
       "executable": false
     },
     "src/pier/native-dependencies.ts": {
@@ -3987,7 +3987,7 @@
       "executable": false
     },
     "src/pier/native-export.ts": {
-      "sha256": "0e1cb5b158a0bd6041a70f43b0452648d3f276b289c65815b5243d2e8a85b213",
+      "sha256": "20b63c8b38617417ad4181a3b0a94d66154a388d6c7b0ae7e496b26da66c7696",
       "executable": false
     },
     "src/pier/native-graph-sql.ts": {
@@ -4395,11 +4395,11 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "c455470cf7bc29944567c3bcdc6ab8821ec00b5ee7f920b8e457b25e2807bd2f",
+      "sha256": "18ec6660473da7eefb5c01bb38a57ec36a1221e7420bd48d489ab7e466bacedb",
       "executable": false
     },
     "src/routes/app.tsx": {
-      "sha256": "42c214d3e5205450ae4cb3a488651dde94fe92cf4856ff1a08969c9a7cdaefe8",
+      "sha256": "4d251adc95cfb28fd547c3982683103aefd36b6b5b3b0b465bd98b87f9f3904a",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -5323,7 +5323,7 @@
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
-      "sha256": "dbbd0dca7ddcf36b60acc011920224fecca4d545c3da4e8924cb87626c6e53fe",
+      "sha256": "e58045fe0f58eace5e379db4b146eb30912462299c3b4fa2154cfa3c259ec165",
       "executable": false
     },
     "tests/api/open-fixtures.mjs": {
@@ -5462,6 +5462,10 @@
       "sha256": "277c18308ed3f22b1d81682711c1fc4265c708301fc3ec3d004f44c8500d6077",
       "executable": false
     },
+    "tests/browser/adaptation.spec.ts": {
+      "sha256": "4fb08f89b942dc2987ec370efe8619bd90c2c389c40da32fd6e8bde12c21a6c3",
+      "executable": false
+    },
     "tests/browser/catalogue-custody.ts": {
       "sha256": "10cd23a7d48d9a99790f47d1e716f1fd99e1bd3a693c8b64f04a98aa7f0b3949",
       "executable": false
@@ -5507,7 +5511,7 @@
       "executable": false
     },
     "tests/browser/run.mjs": {
-      "sha256": "38fda8eaffde86a43ac0a8a75071a5a7b3d265ebf48589fa98fb089784951cd5",
+      "sha256": "c704a5fcfb41f3639a0aed2fd1d6c7fd6e5ad28a12ea2a7f6745bd6e3e6687c6",
       "executable": false
     },
     "tests/browser/runtime.mjs": {

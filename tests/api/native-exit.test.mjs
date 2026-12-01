@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { installation, basics, buy, receive } from "./harness.mjs";
 
 async function cutover(h, input) {
-  let batch = await h.command("import.stage", input);
+  return commitReviewed(h, await h.command("import.stage", input));
+}
+
+async function commitReviewed(h, batch) {
   assert.deepEqual(batch.errors, []);
   for (const stage of ["mapped", "reconciled", "shadow", "frozen"])
     batch = await h.command("import.review", {
@@ -17,6 +20,45 @@ async function cutover(h, input) {
     version: batch.version,
   });
 }
+
+test("reviewed native snapshot revisions clear catalogue metadata", async (t) => {
+  const source = await installation();
+  t.after(() => source.close());
+  const target = await installation();
+  t.after(() => target.close());
+  const exportSource = async () => (await source.request("/api/pier/native-export")).json();
+  let item = await source.command("item.save", {
+    sku: "REVISION-SKU",
+    name: "Revision item",
+    unit: "each",
+    packSize: "6",
+    category: "Seasonal",
+    archived: true,
+    barcodes: [{ code: "REVISION-INNER", quantity: "3" }],
+  });
+  const original = await exportSource();
+  assert.match(original.omissions.join(" "), /routing policies/);
+  assert.match(original.omissions.join(" "), /document templates and PDFs/);
+  assert.deepEqual((await target.state()).items, []);
+  await cutover(target, original);
+  assert.equal((await target.state()).items[0].category, "Seasonal");
+
+  item = await source.command("item.save", { ...item, category: null, archived: false, barcodes: [] });
+  let revision = await target.command("import.stage", await exportSource());
+  assert.deepEqual(revision.errors.map(error => error.code), ["REVISION_REVIEW"]);
+  assert.equal((await target.state()).items[0].category, "Seasonal");
+  revision = await target.command("import.revise", {
+    batchId: revision.id,
+    version: revision.version,
+    decisions: [{ kind: "items", key: item.id, action: "replace" }],
+    reason: "Confirm the item will return without its old classification and barcode",
+  });
+  await commitReviewed(target, revision);
+  const [restored] = (await target.state()).items;
+  assert.equal(restored.category, null);
+  assert.equal(restored.archived, false);
+  assert.deepEqual(restored.barcodes, []);
+});
 function allocation(state) {
   return state.orders
     .flatMap((order) =>

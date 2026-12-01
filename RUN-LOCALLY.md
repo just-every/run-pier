@@ -41,7 +41,7 @@ To deploy without email, use `MAIL_PROVIDER=none` and sign in as the owner with 
 
 ## Verify a change
 
-Run `rer check` for checkout structure and `pnpm run typecheck` for TypeScript. Run a touched API file directly, for example `node --test tests/api/catalogue.test.mjs`, or use `pnpm run test:api` for the full API suite. Browser tests use `node tests/browser/run.mjs catalogue.spec.ts` (install Chromium with `pnpm exec playwright install chromium` if the runner has no browser). `rer verify` runs the full local verification wall declared in `package.json`.
+Run `rer check` for checkout structure. In a fresh checkout, run `rer build` before `pnpm run typecheck` so the build generates the TanStack route tree. Run a touched API file directly, for example `node --test tests/api/catalogue.test.mjs`, or use `pnpm run test:api` for the full API suite. Browser tests use `node tests/browser/run.mjs catalogue.spec.ts` (install Chromium with `pnpm exec playwright install chromium` if the runner has no browser). `rer verify` runs the full local verification wall declared in `package.json`.
 
 ## Recover a stopped setup
 
