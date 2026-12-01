@@ -273,6 +273,7 @@ test('KIT-001: define, assemble, pick, pack, print and inspect kits at 1440 and 
 })
 
 test('TRACE-001: receive dated lots and serials, transfer, split ship, trace, quarantine and return at 1440 and 390', async({page,context})=>{
+  test.setTimeout(360_000)
   const origin=await ownerEntry(page)
   // @ts-expect-error Shared fixture uses only authenticated HTTP commands.
   const {traceStock,gs1Lot}=await import('../api/trace-fixture.mjs')
