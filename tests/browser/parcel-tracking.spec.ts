@@ -58,12 +58,18 @@ test('SHIP-001: external carton tracking is copyable after a partial dispatch an
   expect(dispatched.ok).toBe(true)
   const retry = await (await post(response.request().postDataJSON())).json()
   expect(retry.result).toEqual(dispatched.result)
+
+  const expectCopiedNotice = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText(''))
+    await page.getByRole('button', { name: 'Copy tracking notice', exact: true }).click()
+    await expect(page.getByText('Tracking notice copied.', { exact: true })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(order.reference)
+    const notice = await page.evaluate(() => navigator.clipboard.readText())
+    expect(notice).toContain(`A shipment for order ${order.reference} has been dispatched.`)
+    for (const entry of tracking) expect(notice).toContain(`Carton ${entry.carton} · ${entry.carrier} · ${entry.code}`)
+  }
   await page.reload()
-  await page.getByRole('button', { name: 'Copy tracking notice', exact: true }).click()
-  await expect(page.getByText('Tracking notice copied.', { exact: true })).toBeVisible()
-  const notice = await page.evaluate(() => navigator.clipboard.readText())
-  expect(notice).toContain(`A shipment for order ${order.reference} has been dispatched.`)
-  for (const entry of tracking) expect(notice).toContain(`Carton ${entry.carton} · ${entry.carrier} · ${entry.code}`)
+  await expectCopiedNotice()
 
   await page.getByRole('link', { name: 'External handoff', exact: true }).click()
   await page.reload()
@@ -72,6 +78,7 @@ test('SHIP-001: external carton tracking is copyable after a partial dispatch an
     const cartons = page.getByRole('list', { name: 'Carton tracking' })
     await expect(cartons.getByRole('listitem')).toHaveText(tracking.map(row => `Carton ${row.carton} · ${row.carrier} · ${row.code}`))
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+    await expectCopiedNotice()
   }
   const state = await (await context.request.get(`${origin}/api/pier/state`)).json()
   expect(state.shipments).toHaveLength(1)

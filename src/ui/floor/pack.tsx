@@ -26,7 +26,7 @@ export function Pack({ state, run, busy, error }: { state: PierState; run: RunCo
   const stations: Station[] = records(state, 'waves').flatMap(wave => wave.orders.map((row: any) => ({ wave, orderId: row.orderId }))).filter(({ wave, orderId }) => picked(wave, orderId).length && packs.find(pack => pack.waveId === wave.id && pack.orderId === orderId)?.status !== 'shipped')
   const station = stations.find(row => `${row.wave.id}:${row.orderId}` === chosen) || stations[0]
   const pack = station && packs.find(row => row.waveId === station.wave.id && row.orderId === station.orderId)
-  const hasProviderJobs = pack && records(state, 'shippingJobs').some(job => job.packId === pack.id)
+  const hasProviderJobs = pack && (pack.hasProviderJobs || records(state, 'shippingJobs').some(job => job.packId === pack.id))
   const contributions = station ? zoneGroups(station.wave as any, station.orderId) : [], unfinished = contributions.filter(zone => zone.linesOpen)
   const shipped = packs.filter(row => row.status === 'shipped').slice().reverse()
   const stationKey = station ? `${station.wave.id}:${station.orderId}` : ''

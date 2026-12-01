@@ -67,6 +67,10 @@ test("external carton tracking survives a partial dispatch and a retry after res
   assert.deepEqual([line.dispatched, line.reserved, line.backorder], ["2", "1", "1"]);
   assert.equal(state.positions.find(position => position.locationId === b.source.id).quantity, "1");
   assert.deepEqual(state.movements.filter(movement => movement.documentId === shipment.id).map(movement => movement.quantity), ["-2000000"]);
+  const exit = await (await h.request('/api/pier/native-export')).json();
+  assert.match(exit.filters, /shipment history \(including carton tracking\)/);
+  const history = await (await h.request(exit.historyExport)).json();
+  assert.deepEqual(history.shipments.find(row => row.id === shipment.id).tracking, shipment.tracking);
 });
 
 test("warehouse floor: receive, wave pick, pack and dispatch summary", async (t) => {

@@ -34,13 +34,15 @@ export function physicalDocuments(s: State, actor: Actor, locations: Row[]) {
     .map(wave => ({ ...pickFields(wave, ['number', 'pickMode', 'carrierId', 'dock', 'warehouse', 'orders', 'status', 'pickedAt']),
       lines: wave.lines.map((line: Row) => ({ ...pickFields(line, ['orderId', 'orderLineId', 'itemId', 'locationId', 'zone', 'quantity', 'picked', 'status', 'short']), scans: (line.scans ?? []).map((scan: Row) => pickFields(scan, ['at', 'kind', 'quantity', 'trace'])) })) }));
   const waveIds = new Set(waves.map(wave => wave.id));
+  const providerPackIds = new Set(s.shippingJobs.map(job => job.packId));
   const packs = s.packs.filter(pack => orderIds.has(pack.orderId) && waveIds.has(pack.waveId))
-    .map(pack => pickFields(pack, ['waveId', 'orderId', 'tote', 'cartons', 'status', 'packedAt', 'shipmentId', 'mergedZones']));
+    .map(pack => ({ ...pickFields(pack, ['waveId', 'orderId', 'tote', 'cartons', 'status', 'packedAt', 'shipmentId', 'mergedZones']),
+      hasProviderJobs: providerPackIds.has(pack.id) }));
   const shipments = s.shipments.filter(shipment => orderIds.has(shipment.orderId) && shipment.lines.every((line: any) => (line.reservations ?? []).every((link: any) => ids.has(link.locationId))))
     .map(shipment => {
       const tracking = externalParcelTracking(shipment.tracking);
       return { ...pickFields(shipment, ['orderId', 'barcode', 'warehouse', 'reference', 'lines', 'waveId', 'packId']),
-        ...(tracking.length ? { tracking: structuredClone(tracking) } : {}) };
+        ...(tracking.length ? { tracking: tracking.map(({ source, carton, carrier, trackingCode }) => ({ source, carton, carrier, trackingCode })) } : {}) };
     });
   return { orders, purchaseOrders, receivings, receipts, waves, packs, shipments,
     carriers: s.carriers.filter(carrier => warehouseAllowed(carrier.warehouse)).map(carrier => pickFields(carrier, ['name', 'warehouse', 'dock', 'cutoff', 'timeZone'])),

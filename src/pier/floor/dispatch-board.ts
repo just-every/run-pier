@@ -25,7 +25,8 @@ export function dispatchOrder(s: State, o: Row) {
   const fullyPicked = remaining.every((l: any) => sum(picks.filter((p: any) => p.orderLineId === l.id), 'picked') >= decimal(l.quantity) - decimal(l.cancelled));
   const packedLines = packs.flatMap(p => p.cartons.flatMap((c: any) => c.lines));
   const fullyPacked = remaining.every((l: any) => sum(packedLines.filter((p: any) => p.orderLineId === l.id), 'quantity') >= demand(l));
-  const labeled = packs.length > 0 && packs.every(p => p.cartons.every((carton: any) => s.shippingJobs.some(j => j.packId === p.id && j.carton === carton.number && ['labelled', 'delivered'].includes(j.status))));
+  const labeled = packs.length > 0 && packs.every(pack => pack.cartons.every((carton: any) =>
+    carton.externalTracking || s.shippingJobs.some(job => job.packId === pack.id && job.carton === carton.number && ['labelled', 'delivered'].includes(job.status))));
   const short = remaining.some((l: any) => {
     const reserved = s.reservations.filter(r => r.orderLineId === l.id).reduce((n, r) => n + BigInt(r.quantity), 0n);
     return reserved < demand(l);

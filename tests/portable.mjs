@@ -12,6 +12,8 @@ import { createServer as createHttpServer } from "node:http";
 import { inactiveRecord, inactiveValue } from "../scripts/installer/archive-policy.mjs";
 import { documentOriginal } from "./api/document-original.mjs";
 import { createHash, randomUUID } from "node:crypto";
+import { buy, receive } from './api/harness.mjs';
+import { packUnit } from './api/shipping-fixtures.mjs';
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "pier-portable-")),
   children = new Set();
@@ -386,6 +388,17 @@ try {
   const securityGrant=await running.request('/auth/strong-auth/grant','POST',{delegateId:securityAdmin.session.operator.id,operatorId:securityTarget.session.operator.id,minutes:1440});
   assert.equal(securityGrant.status,200,await securityGrant.clone().text());
   assert.equal((await securityGrant.json()).grants.length,1,'source has a live human security grant');
+  const parcelItem = await running.cmd('item.save', { sku: 'PORTABLE-PARCEL', barcode: '10001', name: 'Portable parcel item', unit: 'each', packSize: '1' });
+  const parcel = { item: parcelItem, supplier, source: location };
+  const commands = { command: running.cmd };
+  await receive(commands, parcel, await buy(commands, parcel, '1'), '1');
+  const parcelOrder = await running.cmd('order.create', { customerId: customer.id, warehouse: 'Main', lines: [{ itemId: parcelItem.id, quantity: '1' }] });
+  const pickup = await running.cmd('carrier.save', { name: 'Parcel pickup', warehouse: 'Main', dock: 'A', cutoff: '16:00', timeZone: 'America/Chicago' });
+  const { pack, payload: packing } = await packUnit(commands, parcel, parcelOrder, pickup);
+  const externalTracking = { carrier: 'Local Parcel', trackingCode: '0000042' };
+  await running.cmd('pack.tracking', { ...packing, version: pack.version, carton: 1, ...externalTracking });
+  const shippedPack = await running.cmd('pack.dispatch', { ...packing, shipmentReference: 'Portable parcel handoff' });
+
   let orderWebhook = await running.cmd('webhook.save', { name: 'Portable order receiver', destination: 'https://receiver.example.com/orders', fields: ['status'], secret: 'synthetic-pier-19-private-signing-material' });
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
@@ -441,6 +454,8 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  assert.deepEqual(after.packs.find(row => row.id === pack.id).cartons[0].externalTracking, externalTracking);
+  assert.deepEqual(after.shipments.find(row => row.id === shippedPack.shipmentId).tracking, [{ source: 'external', carton: 1, ...externalTracking }]);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

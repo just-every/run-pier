@@ -171,7 +171,7 @@ export function nativeExport(s: State) {
     sourceVersion: "pier-native-v1",
     exportedAt: new Date().toISOString(),
     filters:
-      "current positions and remaining documents; receipt-cost history in business export; transit requires completed transfer before cutover",
+      "current positions and remaining documents; shipment history (including carton tracking) and receipt-cost history in business export; transit requires completed transfer before cutover",
     cutoffTimezone: "Australia/Brisbane",
     currency: "USD",
     mappingRevision: "1",

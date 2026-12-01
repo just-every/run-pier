@@ -14,6 +14,11 @@ order. **Copy tracking notice** gives staff a customer-ready message for that
 shipment, including when the order ships in parts. Staff can paste it into their
 own message to the customer.
 
+The dispatch board shows an order as labeled once its remaining units are packed
+and each carton has a label. Recording external tracking does not confirm delivery.
+The full installation archive preserves the carton tracking. Native CSV cutover
+files carry remaining orders and omit shipment history, including carton tracking.
+
 ## EasyPost labels
 
 Open **Floor → Shipping** (`/app#floor/shipping`). Setup works on an empty install.

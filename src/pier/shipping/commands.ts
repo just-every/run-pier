@@ -61,7 +61,10 @@ export async function shipping(c: Context, type: string, p: any, env: Bindings):
       if (job.shipmentId) { const shipment = get(c.s, 'shipments', job.shipmentId); const complete = c.s.shippingJobs.filter(j => j.shipmentId === shipment.id).every(j => j.status === 'delivered'); shipment.deliveryStatus = complete ? 'delivered' : 'partially_delivered'; if (complete) shipment.closedAt = c.now; shipment.version++; }
       const order = get(c.s, 'orders', job.orderId);
       const siblings = c.s.shippingJobs.filter(j => j.orderId === job.orderId);
-      order.deliveryStatus = siblings.every(j => j.status === 'delivered') && order.lines.every((l: any) => decimal(l.dispatched) + decimal(l.cancelled) >= decimal(l.quantity)) ? 'delivered' : 'partially_delivered'; order.version++;
+      const shipments = c.s.shipments.filter(shipment => shipment.orderId === order.id);
+      const fullyDispatched = order.lines.every((l: any) => decimal(l.dispatched) + decimal(l.cancelled) >= decimal(l.quantity));
+      const allDelivered = shipments.length > 0 && shipments.every(shipment => shipment.deliveryStatus === 'delivered') && siblings.every(j => j.status === 'delivered');
+      order.deliveryStatus = fullyDispatched && allDelivered ? 'delivered' : 'partially_delivered'; order.version++;
     }
   } else return fail('COMMAND', 'Unknown shipping command.');
   job.version++;
