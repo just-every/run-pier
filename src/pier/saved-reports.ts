@@ -35,8 +35,10 @@ export function filteredReports(s: State, parameters: Record<string,string>, now
   result.inactivity = result.inactivity.filter(position); result.deadStock.rows = result.deadStock.rows.filter(position);
   result.deadStock.total = result.deadStock.rows.some(r=>r.value===null)?null:money(result.deadStock.rows.reduce((n,r)=>n+amount(r.value!),0n));
   result.lowStock = result.lowStock.filter(r=>(!warehouse||r.warehouse===warehouse)&&items.has(r.itemId));
+  result.overdueLines.rows = result.overdueLines.rows.filter(r => items.has(r.itemId) && (!warehouse || r.warehouse === warehouse)
+    && (r.kind === 'Purchase' || (!customerId || r.customerId === customerId) && (!channel || r.channel === channel)));
   if (warehouse||customerId||channel||variantFamily||itemId) { result.kitMargins=[]; result.orderCosts={}; result.methodHistory=[]; result.overdueOrders={...result.overdueOrders,rows:result.overdueOrders.rows.filter((r:any)=>!warehouse||r.warehouse===warehouse)}; }
-  return { ...result, inventoryAging: aging, filters: parameters, generatedAt:now, sourceVersion:s.version, capacity:'PIER-SCALE-1 capacity has not been measured. No capacity guarantee is claimed.', filterBasis:'Warehouse, SKU and variant filters apply to physical positions and shipments. Customer and channel filters apply to shipment margin only. Low stock and reservations use current state. Installation-wide reconciliation and kit/order-cost summaries are unavailable for filtered reports.' };
+  return { ...result, inventoryAging: aging, filters: parameters, generatedAt:now, sourceVersion:s.version, capacity:'PIER-SCALE-1 capacity has not been measured. No capacity guarantee is claimed.', filterBasis:'Warehouse, SKU and variant filters apply to physical positions, shipments and overdue lines. Customer and channel filters apply to shipment margin and overdue sales lines. Low stock and reservations use current state. Installation-wide reconciliation and kit/order-cost summaries are unavailable for filtered reports.' };
 }
 export function savedReports(c: Context, type: string, p: any) {
   if (!type.startsWith('report.')) return;
@@ -59,11 +61,14 @@ export function savedReports(c: Context, type: string, p: any) {
   }
   fail('COMMAND','Unknown saved report command.');
 }
-export function reportCsv(result: ReturnType<typeof filteredReports>) {
+export function reportCsv(result: ReturnType<typeof filteredReports>, origin: string) {
   const aging = result.inventoryAging;
+  const overdue = result.overdueLines; // Snapshots retained before this report was added still export.
   const details = [...result.valuation.rows.map(r=>({report:'valuation',...r})),...result.margin.rows.map(r=>({report:'margin',...r})),...result.deadStock.rows.map(r=>({report:'dead-stock',...r})),
-    ...(aging?.rows ?? []).map(r=>({report:'inventory-aging',...r,maxDays:r.maxDays ?? ''}))];
-  const metadata = { currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,...result.filters,basis:result.filterBasis,
+    ...(aging?.rows ?? []).map(r=>({report:'inventory-aging',...r,maxDays:r.maxDays ?? ''})),
+
+    ...(overdue?.rows ?? []).map(r => ({ report:'overdue-lines', ...r, sourceUrl:new URL(r.sourceUrl, origin).href, basis:overdue.basis }))];
+  const metadata = { ...result.filters,currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,basis:result.filterBasis,
     ...(aging ? { warehouse:result.filters.warehouse ?? '', agingCutoffs:aging.cutoffs.join(','), agingBasis:aging.basis, filterSku:aging.filterSku } : {}) };
   const rows = [{report:'metadata',...metadata},...details.map(row=>({...metadata,...row}))];
   const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))], cell=(v:any)=>{let s=v===null?'Unknown':typeof v==='object'?JSON.stringify(v):String(v??'');if(/^[=+@\-\t\r]/.test(s)&&!/^[-]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};

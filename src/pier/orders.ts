@@ -1,7 +1,7 @@
 import { repDefaults } from './customers';
 import { creditHold, isCreditHeld } from './customers/credit';
 import { route, sourceKey, routingFrontier } from './routing';
-import { quoteLines, quoteTerms, currentQuote } from './sales-quotes';
+import { quoteLines, quoteTerms, currentQuote, isoDay } from './sales-quotes';
 import { requireQuoteApproval } from './quote-approval';
 import { reserveTracked } from './trace';
 import { policyFor, sortTraceReservations } from './trace-core';
@@ -246,6 +246,7 @@ export function orders(c: Context, type: string, p: any, fromPack = false): Row 
       ...repDefaults(c.s, p.customerId),
       warehouse: p.warehouse ? text(p.warehouse, "Warehouse") : null,
       promiseDate: p.promiseDate ?? null,
+      ...(p.requestedDate ? { requestedDate: isoDay(p.requestedDate, 'Requested date') } : {}),
       channel: text(p.channel ?? "manual", "Order channel"),
       currency: "USD",
       pricingStatus: priced ? "priced" : "unpriced",
@@ -300,6 +301,7 @@ export function orders(c: Context, type: string, p: any, fromPack = false): Row 
     const o = get(c.s, "orders", p.orderId);
     if(o.fulfilment==='dropship')fail('DROPSHIP','Cancel through the linked dropship with supplier confirmation.');
     o.cancelReason = text(p.reason);
+    o.cancelledAt ??= c.now;
     for (const l of o.lines)
       l.cancelled = format(decimal(l.quantity) - decimal(l.dispatched));
     c.s.reservations = c.s.reservations.filter((r) => r.orderId !== o.id);

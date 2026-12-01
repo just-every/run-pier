@@ -773,7 +773,7 @@ test('REPORT-002: inventory aging filters, private snapshots and CSV at 1440 and
     const dates = section(page, 'Report dates')
     await dates.getByLabel('Report warehouse', {exact:true}).selectOption('Report warehouse')
     await dates.getByLabel('Report SKU', {exact:true}).selectOption(item.id)
-    const asOf = dates.getByLabel('As of (UTC)', { exact: true })
+    const asOf = dates.getByLabel('As of', { exact: true })
     const today = await asOf.inputValue()
     await asOf.fill(new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10))
     const runReports = dates.getByRole('button', { name: 'Run reports', exact: true })

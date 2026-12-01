@@ -435,7 +435,7 @@ export async function pierResponse(
       if (reportFile) {
         if (actor.role !== 'owner') throw new Problem('FORBIDDEN','Only an owner can export saved report details.',null,403);
         const snapshot = s.reportSnapshots.find(r=>r.id===reportFile[1]) ?? fail('NOT_FOUND','Saved report snapshot not found.');
-        return new Response(reportCsv(snapshot.result),{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="pier-report.csv"','cache-control':'no-store','x-content-type-options':'nosniff'}});
+        return new Response(reportCsv(snapshot.result, url.origin),{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="pier-report.csv"','cache-control':'no-store','x-content-type-options':'nosniff'}});
       }
       if (url.pathname === '/api/pier/privacy') {
         if (actor.role !== 'owner') throw new Problem('FORBIDDEN', 'Only an owner can inspect retention and erasure dependencies.', null, 403);
