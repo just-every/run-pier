@@ -5483,7 +5483,7 @@
       "executable": false
     },
     "tests/browser/reorder-list.spec.ts": {
-      "sha256": "86ebf2b133f0830040330f04b35e8de22942d84dd28e925b74c3269cb304f0e0",
+      "sha256": "bec66245c8139ca43d01d134d4e267afc237949a8a8e8af7e1c51c61276a0ba4",
       "executable": false
     },
     "tests/browser/role-access-journey.ts": {
