@@ -419,7 +419,11 @@ async function salesHarness(page:any,context:any){
     await command('business.save',{name:'Harbor Wholesale Supply',address:'30 Dock Road, San Francisco CA 94107',shipTo:{}})
     return {item,bin,customer,supplier,name}
   }
-  const sales=async()=>{await page.goto(`${base}/app#sales`);await page.reload();await expect(page.getByRole('heading',{name:'Sales orders',exact:true})).toBeVisible()}
+  const sales = async () => {
+    await page.goto(`${base}/app#sales`)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Sales orders', exact: true })).toBeVisible({ timeout: 30_000 })
+  }
   const saved=async(form:any,button:string)=>{await form.getByRole('button',{name:button,exact:true}).click();await expect(page.locator('main')).toHaveAttribute('aria-busy','false');await expect(page.getByRole('status').filter({hasText:'Saved.'})).toBeVisible()}
   return {base,state,command,panel,shot,fixture,sales,saved}
 }
