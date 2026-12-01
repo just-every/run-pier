@@ -28,10 +28,14 @@ test('BUY-001: dated arrivals move the reorder deadline only before the first sa
   };
   const draft = await draftPo('4', 'North', '2026-11-06');
   assert.equal((await getForecast()).reorderDeadline, baseline.reorderDeadline, 'a draft is not expected supply');
-  const po = await commitPo(await h.command('po.revise', { ...draft, poId: draft.id, promiseDate: '2026-11-08' }));
-  assert.equal((await getForecast()).reorderDeadline, baseline.reorderDeadline, 'a PO after the safety breach cannot defer it');
-  await h.command('po.confirm', { poId: po.id, version: po.version, promiseDate: '2026-11-06', source: 'Supplier update', body: 'Earlier delivery confirmed.', confirm: true });
+  let po = await commitPo(await h.command('po.revise', { ...draft, poId: draft.id, promiseDate: '2026-11-08' }));
+  const latePurchase = await getForecast();
+  assert.equal(latePurchase.reorderDeadline, baseline.reorderDeadline, 'a PO after the safety breach cannot defer it');
+  assert.equal(latePurchase.projectedStockoutDate, '2026-11-15', 'the same PO still arrives before the stockout');
+  po = await h.command('po.confirm', { poId: po.id, version: po.version, promiseDate: '2026-11-06', source: 'Supplier update', body: 'Earlier delivery confirmed.', confirm: true });
   assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'the confirmed date arrives before the breach and adds four days');
+  await receive(h, b, po, '1');
+  assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'received PO units count once, as on-hand stock');
 
   const southPo = await commitPo(await draftPo('5', 'South', '2026-11-03'));
   assert.equal((await getForecast()).reorderDeadline, '2026-11-08', 'a PO for another warehouse is excluded');

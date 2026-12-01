@@ -44,6 +44,7 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
   const [supplierId, setSupplierId] = useState<string>(f.supplierId ?? '');
   const terms = records(state, 'supplierItems').filter(term => term.itemId === f.itemId);
   const supplierTerms = terms.find(term => term.supplierId === supplierId);
+  const supplierChanged = supplierId !== f.supplierId;
   const suppliers = records(state, 'parties').filter(party => party.kind === 'supplier' && terms.some(term => term.supplierId === party.id));
   const learned = f.learned;
   return <div className="replenishment-review">
@@ -83,7 +84,7 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
       {f.draftIds.length > 0 && <p>Purchase drafts: {f.draftIds.map((id: string) => <a key={id} href={`#purchasing/${id}`}>{reference(records(state, 'purchaseOrders').find(po => po.id === id))} </a>)}</p>}
     </section>
     <ReplenishmentComparison state={state} run={run} busy={busy} forecast={f} />
-    <Form key={`${f.policyVersion}-${supplierId}`} title="Replenishment policy" submit="Save buyer policy" busy={busy} disabled={!canBuy(state)} note="Policies are versioned per item and warehouse. Enabling automatic drafts never approves or commits a purchase. Leave the point and quantity/maximum blank to save planning settings without a reorder trigger. Freight and duty are total USD estimates contributed by this item to each generated supplier draft."
+    <Form title="Replenishment policy" submit="Save buyer policy" busy={busy} disabled={!canBuy(state)} note="Policies are versioned per item and warehouse. Enabling automatic drafts never approves or commits a purchase. Leave the point and quantity/maximum blank to save planning settings without a reorder trigger. Freight and duty are total USD estimates contributed by this item to each generated supplier draft."
       onSubmit={data => { const asDefault = data.get('skuDefault') === 'on', saved = asDefault ? f.defaults : f.localPolicy; return run('replenishment.save', {
         ...(saved ? { id: saved.id } : {}), version: saved?.version ?? 0, itemId: f.itemId, warehouse: f.warehouse, scope: asDefault ? 'sku' : 'location', companyReorderPoint: text(data, 'companyReorderPoint'),
         supplierId: text(data, 'supplierId'), safetyStock: text(data, 'safetyStock'), leadDays: text(data, 'leadDays'),
@@ -95,7 +96,7 @@ function PolicyEditor({ state, run, busy, forecast: f }: Props & { forecast: For
       }) }}>
       <Select label="Replenishment supplier" name="supplierId" rows={suppliers} value={supplierId} onChange={setSupplierId} />
       <Field label={`Safety stock (${unit(state, f.itemId)})`} name="safetyStock" defaultValue={policy?.safetyStock ?? '0'} inputMode="decimal" />
-      <Field label="Lead time (days)" name="leadDays" defaultValue={String(policy?.leadDays ?? supplierTerms?.leadDays ?? 0)} inputMode="numeric" />
+      <Field key={supplierId} label="Lead time (days)" name="leadDays" defaultValue={String((supplierChanged ? supplierTerms?.leadDays : f.leadDays) ?? '')} inputMode="numeric" />
       <Field label="Sales window (days)" name="windowDays" defaultValue={String(f.windowDays)} inputMode="numeric" />
       <Field label="Review period (days)" name="reviewDays" defaultValue={String(f.reviewDays)} inputMode="numeric" />
       <Select label="Replenishment method" name="method" defaultValue={f.applied.method} rows={[{ id: 'fixed', version: 1, label: 'Fixed reorder quantity' }, { id: 'upTo', version: 1, label: 'Order up to maximum' }]} />

@@ -11,11 +11,13 @@ test('BUY-001: buyers see the reorder deadline move after an early PO at 1440 an
   const body = await response.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result
  }
  const supplier = await command('party.save', { name: 'Deadline supplier', kind: 'supplier' })
+ const alternateSupplier = await command('party.save', { name: 'Alternate deadline supplier', kind: 'supplier' })
  const customer = await command('party.save', { name: 'Deadline customer', kind: 'customer' })
  const warehouse = 'Deadline warehouse'
  const bin = await command('location.save', { name: 'Deadline bin', warehouse, kind: 'bin' })
  const item = await command('item.save', { sku: 'DEADLINE-1', name: 'Desk lamp', unit: 'each', packSize: '1' })
  await command('supplierItem.save', { itemId: item.id, supplierId: supplier.id, code: item.sku, packSize: '1', minimum: '0', price: '2', leadDays: 3 })
+ await command('supplierItem.save', { itemId: item.id, supplierId: alternateSupplier.id, code: item.sku, packSize: '1', minimum: '0', price: '2', leadDays: 5 })
  const today = new Date()
  const date = (offset: number) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset))
  const purchase = async (quantity: string, offset: number) => {
@@ -29,20 +31,29 @@ test('BUY-001: buyers see the reorder deadline move after an early PO at 1440 an
  await command('dispatch.create', { orderId: sale.id, shipmentReference: 'Observed demand', lines: [{ orderLineId: sale.lines[0].id, quantity: '30' }] })
  await command('replenishment.save', { itemId: item.id, warehouse, version: 0, supplierId: supplier.id, method: 'fixed', safetyStock: '4', reorderPoint: '20', reorderQuantity: '20' })
 
- const checkDeadline = async (offset: number) => {
-  const orderBy = `Order by ${date(offset).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })}`
+ const orderBy = (offset: number) => `Order by ${date(offset).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })}`
+ const checkDeadline = async (offset: number, leadDays = 3, safetyStock = 4) => {
   for (const width of [1440, 390]) {
    await page.setViewportSize({ width, height: 1000 })
    await page.goto(`${origin}/app#purchasing`); await page.reload()
    const row = page.getByRole('row').filter({ hasText: item.sku }).filter({ has: page.getByRole('button', { name: 'Review policy', exact: true }) })
-   await expect(row.getByText(orderBy, { exact: true })).toBeVisible()
+   await expect(row.getByText(orderBy(offset), { exact: true })).toBeVisible()
    await row.getByRole('button', { name: 'Review policy', exact: true }).click()
-   await expect(page.getByText(`${orderBy}. This allows for the 3-day supplier lead time before projected stock falls below the safety stock of 4 each.`, { exact: true })).toBeVisible()
+   await expect(page.getByText(`${orderBy(offset)}. This allows for the ${leadDays}-day supplier lead time before projected stock falls below the safety stock of ${safetyStock} each.`, { exact: true })).toBeVisible()
   }
  }
  await checkDeadline(3)
  await purchase('4', 5)
  await checkDeadline(7)
+
+ const safetyStock = page.getByLabel('Safety stock (each)', { exact: true })
+ await safetyStock.fill('5')
+ await page.getByLabel('Replenishment supplier', { exact: true }).selectOption(alternateSupplier.id)
+ await expect(page.getByLabel('Lead time (days)', { exact: true })).toHaveValue('5')
+ await expect(safetyStock).toHaveValue('5')
+ await page.getByRole('button', { name: 'Save buyer policy', exact: true }).click()
+ await expect(page.getByText(orderBy(4), { exact: true })).toBeVisible()
+ await checkDeadline(4, 5, 5)
 })
 
 test('BUY-005: buyer selects suppliers and quantities, saves SKU defaults, changes planning scope and reads matching reports at 1440 and 390', async ({ page, context }) => {
