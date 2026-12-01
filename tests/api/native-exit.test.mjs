@@ -51,8 +51,12 @@ test("native exit preserves approved allocation and explicit backorders across a
     const firstOrder = await h.command("order.create", {
       customerId: b.customer.id,
       promiseDate: "2026-11-01",
+      shipTo: { state: "CA" },
+      freight: "0.25",
+      resaleRequested: true,
       lines: [{ itemId: b.item.id, quantity: "1" }],
     });
+    assert.equal(firstOrder.tax.status, "review");
     const secondOrder = await h.command("order.create", {
       customerId: second.id,
       promiseDate: "2026-11-01",
@@ -87,6 +91,7 @@ test("native exit preserves approved allocation and explicit backorders across a
     await h.command('item.save',{...catalogueItem,caseBarcode:'synthetic-pier-case',variantFamily:'Cutover family',category:'Fasteners',imageUrl:'https://catalogue.example.test/synthetic-pier.png',barcodes:[{code:'synthetic-pier-inner',quantity:'0.25',label:'Inner'}],weight:'1.25',dimensions:{length:'2',width:'3',height:'4',unit:'in'},references:[{partyId:b.supplier.id,code:'synthetic-pier-reference'}]});
     const expected = allocation(await h.invariant());
     const snapshot = await (await h.request("/api/pier/native-export")).json();
+    assert.match(snapshot.filters, /sales-order destinations, freight, handling, resale requests and tax estimates require the full installation archive/);
     await h.close();
     h = null;
     h = await installation();
@@ -102,6 +107,7 @@ test("native exit preserves approved allocation and explicit backorders across a
     assert.equal((await h.state()).movements.length, 0);
     const imported = await cutover(h, snapshot);
     assert.deepEqual(allocation(await h.invariant()), expected);
+    assert.ok((await h.state()).orders.every(order => order.tax === undefined && order.resaleRequested === undefined));
     const retainedFile = snapshot.files.find(file => file.kind === 'items');
     const retainedArtifact = imported.source.artifacts.find(artifact => artifact.name === retainedFile.name);
     const originalPath = '/api/pier/imports/' + imported.id + '/originals/' + retainedArtifact.sha256;

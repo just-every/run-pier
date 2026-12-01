@@ -559,7 +559,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "83bab93debfc5455f27e6df3022ea82d7d3d7233db7e5e8777ca7f78360eca51",
+      "sha256": "e520fd2bff79ff4ca66f4042b0274357d823c1818bb70e80ed996955a881427b",
       "executable": false
     },
     "LICENSE": {
@@ -3971,7 +3971,7 @@
       "executable": false
     },
     "src/pier/native-export.ts": {
-      "sha256": "0e1cb5b158a0bd6041a70f43b0452648d3f276b289c65815b5243d2e8a85b213",
+      "sha256": "271af17680c577416ed27e2b047a6137a3e7b0b3268d60117ba6a9917658678a",
       "executable": false
     },
     "src/pier/native-graph-sql.ts": {
@@ -5307,7 +5307,7 @@
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
-      "sha256": "dbbd0dca7ddcf36b60acc011920224fecca4d545c3da4e8924cb87626c6e53fe",
+      "sha256": "2618ed790ca821526311fe79fb95f837980b975592d52c40e145cb1f3b9e7ae4",
       "executable": false
     },
     "tests/api/open-fixtures.mjs": {
