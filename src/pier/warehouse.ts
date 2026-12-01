@@ -1,4 +1,5 @@
 import { transferSurplus } from './replenishment-transfers';
+import { countRecountProblem } from './operational-exceptions';
 import {
   decimal,
   format,
@@ -28,6 +29,7 @@ export function countView(c: Context, count: Row) {
   return {
     ...count,
     stale: binFrontier(c, count.locationId) !== count.frontier,
+    recountProblem: countRecountProblem(c, count),
     interveningMovements: current.filter(
       (movement) => !count.movementIds.includes(movement.id),
     ),
@@ -164,7 +166,7 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
       lines,
       status: "captured",
       reason: "",
-      supersedes: p.countId ?? null,
+      supersedes: type === 'count.recount' ? p.countId : null,
     });
   }
   const count = get(c.s, "counts", p.countId);
@@ -214,6 +216,7 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
         removedMovementIds: currentCount.removedMovementIds,
       },
     );
+  if (currentCount.recountProblem) fail('COUNT_RECOUNT', currentCount.recountProblem);
   for (const l of count.lines) {
     const delta =
       decimal(l.quantity) - balance(c.s, l.itemId, count.locationId, l.status);

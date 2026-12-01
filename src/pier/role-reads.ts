@@ -1,10 +1,11 @@
-import { collections, Problem, positions, type Actor, type State } from './model';
+import { collections, Problem, positions, type Actor, type Context, type State } from './model';
 import { physicalState, scoped } from './permissions';
 import { costsVisible, pricesVisible } from './role-visibility';
 import { stockPosition } from './stock-position';
 import { floorState } from './floor';
 import { pickFields } from './physical-documents';
 import { orderView } from './orders';
+import { countRecountProblem } from './operational-exceptions';
 
 const denied = (actor: Actor) => { throw new Problem(scoped(actor) ? 'SCOPE' : 'FORBIDDEN', 'This private door requires wider current authority.', null, 403); };
 export function admitRead(actor: Actor, url: URL) {
@@ -23,18 +24,21 @@ export function admitRead(actor: Actor, url: URL) {
   return denied(actor);
 }
 
-export function operationalState(full: State, actor: Actor) {
+export function operationalState(full: State, actor: Actor, automationActors?: Context['automationActors']) {
   const physicalActor = { ...actor, permissions: actor.permissions ?? { warehouses: [...new Set(full.locations.map(location => location.warehouse))], locationIds: [] } };
   const s = physicalState(full, physicalActor);
   const c = { s, actor, commandId: '', now: new Date().toISOString() };
+  if (automationActors) s.counts = s.counts.map(count => ({
+    ...count, recountProblem: countRecountProblem({ ...c, s: full, automationActors }, count),
+  }));
   return { ...s, orders: s.orders.map(order => orderView(c, order, false)), actor, ...floorState(c), positions: positions(s), ...stockPosition(s),
     commands: [], operators: [], people: [], bookConnections: [], receiptClosures: [], deliveries: [], auditEvents: [], forecasts: [], reorder: [], tracePositions: [], customerProfiles: [], customerBalances: {} };
 }
 
 /** A finite collection matrix; new collection classes remain private. */
-export function roleState(full: State, actor: Actor, view: any) {
+export function roleState(full: State, actor: Actor, view: any, automationActors?: Context['automationActors']) {
   if (actor.role === 'owner') return view;
-  const output: any = operationalState(full, actor);
+  const output: any = operationalState(full, actor, automationActors);
   if (!scoped(actor)) {
     if (['buyer', 'agent'].includes(actor.role)) {
       output.parties = full.parties.filter(party => party.kind === 'supplier').map(party => pickFields(party, ['kind', 'name', 'email']));

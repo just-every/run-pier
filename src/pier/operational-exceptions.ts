@@ -2,6 +2,7 @@ import { decimal, fail, fresh, get, movementFrontier, requireRole, row, text, ty
 import { receiptBookViews } from './books/receipt-closure';
 
 const policyId = 'operational-exceptions';
+const countDiscrepancy = 'count-discrepancy';
 function currentOwner(c: Context, id: string) {
   const assignedRole = c.s.roles.find(role => role.id === id);
   return c.automationActors?.[id] === 'owner' && (!assignedRole || assignedRole.role === 'owner');
@@ -33,12 +34,77 @@ function event(c: Context, record: Row, kind: string, detail: any = {}) {
   record.version++;
 }
 
+function activePolicy(c: Context) {
+  const policy = c.s.operationalExceptionPolicies[0];
+  return policy?.enabled && currentOwner(c, policy.approvedBy) ? policy : undefined;
+}
+
+type CountLine = { itemId: string; status: string; expected: string; quantity: string };
+function variances(count: Row): CountLine[] {
+  return count.lines.filter((line: CountLine) => decimal(line.expected) !== decimal(line.quantity));
+}
+function countAncestors(c: Context, count: Row) {
+  const ancestors: Row[] = [];
+  const seen = new Set([count.id]);
+  let parentId = count.supersedes;
+  while (parentId && !seen.has(parentId)) {
+    const parent = c.s.counts.find(r => r.id === parentId && r.locationId === count.locationId);
+    if (!parent) break;
+    ancestors.push(parent);
+    seen.add(parent.id);
+    parentId = parent.supersedes;
+  }
+  return ancestors;
+}
+function coversPositions(count: Row, positions: CountLine[]) {
+  return positions.every(position => count.lines.some((line: CountLine) => line.itemId === position.itemId && line.status === position.status));
+}
+
+/** Under the case policy, physical approval must use a linked recount of the affected positions. */
+export function countRecountProblem(c: Context, count: Row) {
+  if (count.status !== 'review' || !c.s.locations.some(location => location.id === count.locationId && location.kind === 'bin')) return null;
+  const policy = activePolicy(c);
+  const cases = c.s.operationalExceptions.filter(r => r.kind === countDiscrepancy && r.status === 'open');
+  if (!policy && !cases.length) return null;
+  if (cases.some(r => r.sourceId === count.id)) return 'Capture and record a linked recount before approving this discrepancy.';
+
+  const ancestors = countAncestors(c, count);
+  const required = ancestors.flatMap(parent => [
+    ...(policy && parent.status === 'review' ? variances(parent) : []),
+    ...cases.filter(r => r.sourceId === parent.id).flatMap(r => r.count.lines),
+  ]);
+  if (required.length) return coversPositions(count, required) ? null : 'Record physical quantities for every discrepant position in the recount.';
+  return policy && variances(count).length ? 'Capture and record a linked recount before approving this discrepancy.' : null;
+}
+
+function countSnapshot(count: Row, lines: CountLine[]) {
+  return { id: count.id, locationId: count.locationId, createdAt: count.createdAt, frontier: count.frontier, reason: count.reason, lines: structuredClone(lines) };
+}
+
+function countEvidence(c: Context, record: Row) {
+  if (record.status === 'closed' && record.closure) return record.closure;
+  const recounts = c.s.counts.filter(count => count.locationId === record.count.locationId && countAncestors(c, count).some(parent => parent.id === record.sourceId));
+  const approved = recounts.find(count => count.status === 'posted' && count.approval && coversPositions(count, record.count.lines));
+  return {
+    ready: !!approved,
+    reason: approved ? '' : recounts.length ? 'Record and approve a linked recount covering every discrepant position.' : 'Open the original count and capture a recount.',
+    count: record.count,
+    recountId: approved?.id ?? recounts.at(-1)?.id ?? null,
+    recount: approved ? {
+      ...countSnapshot(approved, approved.lines),
+      approval: structuredClone(approved.approval),
+      movementIds: c.s.movements.filter(move => move.documentId === approved.id).map(move => move.id),
+    } : null,
+    checkedAt: c.now,
+  };
+}
+
 /** Current stock and completed readback must agree; a retained green result alone is insufficient. */
 export function operationalEvidence(c: Context, record: Row) {
+  if (record.kind === countDiscrepancy) return countEvidence(c, record);
   const connection = c.s.bookConnections.find(r => r.enabled && !r.problem && currentOwner(c, r.approvedBy));
   const reconciliation = c.s.bookJobs.find(r => r.key === 'inventory-reconciliation');
-  const policy = c.s.operationalExceptionPolicies[0];
-  const policyAuthorized = !!policy?.enabled && currentOwner(c, policy.approvedBy);
+  const policyAuthorized = !!activePolicy(c);
   const ledger = policyAuthorized && c.booksCredentialPresent === true && !!connection?.lastSync && reconciliation?.status === 'reconciled' &&
     reconciliation.connectionVersion === connection.version && reconciliation.movementSequence === movementFrontier(c.s) &&
     reconciliation.checkedAt <= connection.lastSync;
@@ -71,22 +137,40 @@ export function operationalEvidence(c: Context, record: Row) {
 
 /** No correspondence is created here. Existing exact human message approvals remain separate. */
 export function refreshOperationalExceptions(c: Context, check = false) {
-  const policy = c.s.operationalExceptionPolicies[0];
-  if (check && policy?.enabled && currentOwner(c, policy.approvedBy)) {
+  const policy = check ? activePolicy(c) : undefined;
+  if (policy) {
     const today = c.now.slice(0, 10);
+    const bins = new Map(c.s.locations.filter(location => location.kind === 'bin').map(location => [location.id, location]));
+    const discrepantCounts = new Map(c.s.counts.filter(count => count.status === 'review' && bins.has(count.locationId))
+      .map(count => [count.id, variances(count)] as const).filter(([, lines]) => lines.length));
     const candidates = [
-      ...c.s.purchaseOrders.filter(po => po.status === 'committed' && !po.confirmation && po.promiseDate < today && po.lines.some((line: Row) => decimal(line.received) < decimal(line.quantity))).map(po => ({ kind: 'overdue-po-confirmation', source: po })),
-      ...c.s.orders.filter(order => lateDelivery(order, today)).map(order => ({ kind: 'late-customer-delivery', source: order })),
+      ...c.s.purchaseOrders.filter(po => po.status === 'committed' && !po.confirmation && po.promiseDate < today && po.lines.some((line: Row) => decimal(line.received) < decimal(line.quantity))).map(source => ({ kind: 'overdue-po-confirmation', source, nextAction: 'Obtain supplier confirmation, receive the goods and reconcile Pantry.' })),
+      ...c.s.orders.filter(order => lateDelivery(order, today)).map(source => ({ kind: 'late-customer-delivery', source, nextAction: 'Review the customer promise, ship the goods and reconcile Pantry.' })),
     ];
-    for (const { kind, source } of candidates) {
-      if (c.s.operationalExceptions.some(r => r.kind === kind && r.sourceId === source.id)) continue;
-      row(c, 'operationalExceptions', { kind, sourceId: source.id, reference: source.reference, status: 'open',
-        promise: { date: source.promiseDate, approval: source.approval ?? null, history: structuredClone(source.promiseHistory ?? []) },
+    const openCase = (data: Record<string, unknown>) => {
+      row(c, 'operationalExceptions', { ...data, status: 'open',
         assigneeId: currentOwner(c, policy.assigneeId) ? policy.assigneeId : null,
         assigneeProblem: currentOwner(c, policy.assigneeId) ? null : 'Choose a current owner: the configured assignee no longer has authority.',
         dueAt: new Date(Date.parse(c.now) + policy.dueHours * 3_600_000).toISOString(),
-        escalationOwnerId: policy.escalationOwnerId, nextAction: kind === 'overdue-po-confirmation' ? 'Obtain supplier confirmation, receive the goods and reconcile Pantry.' : 'Review the customer promise, ship the goods and reconcile Pantry.',
+        escalationOwnerId: policy.escalationOwnerId,
         policyVersion: policy.version, history: [{ kind: 'opened', at: c.now, actorId: c.actor.id, commandId: c.commandId }] });
+    };
+    for (const { kind, source, nextAction } of candidates) {
+      if (c.s.operationalExceptions.some(r => r.kind === kind && r.sourceId === source.id)) continue;
+      openCase({ kind, sourceId: source.id, reference: source.reference, nextAction,
+        promise: { date: source.promiseDate, approval: source.approval ?? null, history: structuredClone(source.promiseHistory ?? []) } });
+    }
+    for (const source of c.s.counts) {
+      const lines = discrepantCounts.get(source.id);
+      if (!lines) continue;
+      const ancestors = countAncestors(c, source);
+      if (ancestors.some(parent => discrepantCounts.has(parent.id))) continue;
+      const seriesId = ancestors.at(-1)?.id ?? source.id;
+      if (c.s.operationalExceptions.some(r => r.kind === countDiscrepancy && r.seriesId === seriesId)) continue;
+      const bin = bins.get(source.locationId)!;
+      openCase({ kind: countDiscrepancy, seriesId, sourceId: source.id, reference: `${bin.warehouse} / ${bin.name}`,
+        count: { ...countSnapshot(source, lines), version: source.version },
+        nextAction: 'Recount the bin and approve the physical quantities.' });
     }
   }
   for (const record of c.s.operationalExceptions) {

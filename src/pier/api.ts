@@ -418,7 +418,7 @@ export async function pierResponse(
       if (url.pathname === '/api/pier/questions') return reply(liveQuestion(full, actor, url.searchParams));
       if (scoped(actor)) {
         if (url.pathname === '/api/pier/scope-export') return reply({ format: 'pier-scoped-stock-v1', ...s });
-        if (url.pathname === '/api/pier/state') return reply({ ...operationalState(full, actor), commands: await commandIdentities(env.DB, actor, url.searchParams.get('commandId')) });
+        if (url.pathname === '/api/pier/state') return reply({ ...operationalState(full, actor, c.automationActors), commands: await commandIdentities(env.DB, actor, url.searchParams.get('commandId')) });
       }
       if (url.pathname === '/api/pier/scope-export') return reply({ format: 'pier-scoped-stock-v1', ...operationalState(full, actor) });
       const reportFile = /^\/api\/pier\/report-snapshots\/([^/]+)\.csv$/.exec(url.pathname);
@@ -599,7 +599,7 @@ export async function pierResponse(
         commands,
         auditEvents: scoped(actor) ? [] : await auditRows(env.DB),
         operators,
-      }));
+      }, c.automationActors));
     }
     if (request.method !== "POST" || !["/api/pier/commands", "/api/pier/catalogue/preview"].includes(url.pathname))
       return reply(

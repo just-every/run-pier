@@ -134,7 +134,7 @@ export async function commit(
     ...a.params,
     before.version,
   ]);
-  if (c.s.operationalExceptions.some(record => record.status === 'closed' && before.operationalExceptions.find(old => old.id === record.id)?.status !== 'closed')) {
+  if (c.s.operationalExceptions.some(record => record.kind !== 'count-discrepancy' && record.status === 'closed' && before.operationalExceptions.find(old => old.id === record.id)?.status !== 'closed')) {
     const connection = c.s.bookConnections.find(connection => connection.enabled && !connection.problem) ?? fail('EXCEPTION_EVIDENCE', 'Current Pantry authority is required.');
     const policy = c.s.operationalExceptionPolicies.find(policy => policy.enabled) ?? fail('EXCEPTION_EVIDENCE', 'Current case policy authority is required.');
     for (const approvedBy of new Set([connection.approvedBy, policy.approvedBy])) {
