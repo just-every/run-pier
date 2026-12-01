@@ -24,6 +24,7 @@ test('CAT-001: catalogue references, barcode search, metadata editing and bulk r
     const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, `${width}-catalogue-${name}.png`), fullPage: true }) }
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(`${origin}/app`); await page.reload()
+    await expect(page).toHaveTitle('Pier')
     await page.getByRole('navigation', { name: 'Stock operations' }).getByRole('link', { name: 'Stock', exact: true }).click()
     await page.getByRole('group', { name: 'Warehouse', exact: true }).getByRole('button', { name: 'All', exact: true }).click()
     const search = page.getByRole('textbox', { name: 'Search product, barcode or SKU', exact: true })

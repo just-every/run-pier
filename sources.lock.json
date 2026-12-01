@@ -567,7 +567,7 @@
       "executable": false
     },
     "examples/brightpath-physio/README.md": {
-      "sha256": "641f0266bceeec60806ae4a52a42ea2557e89ca9b4ece6f79bba46120c74532e",
+      "sha256": "6afcfe3dab79d5b9830faff6d9fba9a5087056085159af37a5c69def9df35602",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -4399,11 +4399,11 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "d2003b07b5a852d81322b31b7b6d17d98e1b9174ea2a6db63ee29ac282b63756",
+      "sha256": "75ec01a0ef2c4f53afc100c5f23cb05975c946301e5885957b391b24927453cd",
       "executable": false
     },
     "src/routes/app.tsx": {
-      "sha256": "dc21d68f5866f6b2f5000e21b7f570b794a1f887d560fd64e06470af4d9ddb1a",
+      "sha256": "4d251adc95cfb28fd547c3982683103aefd36b6b5b3b0b465bd98b87f9f3904a",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -5471,7 +5471,7 @@
       "executable": false
     },
     "tests/browser/catalogue.spec.ts": {
-      "sha256": "f7030fa6b397e2248d4b57485282d250a23f2efc0b36150b137c2c407a28f3ad",
+      "sha256": "43bf624b32f34a69365f0f3e2dde6a9d6759450c3e10ce53b9ea52e9ee085ed2",
       "executable": false
     },
     "tests/browser/channel-publication.spec.ts": {
@@ -5527,7 +5527,7 @@
       "executable": false
     },
     "tests/browser/stock.spec.ts": {
-      "sha256": "8abb699b482832cb948180950ca26db9683dbfdc8f3c58d84640e05361d44b1d",
+      "sha256": "d84a921c704c1daf60ab3f4c4b537276a0268844123e29affcbdd959cc5a447a",
       "executable": false
     },
     "tests/browser/supplier-bills.spec.ts": {
