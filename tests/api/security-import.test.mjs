@@ -689,6 +689,10 @@ test("roles, agent preparation, revoked session, stale human approval and direct
   for (const field of ['parties', 'supplierItems', 'purchaseOrders', 'correspondence', 'deliveries', 'people', 'commands', 'bookConnections', 'priceLists']) assert.deepEqual(visible[field], [], field + ' is not exposed by a physical grant');
   const scopedExport = await (await scopedRead('/api/pier/scope-export')).json();
   assert.deepEqual(scopedExport.locations, visible.locations);
+  assert.ok(visible.positions.length > 0, 'the grant includes a stocked bin');
+  for (const field of ['positions', 'stockPositions', 'warehouseStocks', 'companyStocks'])
+    assert.deepEqual(scopedExport[field], visible[field], field + ' matches the scoped workspace');
+  assert.ok(scopedExport.stockPositions.every(position => visible.locations.some(location => location.id === position.locationId)));
   const privateId = 'synthetic-pier-1';
   for (const path of ['/api/pier/export', '/api/pier/native-export', '/api/pier/reports', '/api/pier/books/export.csv', '/api/pier/dispatch-summary', '/api/pier/supplier-performance', '/api/pier/audit', '/api/pier/privacy', '/api/pier/trace', '/api/pier/returns/lookup', '/api/pier/replenishment', `/api/pier/report-snapshots/${privateId}.csv`, `/api/pier/documents/${privateId}/original`, `/api/pier/sales-documents/${privateId}.pdf`, `/api/pier/shipping/labels/${privateId}.pdf`, `/api/pier/orders/${privateId}/packing-slip`, `/api/pier/packs/${privateId}/packing-slip`]) assert.equal((await scopedRead(path)).status, 403, path + ' cannot bypass the grant');
   const privatePreview = await h.request('/api/pier/catalogue/preview', { method: 'POST', as: member.cookie, body: { csv: 'sku,name,unit,packSize\nBOLT,Changed,each,0.5\n' } });

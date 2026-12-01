@@ -29,8 +29,9 @@ export function PrintWorkbench({state,run,busy}:{state:PierState;run:RunCommand;
       <details><summary>Edit this document and email template</summary>
         <Form key={`template-${kind}-${template?.version??0}`} title={`Template · ${title}`} submit="Save new template version" busy={busy}
           note="Merge fields: {{title}}, {{reference}}, {{company}}, {{recipient}}, {{total}}, {{dueDate}}, {{payNowUrl}}. Prior generated PDFs and sends keep their original template."
-          onSubmit={d=>run('print.template.save',{kind,version:template?.version??0,title:text(d,'title'),terms:text(d,'terms'),remitTo:text(d,'remitTo'),footer:text(d,'footer'),emailSubject:text(d,'emailSubject'),emailBody:text(d,'emailBody'),logo:d.get('logo')==='on'})}>
+          onSubmit={d=>run('print.template.save',{kind,version:template?.version??0,title:text(d,'title'),terms:text(d,'terms'),remitTo:text(d,'remitTo'),footer:text(d,'footer'),emailSubject:text(d,'emailSubject'),emailBody:text(d,'emailBody'),logo:d.get('logo')==='on',...(kind!=='bill-of-lading'?{accentColor:text(d,'accentColor')||null}:{})})}>
           <Field label="Business document title" name="title" defaultValue={template?.title??title}/>
+          {kind!=='bill-of-lading' && <Field label="PDF accent colour" name="accentColor" required={false} defaultValue={template?.accentColor??''} hint="Six-digit hex colour, for example #245845. Leave blank for the standard layout." />}
           <Field label="Business document terms" name="terms" defaultValue={template?.terms??'See the source record for agreed terms.'}/>
           <Field label="Business document remit-to" name="remitTo" defaultValue={template?.remitTo??''} required={false}/>
           <Field label="Business document footer" name="footer" defaultValue={template?.footer??''} required={false}/>

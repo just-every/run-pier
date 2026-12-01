@@ -16,7 +16,13 @@ Use a Git release tag as the upstream boundary and retain the exact company comm
    git merge --no-commit v0.1.3
    ```
 
-4. Resolve source conflicts before starting the application. Company files under `examples/<business>/` and database-backed settings have no corresponding upstream source hunks. Treat conflicts in code, dependency pins or operation manifests as real changes to review. Keep the incoming release's coherent dependency pins unless the company deliberately supports another set. Never change or renumber a migration already applied to the company database. If an added upstream migration collides with a company migration already applied, stop before setup and plan a migration transition that retains both histories. Regenerate the contract views and source lock after resolving source changes:
+4. Resolve source conflicts before starting the application. Company files under `examples/<business>/` and database-backed settings have no corresponding upstream source hunks. Treat conflicts in code, dependency pins or operation manifests as real changes to review. Keep the incoming release's coherent dependency pins unless the company deliberately supports another set. Never change or renumber a migration already applied to the company database. If an added upstream migration collides with a company migration already applied, stop before setup and plan a migration transition that retains both histories. If `sources.lock.json` conflicts, start with the incoming lock and resolve the actual source and recipe first. Then regenerate the contract views and lock from the merged checkout. For a merge:
+
+   ```sh
+   git checkout --theirs -- sources.lock.json # only if this file conflicts
+   ```
+
+   Stage the resolved source before locking:
 
    ```sh
    node src/base/contract-docs.mjs write

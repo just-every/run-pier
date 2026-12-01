@@ -33,4 +33,4 @@ Until anything uses the imported records, **Undo accepted batch** restores the s
 
 ## Your history from the old system
 
-Pier starts its movement history at your cutover: opening stock arrives as reviewed import movements linked to your retained files. Keep your old system's exports for the history before that date. **Export native cutover snapshot** on the Imports view writes Pier's current state back out in the same CSV shape.
+Pier starts its movement history at your cutover: opening stock arrives as reviewed import movements linked to your retained files. Keep your old system's exports for the history before that date. **Export native cutover kit** on the Imports view downloads a JSON envelope containing the opening records as CSV files with cutoff metadata.

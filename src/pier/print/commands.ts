@@ -44,7 +44,7 @@ export async function generateDocument(c:Context,p:any,recipient?:string,purchas
     fields.push({label:'Customer order number',value:source.fields.find(field=>field.label==='Order')?.value??source.reference});
   }
   const merged={title:template.title,reference:source.reference,company:company.name,recipient:source.recipient??'',total:source.totals.at(-1)?.value??'',dueDate:source.source.dueDate??'',payNowUrl:('payNowUrl'in source?source.payNowUrl:undefined)??''};
-  const input={title:mergeText(template.title,merged),reference:source.reference,recordVersion:source.source.version,templateVersion:template.version,company,
+  const input={...(template.accentColor ? {accentColor:template.accentColor} : {}),title:mergeText(template.title,merged),reference:source.reference,recordVersion:source.source.version,templateVersion:template.version,company,
     recipient:source.recipient,terms:mergeText(template.terms,merged),fields,lines:source.lines,totals:source.totals,
     payNowUrl:merged.payNowUrl||undefined,footer:mergeText(template.footer,merged),logo:template.logo,logoBase64:template.logo?template.logoBase64:undefined};
   let pdf:string;

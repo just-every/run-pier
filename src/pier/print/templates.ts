@@ -24,7 +24,10 @@ export function templateFor(c:Context,kind:DocumentKind) {
 export function saveTemplate(c:Context,p:any):Row {
   requireRole(c,[]);const kind=documentKind(p.kind),existing=c.s.businessTemplates.find(t=>t.kind===kind),old=templateFor(c,kind);if(existing)fresh(old,p.version);else if(p.version!==0)fail('STALE','Reload the document template.');
   const limit=(value:unknown,name:string,empty=false)=>empty&&!value?'':text(value,name);
-  const data={title:text(p.title,'Document title'),terms:text(p.terms,'Document terms'),footer:limit(p.footer,'Footer',true),remitTo:limit(p.remitTo,'Remit-to',true),
+  const accentColor = p.accentColor === undefined ? existing?.accentColor : p.accentColor;
+  if (accentColor != null && (typeof accentColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(accentColor) || kind === 'bill-of-lading'))
+    fail('DOCUMENT_ACCENT', 'Use a six-digit hex accent colour on a standard business PDF.');
+  const data={...(accentColor !== undefined ? {accentColor} : {}),title:text(p.title,'Document title'),terms:text(p.terms,'Document terms'),footer:limit(p.footer,'Footer',true),remitTo:limit(p.remitTo,'Remit-to',true),
     emailSubject:text(p.emailSubject,'Email subject'),emailBody:text(p.emailBody,'Email body'),logo:p.logo!==false,
     ...(p.logoBase64?{logoBase64:String(p.logoBase64)}:{}),updatedBy:c.actor.id,updatedAt:c.now};
   if(p.logoBase64){

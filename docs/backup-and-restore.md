@@ -13,7 +13,7 @@ rer export --output exports/pier.rer
 
 Keep the archive somewhere safe and private; it holds your business records. It does not contain passwords, sign-in sessions, tokens or private settings.
 
-An archive restores with the same Pier release that made it. Restore it into the same Pier folder, or into a copy of Pier at the same version; if you update Pier in between, restore first and update after.
+Record the exact commit with `git rev-parse HEAD` and the archive checksum. Restore using that company checkout revision first, then apply any update to the recovered database. Keep setup appearance inputs and company source alongside the archive. See [Upgrade an adapted checkout](../UPGRADING.md).
 
 ## Restore it
 
@@ -32,19 +32,21 @@ To restore on another computer, clone Pier, check out the release that made the 
 
 ```sh
 rer install
-rer import --input exports/pier.rer --yes
-rer setup --owner-email you@example.com
+install -d -m 700 .rer/recovery
+install -m 600 /absolute/private/path/pier.rer .rer/recovery/pier.rer
+rer import --input .rer/recovery/pier.rer --yes
+rer setup --owner-email you@example.com --non-interactive
 rer dev
 ```
 
 Replace `you@example.com` with your owner email. At a terminal, bare `rer setup` can ask for it; scripts must supply it explicitly. Reconnect Pantry, Stall and other providers after restore because archives exclude their credentials. Books shows a missing credential immediately.
 
-After restoring, sign in again as the owner with a fresh session (see [Getting started](getting-started.md#sign-in-again)). People, roles and approvals come back as history; nobody is signed in by the restore.
+After restoring, sign in again as the owner with a fresh session (see [Getting started](getting-started.md#sign-in-again)). People, roles and approvals come back as history. Staff start inactive with viewer role evidence. The restored owner reactivates each approved staff identity in Security and assigns its current role in Activity.
 
 ## Check before you carry on
 
 Before taking new orders, look over balances, reservations, the remaining quantities on open orders and purchase orders, links in Activity and the retained import files. A database restore cannot bring back goods that were physically dispatched: Pier's records describe the moment of the backup.
 
-## A spreadsheet copy
+## Transfer records to another system
 
-**Export records, costs and provenance** in Activity, and **Export complete business records** on Imports, download your records for reading elsewhere. They are not a backup: only `rer export` restores a complete installation.
+On Imports, **Export business records (JSON)** downloads the readable business records and **Export native cutover kit (JSON with CSV files)** downloads opening data, open documents and cutoff metadata. Each entry in its `files` array holds one CSV as `csv`. Use the installation archive for restoring Pier, and the native kit for a reviewed cutover.

@@ -1,6 +1,7 @@
 /** Render-ready values from the retained record and document template versions. */
 export interface BusinessPDFInput {
   title: string;
+  accentColor?: string;
   reference: string;
   recordVersion: number;
   templateVersion: number;

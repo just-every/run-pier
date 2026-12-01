@@ -2,7 +2,7 @@
 
 ## Find where a number came from
 
-**Activity** lists every movement with its signed quantity, source document, person, reason and command. Choose **History** on a Stock row, or filter by item, and follow the source link to the order, receipt, transfer, count or import that made it. **Export records, costs and provenance** downloads it all.
+**Activity** lists every movement with its signed quantity, source document, person, reason and command. Choose **History** on a Stock row, or filter by item, and follow the source link to the order, receipt, transfer, count or import that made it. Owners use **Export records, costs and provenance** for business JSON. Staff use **Export my operational evidence** for the records available to their session.
 
 Decision history includes accepted and refused scans, safe before and after business values, approval identities and provider attempts. The attempt is retained before the request leaves Pier. Its outcome is appended separately, so an interrupted request remains uncertain. Expand **Recorded change details** for source versions, external identities and command links. Filter by item, document, person or any recorded connector; exported history uses the same entries.
 

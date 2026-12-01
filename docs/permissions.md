@@ -2,6 +2,11 @@
 
 The owner invites native members in Activity and assigns their Pier role in
 Operator roles. New members are viewers. An invitation is not an active session.
+Local invitation mail is suppressed. To rehearse two sessions without mail, open
+the private development entry as `member` in a separate browser profile and
+assign **Dev member** a Pier role. Follow the
+[local staff rehearsal](../OPERATIONS.md#rehearse-staff-access-locally).
+
 Current native session, role revision and grant expiry are checked again inside
 the atomic admission that writes stock, documents, audit and a successful result.
 
@@ -31,6 +36,8 @@ empty locations permit all locations in the named warehouses. Such a grant never
 exposes cost, sales price, customer identity, arbitrary custom fields, supplier
 originals or commercial exports. It permits stock reads and the physical scope
 export, counts, scan receiving, picking, packing, dispatch and physical slips.
+**Export my operational evidence** in Activity downloads current scoped positions
+and the evidence admitted to the session.
 Only a committed purchase with a named permitted receiving warehouse is shown.
 An ambiguous destination, foreign bin, mixed warehouse order or outside allocation
 is refused. A wave release requires every bin in its warehouse; a short pick

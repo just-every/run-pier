@@ -77,8 +77,18 @@ test('business PDFs retain every live document kind, Unicode, aliases, packs and
     if(process.env.PIER_PDF_OUTPUT){const{mkdir,writeFile}=await import('node:fs/promises');await mkdir(process.env.PIER_PDF_OUTPUT,{recursive:true});await writeFile(`${process.env.PIER_PDF_OUTPUT}/${kind}.pdf`,bytes);}
   }
   const old=docs.find(d=>d.kind==='invoice'),bytes=Buffer.from(await(await h.request(`/api/pier/sales-documents/${old.id}.pdf`)).arrayBuffer()),template=(await h.state()).businessTemplates.find(t=>t.kind==='invoice');
-  await h.command('print.template.save',{kind:'invoice',version:template.version,title:'Harbor revised invoice',terms:'Net 30 from invoice date',footer:'Thank you, Café team',remitTo:'Harbor bank details on file',emailSubject:'{{title}} {{reference}}',emailBody:'{{company}} invoice {{reference}}. {{payNowUrl}}',logo:true});
-  const revised=await h.command('print.generate',{kind:'invoice',sourceId:invoice.id});assert.ok(revised.templateVersion>old.templateVersion);assert.match(await pdfText(Buffer.from(revised.pdf,'base64')),/Harbor revised invoice/);assert.deepEqual(Buffer.from(await(await h.request(`/api/pier/sales-documents/${old.id}.pdf`)).arrayBuffer()),bytes);
+  const branding = {kind:'invoice',version:template.version,title:'Harbor revised invoice',terms:'Net 30 from invoice date',footer:'Thank you, Café team',remitTo:'Harbor bank details on file',emailSubject:'{{title}} {{reference}}',emailBody:'{{company}} invoice {{reference}}. {{payNowUrl}}',logo:true};
+  await h.command('print.template.save', {...branding, accentColor:'blue'}, {error:'DOCUMENT_ACCENT'});
+  const branded = await h.command('print.template.save', {...branding, accentColor:'#245845'});
+  const retained = await h.command('print.template.save', {...branding, version:branded.version});
+  assert.equal(retained.accentColor, '#245845');
+  const revised=await h.command('print.generate',{kind:'invoice',sourceId:invoice.id});
+  assert.ok(revised.templateVersion>old.templateVersion);
+  assert.equal(revised.rendered.accentColor, '#245845');
+  assert.match(await pdfText(Buffer.from(revised.pdf,'base64')),/Harbor revised invoice/);
+  await h.command('print.template.save', {...branding, version:retained.version, accentColor:null});
+  assert.equal((await h.command('print.generate',{kind:'invoice',sourceId:invoice.id})).rendered.accentColor, undefined);
+  assert.deepEqual(Buffer.from(await(await h.request(`/api/pier/sales-documents/${old.id}.pdf`)).arrayBuffer()),bytes);
   assert.equal((await h.request(`/api/pier/sales-documents/${old.id}.pdf`,{as:''})).status,401);
   const customer=(await h.state()).parties.find(p=>p.id===b.customer.id);
   await h.command('customer.resaleCertificate',{customerId:customer.id,version:customer.version,state:'CA',number:'synthetic-pier-84',document:'Reviewed resale reference',expires:'2027-12-31',reason:'Owner reviewed exemption'});

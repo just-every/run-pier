@@ -79,6 +79,15 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
   text(input.company.address, 9, hasLogo ? width - 68 : width, MUTED);
   if (hasLogo && document.getPageCount() === 1) y = Math.min(y, logoTop - 58);
   gap();
+  if (input.accentColor) {
+    const accent = Number.parseInt(input.accentColor.slice(1), 16);
+    ensure(40);
+    page.drawRectangle({
+      x: PAPER.margin, y: y - 3, width: 36, height: 3,
+      color: rgb((accent >> 16) / 255, ((accent >> 8) & 255) / 255, (accent & 255) / 255),
+    });
+    gap();
+  }
   text(input.title, 22);
   text(input.reference, 12);
   text(`Record version ${input.recordVersion}  ·  Template version ${input.templateVersion}`, 8, width, MUTED);

@@ -48,6 +48,9 @@ export async function roleAccessJourney({ page, context, browser }: { page: Page
         expect(empty).toBe(0)
         if (shots) await target.screenshot({ path: join(shots, `${width}-roles-${name}.png`), fullPage: target !== page })
       }
+      await staff.goto(origin + '/app#activity'); await staff.reload()
+      await expect(staff.getByRole('link', { name: 'Export my operational evidence' })).toHaveAttribute('href', '/api/pier/scope-export')
+      await expect(staff.getByRole('link', { name: 'Export records, costs and provenance' })).toHaveCount(0)
       await staff.goto(origin + '/app#floor/receive'); await staff.reload()
       let form = section(staff, 'Receive a purchase order by scanning')
       await form.getByLabel('Purchase order', { exact: true }).selectOption(po.id)

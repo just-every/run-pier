@@ -57,7 +57,9 @@ An archive restores with the Pier release that made it: record the commit (`git 
 
 ```sh
 rer install
-rer import --input /absolute/private/path/pier.rer --yes
+install -d -m 700 .rer/recovery
+install -m 600 /absolute/private/path/pier.rer .rer/recovery/pier.rer
+rer import --input .rer/recovery/pier.rer --yes
 rer setup --owner-email you@example.com --non-interactive
 rer dev
 ```

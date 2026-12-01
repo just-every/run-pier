@@ -120,6 +120,10 @@ After durably processing the entire page, send same-origin JSON `POST /api/pier/
 `lagSeconds` is the non-negative age of the newest event in this page at `observedAt`, or zero for an empty page; `hasMore` indicates a journal frontier beyond this page, which may include inaccessible events. It is not a provider delivery guarantee. A retained page keeps its original freshness observation when replayed. Concurrent changes or acknowledgements can return the ordinary unconfirmed transaction response; retry the same request. The journal and consumer state persist in D1 and travel with the full installation archive. This source does not send outbound notices or authorize a consumer to mutate Pier.
 
 
+## Customer document templates
+
+The owner sets the printable issuer with `business.save {name,address,shipTo?}`. Use `print.template.save {kind,version,title,terms,footer?,remitTo?,emailSubject,emailBody,logo?,logoBase64?,accentColor?}` with version 0 for a fresh template. Standard business PDFs accept an optional six-digit hex accent such as `"#245845"`. Omit it to keep the saved value or pass null to clear it. Generate a new retained PDF to use the new version.
+
 ## Owner-defined typed fields
 
 Under the ct-approved custody default, arbitrary custom-field content is private to the current owner. Existing stock roles and scoped consumers receive no field definitions or values. These commands use the ordinary authenticated command door, durable command IDs and atomic current-role admission.
