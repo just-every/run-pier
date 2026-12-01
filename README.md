@@ -40,7 +40,7 @@ rer export --output exports/pier.rer
 rer import --input exports/pier.rer --yes
 ```
 
-Restore only into an empty installation running the same Pier release (commit) that made the archive, then run `rer setup` and establish a fresh native session for the retained owner identity. The archive preserves historical operator and approval identity but never restores credentials or sessions. The archive is the portable installation backup; [IMPORT.md](IMPORT.md) defines the six established native CSV kinds plus the optional `reservations.csv` allocation file and its review rules. Do not treat the two formats as interchangeable.
+Restore into an empty installation. Keep the exact company commit for recovery. A newer revision can accept the archive when the installer verifies compatible migration history. After import, run `rer setup` and establish a fresh native session for the retained owner identity. The archive preserves historical operator and approval identity but never restores credentials or sessions. The archive is the portable installation backup; [IMPORT.md](IMPORT.md) defines the six established native CSV kinds plus the optional `reservations.csv` allocation file and its review rules. Do not treat the two formats as interchangeable.
 
 `rer reset --yes` removes local installation state and is destructive. Export first if data needs to be kept. To put Pier online on your own Cloudflare account, with your real owner address, a hosted backup, restore and removal, follow [Put Pier online](docs/hosting.md). To run Stall and Pantry next to Pier, see [Run Stall and Pantry beside Pier](docs/run-beside.md).
 

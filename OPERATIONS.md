@@ -53,7 +53,7 @@ rer setup
 rer dev
 ```
 
-An archive restores with the Pier release that made it: record the commit (`git rev-parse HEAD`) beside each archive and restore into a checkout of that commit. For an independent restore, create a fresh checkout at the recorded commit, with no existing Pier database. From that checkout, run:
+Record the commit (`git rev-parse HEAD`) beside each archive. Restore at that commit for recovery. The installer can also restore into a newer empty checkout if it verifies the archive against that checkout’s migration history. For the same-revision rehearsal, create a fresh checkout at the recorded commit, with no existing Pier database. From that checkout, run:
 
 ```sh
 rer install
@@ -76,7 +76,7 @@ Local mail is suppressed, so the named invitation path proves that Pier accepted
 
 In the owner profile, reload Activity → Operator roles. Choose **Dev member** in **Set an invited operator’s role**, select **Warehouse**, check **Restrict to physical stock and counts**, enter the exact warehouse name and select its allowed bins. A blank bin selection grants all bins in the named warehouses. A blank warehouse list grants no positions. The warehouse role can count and do admitted physical receiving, picking, packing and dispatch when its grant covers the required records. It cannot approve purchases or read costs, prices, private typed fields or ungranted positions. Catalogue identifiers can remain visible. A viewer with the same physical grant can read the permitted positions without posting stock.
 
-Refresh as Dev member and compare Stock and Activity → **Export my operational evidence** with the owner’s Stock and business JSON. Use Counts to capture a count in an allowed bin and confirm that an excluded bin is unavailable. On restore, an archived staff identity is inactive and its Pier role is retained as viewer evidence. Review its history, explicitly reactivate the native identity on Security, and assign its current Pier grant in Activity before asking that person to sign in again.
+Refresh as Dev member and compare Stock and Activity → **Export my operational evidence** with the owner’s Stock and business JSON. Use Counts to capture a count in an allowed bin and confirm that an excluded bin is unavailable. On restore, an archived staff identity is inactive and its Pier role is retained as viewer evidence. Review its history. On Security, enroll and verify your owner authenticator, or recover it first if it was enrolled before backup. Select the inactive person under **Reactivate operator** and record a reason. Assign their current Pier grant in Activity before asking them to sign in again.
 
 Trace a position through its append-only movements, source document, actor, reason, command identity and any correction/import link. Retry a response-loss case with the same command identity and same payload. Do not repair a balance by editing a generic record or database row. Receipt reversal, count correction, return restocking and import undo must review downstream dependencies and use linked compensating operations. Already dispatched goods require a real return; restoring a snapshot cannot make them physically available.
 

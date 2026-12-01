@@ -146,6 +146,12 @@
           "summary": "Keep a complete archive of your installation and restore it with the release that made it."
         },
         {
+          "slug": "upgrade",
+          "label": "Upgrade an adapted checkout",
+          "file": "UPGRADING.md",
+          "summary": "Rehearse a seed release with company changes, verify the migration and retain a rollback."
+        },
+        {
           "slug": "hosting",
           "label": "Put Pier online",
           "file": "docs/hosting.md",

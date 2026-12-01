@@ -1198,6 +1198,12 @@ test('native factors bind assurance to sessions, revoke prepared writes and reco
   assert.equal((await call('deactivate',{operatorId:member.session.operator.id,reason:'Owner ended employment'})).status,200);
   assert.equal((await h.request('/api/pier/state',{as:finalMember.cookie})).status,401);
   assert.equal((await fetch(h.origin+'/auth/dev/enter?as=member',{redirect:'manual',headers:{'x-rer-dev-key':h.devKey}})).status,403,'deprovisioning refuses a new native session too');
+  assert.match(await (await h.request('/security')).text(), /<button>Reactivate operator<\/button>/);
+  const reactivated = await h.request('/security', {method:'POST', body:{action:'reactivate', operatorId:member.session.operator.id, reason:'Owner verified the returning staff identity'}});
+  assert.equal(reactivated.status, 200);
+  assert.match(await reactivated.text(), /Security change saved/);
+  assert.equal((await h.request('/api/pier/state', {as:finalMember.cookie})).status,401,'reactivation does not restore the old session');
+
   const audit=(await(await h.request('/auth/strong-auth/status')).json()).audit;
   assert.ok(audit.some(row=>row.action==='factor.recover'&&row.actor_id===owner.operator.id&&row.target_id===member.session.operator.id&&row.reason==='Owner reviewed lost device'));
   assert.ok(audit.some(row=>row.action==='factor.deactivate'&&row.target_id===member.session.operator.id));

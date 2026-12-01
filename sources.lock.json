@@ -383,7 +383,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "8411164617b65f1900460be9547f094e566343b1a21467d7865061b5f05f9ccc",
+      "sha256": "1230eea0ac6d2b7173c486208b996d3f342975953dafe4ed9807fdf0f688605a",
       "executable": false
     },
     "docs/books-developer.md": {
@@ -515,7 +515,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "a3cc83fcd84657ca542d3bc51cefbf792ff75ffccfa6f5e2da34689ccc4d8f20",
+      "sha256": "be225e314d9b293f134a0204caa978c0910e70b88c94da19f6a4c9d108c28787",
       "executable": false
     },
     "docs/stall.md": {
@@ -707,7 +707,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "352ecbd1d43b5f4f59c3ec1f2b005f08198424d6a42bcb8f2c086a3c517b52a0",
+      "sha256": "07b755b698105d8f895dbecce84ab1fb581b78c1c16d05d09fa05c1949ca0e86",
       "executable": false
     },
     "package.json": {
@@ -999,7 +999,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "d50fc79ca63bf80efca19d951d2e75b31df5ca1c3f9c2e21da6e111e50ae25be",
+      "sha256": "b7513ad2d59d670a820149bc51a436d0227eb8b4515458dd969cac30e3572685",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1023,7 +1023,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "542fd413fee15726ffc8930c25e73defe369e801e25de464ca220716b8d03feb",
+      "sha256": "70990013aab44262f309af24f3f39b27066c45a41282cb0a09696680ce845afd",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4599,7 +4599,7 @@
       "executable": false
     },
     "src/strong-auth/screen.ts": {
-      "sha256": "667220f5d49777ffa06d8d3d1861199a18fe42899fd03c0ac845d21174c6c6e6",
+      "sha256": "cfd48ba367fbeb0a1c74d2bf6150ec0fa475dcf5d4c2f2ead9355806edb23881",
       "executable": false
     },
     "src/strong-auth/totp.ts": {
@@ -5371,7 +5371,7 @@
       "executable": false
     },
     "tests/api/security-import.test.mjs": {
-      "sha256": "49599ef687d22d86642ccd4dae8bd5888d6c5e886f641d6f3f1332db3ea74bf9",
+      "sha256": "e53fd0ce461fdaa1d155a954c0d9f7228fff07b971eb814a472e3ce0528355e4",
       "executable": false
     },
     "tests/api/shipping-edge.mjs": {
@@ -5475,7 +5475,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "fb26aba75edb4f7fbd94dc6231075f938c1eb429271c10bbf674634bfc61890d",
+      "sha256": "39c6deb431862b5d0df44c5672e9a3f46feb3230b107854a3933efc64f42b8cd",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
@@ -5855,7 +5855,7 @@
       "executable": false
     },
     "UPGRADING.md": {
-      "sha256": "a86b153479b0719efcc8f2c3bf511fc85bd440d2883361db468d50dbbbc4594b",
+      "sha256": "5f12c9f536dd204aa2a230bf24d7b17f9083bdce22a40fc4ae198903ea900eda",
       "executable": false
     },
     "vite.config.ts": {

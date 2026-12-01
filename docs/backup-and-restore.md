@@ -13,7 +13,7 @@ rer export --output exports/pier.rer
 
 Keep the archive somewhere safe and private; it holds your business records. It does not contain passwords, sign-in sessions, tokens or private settings.
 
-Record the exact commit with `git rev-parse HEAD` and the archive checksum. Restore using that company checkout revision first, then apply any update to the recovered database. Keep setup appearance inputs and company source alongside the archive. See [Upgrade an adapted checkout](../UPGRADING.md).
+Record the exact commit with `git rev-parse HEAD` and the archive checksum. Use that company checkout revision to rehearse rollback, then upgrade the restored database. Direct import into a newer checkout requires compatible migration history, checked by the installer. Keep setup appearance inputs and company source alongside the archive. See [Upgrade an adapted checkout](../UPGRADING.md).
 
 ## Restore it
 
@@ -41,7 +41,7 @@ rer dev
 
 Replace `you@example.com` with your owner email. At a terminal, bare `rer setup` can ask for it; scripts must supply it explicitly. Reconnect Pantry, Stall and other providers after restore because archives exclude their credentials. Books shows a missing credential immediately.
 
-After restoring, sign in again as the owner with a fresh session (see [Getting started](getting-started.md#sign-in-again)). People, roles and approvals come back as history. Staff start inactive with viewer role evidence. The restored owner reactivates each approved staff identity in Security and assigns its current role in Activity.
+After restoring, sign in again as the owner with a fresh session (see [Getting started](getting-started.md#sign-in-again)). People, roles and approvals come back as history. Staff start inactive with viewer role evidence. After verifying their authenticator, the restored owner uses **Reactivate operator** in Security, then assigns each person’s current role in Activity. If the owner had enrolled before backup, recover that factor and enroll again first.
 
 ## Check before you carry on
 
