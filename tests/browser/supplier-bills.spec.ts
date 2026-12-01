@@ -3,6 +3,51 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ownerEntry } from './session'
 
+test('BUY-004: Books releases a matched payable with a retained supplier credit at 1440 and 390', async ({ page, context }) => {
+  const origin = await ownerEntry(page)
+  const command = async (type: string, payload: object) => {
+    const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
+    const body = await response.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result
+  }
+  const supplier = await command('party.save', { name: 'Harbor Fasteners', kind: 'supplier' })
+  const receiving = await command('location.save', { name: 'Receiving F-12', warehouse: 'Oakland', kind: 'bin' })
+  await command('location.save', { name: 'Receiving B-22', warehouse: 'Fresno', kind: 'bin' })
+  for (const width of [1440, 390]) {
+    const reference = `HF-7731-${width}`, memo = `CM-311-${width}`
+    const item = await command('item.save', { sku: `BOLT-${width}`, name: 'Stainless bolt', unit: 'each', packSize: '1' })
+    let po = await command('po.draft', { supplierId: supplier.id, destinationWarehouse: 'Oakland', promiseDate: '2026-11-01', reason: 'Fastener replenishment', lines: [{ itemId: item.id, quantity: '500', price: '4.20' }] })
+    await command('po.approve', { poId: po.id, version: po.version })
+    po = await command('po.commit', { poId: po.id, version: po.version })
+    const poLineId = po.lines[0].id
+    await command('receipt.create', { poId: po.id, supplierReference: `DELIVERY-HF-${width}`, lines: [{ poLineId, locationId: receiving.id, quantity: '480', cost: '4.20' }] })
+    const bill = await command('supplierBill.save', { poId: po.id, reference, date: '2026-10-27', quantityTolerancePercent: '0', priceTolerancePercent: '0', lines: [{ poLineId, quantity: '500', unitPrice: '4.20' }] })
+
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto(`${origin}/app#books`); await page.reload()
+    const row = page.getByRole('row').filter({ hasText: reference })
+    await row.getByRole('button', { name: 'Review invoice' }).click()
+    const review = page.locator(`#document-${bill.id}`)
+    await expect(review.getByRole('button', { name: 'Approve exact invoice and differences' })).toBeDisabled()
+    await expect(review).toContainText('20 billed units have no unused posted receipt')
+    const release = page.locator('section').filter({ has: page.getByRole('heading', { name: `Release matched payable for ${reference}` }) })
+    await expect(release).toContainText('20 unreceived')
+    await expect(release).toContainText('84.00')
+    await expect(release).toContainText('2,016.00')
+    await expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+    await release.getByLabel('Supplier credit memo reference').fill(memo)
+    await release.getByLabel('Credit memo amount (USD)').fill('84.00')
+    await release.getByLabel('Credit memo evidence').fill('Supplier issued a credit for the 20 undelivered bolts.')
+    await release.getByRole('button', { name: 'Record credit and release payable' }).click()
+    await expect(release).toHaveCount(0)
+    await expect(row).toContainText('Matched · awaiting Pantry')
+    await expect(review).toContainText('20 credited · 480 payable')
+    await review.getByText(`Credit memo ${memo}`, { exact: false }).click()
+    await expect(review).toContainText('Supplier issued a credit for the 20 undelivered bolts.')
+    await expect(review).toContainText('Released payable 2,016.00 USD')
+    await expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  }
+})
+
 test('BUY-004: buyer corrects source packs, retains originals and approves at 1440 and 390', async ({ page, context }) => {
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {

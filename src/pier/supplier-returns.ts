@@ -1,6 +1,7 @@
 import { balance, decimal, fail, format, fresh, get, id, move, nextReference, requireRole, row, text, type Context, type Row } from './model';
 import { amount, extended, money, share, toCents } from './money';
 import { landReceipt } from './landed-cost';
+import { hasShortfallCredit } from './books/supplier-bills';
 
 /** Physical supplier returns never reverse or reopen the original receipt/PO. */
 export function supplierReturns(c: Context, type: string, p: any): Row | undefined {
@@ -69,6 +70,7 @@ export function supplierReturns(c: Context, type: string, p: any): Row | undefin
     if (!Array.isArray(p.lines) || !p.lines.length) fail('LINES', 'Choose quantities to reconcile.');
     const reference = text(p.reference, 'Supplier credit or replacement reference');
     if (c.s.supplierReturns.some(r => r.supplierId === document.supplierId && r.resolutions.some((x: any) => x.kind === type && x.reference === reference))) fail('SUPPLIER_RETURN_DUPLICATE', 'This supplier resolution reference is already recorded.');
+    if (type === 'supplierReturn.credit' && hasShortfallCredit(c.s, document.supplierId, reference)) fail('SUPPLIER_RETURN_DUPLICATE', 'This supplier credit memo is already recorded.');
     const seen = new Set<string>();
     const entries = p.lines.map((x: any) => {
       const l = document.lines.find((l: any) => l.id === x.returnLineId);

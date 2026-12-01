@@ -31,20 +31,23 @@ export function billDocuments(p: any, po: Row) {
   return documents;
 }
 
-export function documentMatch(s: State, bill: Row, po: Row) {
+export function documentMatch(s: State, bill: Row, po: Row, matchedLines: { poLineId: string; itemId: string; billedQuantity: string; payableQuantity: string }[]) {
   const differences: { kind: string; message: string; withinTolerance: boolean; poLineId?: string }[] = [];
   for (const kind of ['invoice', 'bol']) {
     const source = bill.documents?.[kind];
     if (!source) continue;
-    for (const line of bill.lines) {
+    for (const line of matchedLines) {
       const sourceLine = source.lines.find((l: any) => l.poLineId === line.poLineId);
       const item = get(s, 'items', line.itemId), committed = po.lines.find((l: any) => l.id === line.poLineId);
       const add = (reason: string) => differences.push({ kind: `${kind}Document`, poLineId: line.poLineId, message: `${kind === 'bol' ? 'BOL' : 'Invoice'} ${source.reference}: ${reason}`, withinTolerance: false });
-      if (!sourceLine) { add(`no source line supports ${item.sku}.`); continue; }
+      if (!sourceLine) {
+        if (kind !== 'bol' || line.payableQuantity !== '0') add(`no source line supports ${item.sku}.`);
+        continue;
+      }
       if (sourceLine.unit !== item.unit) add(`base unit ${sourceLine.unit} differs from ${item.unit}.`);
       const expectedPack = committed.terms?.packSize ?? item.packSize;
       if (sourceLine.packSize !== '1' && sourceLine.packSize !== expectedPack) add(`pack ${sourceLine.packSize} differs from committed conversion ${expectedPack}.`);
-      if (sourceLine.baseQuantity !== line.quantity) add(`${sourceLine.quantity} × ${sourceLine.packSize} = ${sourceLine.baseQuantity} base units; invoice bills ${line.quantity}.`);
+      if (sourceLine.baseQuantity !== line.billedQuantity && !(kind === 'bol' && sourceLine.baseQuantity === line.payableQuantity)) add(`${sourceLine.quantity} × ${sourceLine.packSize} = ${sourceLine.baseQuantity} base units; invoice bills ${line.billedQuantity}.`);
     }
     const label = `${kind === 'bol' ? 'BOL' : 'Invoice'} ${source.reference}`;
     for (const charged of ['freight', 'tax'] as const) {
