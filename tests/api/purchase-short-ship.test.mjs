@@ -122,11 +122,11 @@ test('short-shipment reviews isolate installations and require warehouse-bound s
   assert.equal((await h.state()).purchaseOrders.find(order => order.id === po.id).shortShipReview.originalX12, upload.x12);
 });
 
-test('the promise comparison stays available when a supplier minimum blocks the exact follow-on', async t => {
+test('supplier minimum and spend limits preserve short-shipment promises and leave commitments untouched', async t => {
   const h = await installation({ now: '2026-10-21T12:00:00Z' });
   t.after(() => h.close());
   const { po, upload, item, bin, supplier, risk } = await shortShipScenario(h, '2026-10-21');
-  await h.command('supplierItem.save', { supplierId: supplier.id, itemId: item.id, code: 'BLUE-MUG',
+  const terms = await h.command('supplierItem.save', { supplierId: supplier.id, itemId: item.id, code: 'BLUE-MUG',
     minimum: '25', packSize: '1', price: '4.20', leadDays: 4 });
   const prepared = await h.command('po.shortShip.prepare', upload);
   const review = prepared.shortShipReview;
@@ -139,12 +139,12 @@ test('the promise comparison stays available when a supplier minimum blocks the 
   const before = await h.state();
   await h.command('po.shortShip.approve', { poId: po.id, version: prepared.version, reviewId: review.id, confirm: true }, { error: 'MINIMUM' });
   assert.deepEqual((await h.state()).purchaseOrders, before.purchaseOrders);
+
+  await h.command('supplierItem.save', { ...terms, minimum: '1' });
+  await checkSpendRefusal(h, po, upload);
 });
 
-test('a refused short-shipment purchase approval leaves both commitments untouched', async t => {
-  const h = await installation({ now: '2026-10-21T12:00:00Z' });
-  t.after(() => h.close());
-  const { po, upload } = await shortShipScenario(h, '2026-10-21');
+async function checkSpendRefusal(h, po, upload) {
   const owner = (await h.state()).actor.id;
   // The $84 follow-on fits this ceiling. The $2,016 revised original does not.
   await h.command('purchaseApproval.save', { limits: [{ maxSpend: '100', approverId: owner, escalationId: owner, exceptionType: 'any' }] });
@@ -154,4 +154,4 @@ test('a refused short-shipment purchase approval leaves both commitments untouch
   await h.command('po.shortShip.approve', { poId: po.id, version: prepared.version, reviewId: prepared.shortShipReview.id, confirm: true }, { error: 'SPEND_LIMIT' });
   const after = await h.state();
   for (const key of ['purchaseOrders', 'movements', 'reservations', 'receipts', 'correspondence', 'commands']) assert.deepEqual(after[key], before[key]);
-});
+}

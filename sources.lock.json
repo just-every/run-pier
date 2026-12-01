@@ -703,7 +703,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "b6ed808497e00ebd886aeb9b13004b1b0c497d4173618be291d71fc1d916130e",
+      "sha256": "8de3c225bee2298ac8cf25d5457ef94c9c8d2f742e2ca59d272e1fa42d86db40",
       "executable": false
     },
     "packaging.json": {
@@ -5287,7 +5287,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "4a60eaecaa8d0b2a837c5126a07a54557ac183ac333be15bc0c6539a7ae4ae9d",
+      "sha256": "7ea6c22d2611049e238222892b76a6921b06d1eadd40a1c1ca98b61744fe46e7",
       "executable": false
     },
     "tests/api/books-fixtures.mjs": {
@@ -5387,7 +5387,7 @@
       "executable": false
     },
     "tests/api/movein.test.mjs": {
-      "sha256": "5bdd144ef59ef3663d6e28c7f72aa944266179d8c477c06d2cebcd072e8b6e0c",
+      "sha256": "2b41e350553a0fe30ee0f04c133498a339bfbfe9198fa6645951218e668812f6",
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
@@ -5435,7 +5435,7 @@
       "executable": false
     },
     "tests/api/purchase-short-ship.test.mjs": {
-      "sha256": "af702fbf6fcd29554294d6dad6dd9b450a2e4b8c0fa7a28866020747875456d0",
+      "sha256": "3e6f75e214fb54a541df6ced37c8a95551c1b6c7c9e2c0866931a3bdf2d55e6d",
       "executable": false
     },
     "tests/api/reorder-list.test.mjs": {
@@ -5619,7 +5619,7 @@
       "executable": false
     },
     "tests/browser/purchase-short-ship.spec.ts": {
-      "sha256": "3481a53d9bcb297123ba6833e2c1c21f797d89689c531eedab090119e2cc908c",
+      "sha256": "dc682ea52e34cadd0fbed138f55c3ad1b2f5924074dbdc5414a3513451822fa2",
       "executable": false
     },
     "tests/browser/reorder-list.spec.ts": {
@@ -5651,7 +5651,7 @@
       "executable": false
     },
     "tests/browser/stock-labels.spec.ts": {
-      "sha256": "1a9d3a2e71ed831d919025453264a9db0395567568707d88b2bd4869e55e1e60",
+      "sha256": "b02610756365b3bf68e7202c797bf25bd31ec1ef32085cb671872882bf736c43",
       "executable": false
     },
     "tests/browser/stock.spec.ts": {
@@ -5659,7 +5659,7 @@
       "executable": false
     },
     "tests/browser/supplier-bills.spec.ts": {
-      "sha256": "b9bc0061fd21a545756738986d28183608a9520c5eab5399cd6c79ef1df1da67",
+      "sha256": "de036849a1954d804048244a5bc321acbd377686ecd12321cd9089d286537557",
       "executable": false
     },
     "tests/browser/supplier-returns.spec.ts": {
@@ -5683,11 +5683,11 @@
       "executable": false
     },
     "tests/browser/webhooks.spec.ts": {
-      "sha256": "09fbbe9a31b7d6f63d0c84031eab2c104368e58940a1dc89baf970892040b0e8",
+      "sha256": "3b2791e7bdae6078dcce48b4ab96f0acf9808001076ed8df902f3889074bc8bb",
       "executable": false
     },
     "tests/browser/zoho-movein.spec.ts": {
-      "sha256": "ba8d6944c5f7f3fe167e4e4f2c86ebb5a1808f9cf239553187a826de11163180",
+      "sha256": "62ca87eb51a7ffb9ad466dabb6a32cad84104222552ae5bdfbfa265d100a6f1c",
       "executable": false
     },
     "tests/email-link.mjs": {

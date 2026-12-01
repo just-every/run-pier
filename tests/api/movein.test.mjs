@@ -15,8 +15,15 @@ async function freeze(h, batch) {
   for (const stage of ['mapped', 'reconciled', 'shadow', 'frozen']) batch = await h.command('import.review', { batchId: batch.id, version: batch.version, stage, reason: 'Compared retained source rows, unsupported columns, location/unit controls and open receipts.' });
   return batch;
 }
-for (const provider of ['cin7-core', 'inflow', 'fishbowl']) test(`${provider} move-in: review source coverage, independent totals, atomic apply, replay and safe undo`, async t => {
-  const h = await installation(); t.after(() => h.close());
+test('guided CSV move-in: review source coverage, independent totals, atomic apply, replay and safe undo', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  for (const provider of ['cin7-core', 'inflow', 'fishbowl']) {
+    await checkGuidedMoveIn(h, provider);
+  }
+});
+
+async function checkGuidedMoveIn(h, provider) {
   const input = await fixture(provider);
   if (provider === 'inflow') {
     // Keep originals intact while explicitly naming a bin for blank sublocations,
@@ -121,7 +128,7 @@ for (const provider of ['cin7-core', 'inflow', 'fishbowl']) test(`${provider} mo
   assert.equal(undone.items.length, 0); assert.equal(undone.locations.length, 0); assert.equal(undone.parties.length, 0);
   assert.equal(undone.purchaseOrders.length, 0); assert.deepEqual(undone.positions, []);
   assert.ok(undone.imports.find(b => b.id === posted.id).source.artifacts.every(a => a.original.base64));
-});
+}
 
 async function cin7WorkbookInput() {
   const root = new URL('../fixtures/movein/cin7-core/', import.meta.url);
@@ -157,7 +164,12 @@ async function cin7WorkbookInput() {
   };
 }
 
-test('Cin7 Core Product Availability workbook opens on-hand stock once in the signed-in company', async t => {
+test('Cin7 Core stock workbooks open reviewed on-hand stock once in the signed-in company', async t => {
+  await checkProductAvailability(t);
+  await checkProductsStockLevel(t);
+});
+
+async function checkProductAvailability(t) {
   const h = await installation();
   t.after(() => h.close());
   const other = await installation();
@@ -227,9 +239,9 @@ test('Cin7 Core Product Availability workbook opens on-hand stock once in the si
     assert.deepEqual(afterReplay[key], opened[key], key);
     assert.deepEqual(otherAfter[key], otherBefore[key], `other company ${key}`);
   }
-});
+}
 
-test('Cin7 Core Products Stock Level uses Quantity On Hand, unit cost and a reviewed bin', async t => {
+async function checkProductsStockLevel(t) {
   const h = await installation();
   t.after(() => h.close());
   const { input } = await cin7WorkbookInput();
@@ -252,7 +264,7 @@ test('Cin7 Core Products Stock Level uses Quantity On Hand, unit cost and a revi
   assert.equal(opened.positions.length, 1);
   assert.equal(opened.positions[0].quantity, '4.5');
   assert.equal(opened.locations[0].name, 'Receiving');
-});
+}
 
 test('Cin7 shipped sales and linked credits feed day-one net velocity after exact approval without stock or financial writes', async t => {
   const now = '2026-10-17T18:00:00Z';
@@ -383,16 +395,11 @@ test('Cin7 shipped sales and linked credits feed day-one net velocity after exac
   assert.equal(await original.text(), sales.csv);
   await noOperationalWrites();
   assert.deepEqual(await syncAttempts(), []);
+  await checkHistorySourceCalendar(h, source, caps);
 });
 
-test('Cin7 history uses the source calendar, retains optional fields, and rejects incompatible credit units', async t => {
+async function checkHistorySourceCalendar(h, openingInput, caps) {
   const now = '2026-10-17T15:00:00Z'; // October 18 in the source company.
-  const h = await installation({ now }); t.after(() => h.close());
-  const openingInput = await fixture('cin7-core');
-  const opening = await freeze(h, await h.command('import.stage', openingInput));
-  await h.command('import.commit', { batchId: opening.id, version: opening.version });
-  const { items } = await h.state();
-  const caps = items.find(item => item.sku === 'CAP-B');
   const history = await h.command('import.stage', {
     ...openingInput, exportedAt: now, cutoffTimezone: 'Pacific/Auckland',
     files: [{
@@ -421,4 +428,4 @@ test('Cin7 history uses the source calendar, retains optional fields, and reject
   const east = (await response.json()).find(f => f.itemId === caps.id && f.warehouse === 'East');
   assert.equal(Number(east.observedSold), 12 - 2);
   assert.equal(Number(east.windows.find(w => w.days === 90).sold), 50 + 12 - 2);
-});
+}

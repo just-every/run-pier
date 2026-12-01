@@ -1,9 +1,25 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ownerEntry } from './session'
 
-test('BUY-004: Books releases a matched payable with a retained supplier credit at 1440 and 390', async ({ page: owner, context, browser }) => {
+test('BUY-004: buyers reconcile supplier bill units and release receipt-backed payables at 1440 and 390', async ({ browser }) => {
+  for (const [label, review] of [
+    ['release the payable with a retained supplier credit', releaseWithCredit],
+    ['correct source packs and approve against originals', correctSourcePacks],
+  ] as const) {
+    await test.step(label, async () => {
+      const context = await browser.newContext()
+      try {
+        await review(await context.newPage(), context, browser)
+      } finally {
+        await context.close()
+      }
+    })
+  }
+})
+
+async function releaseWithCredit(owner: Page, context: BrowserContext, browser: Browser) {
   const origin = await ownerEntry(owner)
   const command = async (type: string, payload: object) => {
     const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
@@ -71,9 +87,9 @@ test('BUY-004: Books releases a matched payable with a retained supplier credit 
       await expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
     }
   } finally { await page.close() }
-})
+}
 
-test('BUY-004: buyer corrects source packs, retains originals and approves at 1440 and 390', async ({ page, context }) => {
+async function correctSourcePacks(page: Page, context: BrowserContext) {
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {
     const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
@@ -158,4 +174,4 @@ test('BUY-004: buyer corrects source packs, retains originals and approves at 14
     const scored = card.suppliers.find((row: any) => row.supplierId === supplier.id).items.find((row: any) => row.itemId === item.id)
     expect(scored.defectPercent).toBe('12.5')
   }
-})
+}
