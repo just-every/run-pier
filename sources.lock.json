@@ -5547,7 +5547,7 @@
       "executable": false
     },
     "tests/browser/zoho-movein.spec.ts": {
-      "sha256": "2ec41e43c6a63da970f9627da1ca24880c98803acf75de85d59adbaee8f4646a",
+      "sha256": "695cbe825557482b9a994e8140c38a01d1e7da52a0ba16cd04631c7500052a9e",
       "executable": false
     },
     "tests/email-link.mjs": {

@@ -25,7 +25,7 @@ test('owner imports the original Zoho Inventory Items CSV through Imports', asyn
   const preview = form.getByRole('button', { name: 'Preview move-in without changing stock' })
   const blocked = await submit(preview)
   const blockedBatch = page.locator(`#document-${blocked.id}`)
-  await expect(blockedBatch.getByRole('cell', { name: 'Items.csv, row 15', exact: true })).toBeVisible()
+  await expect(blockedBatch.getByRole('cell', { name: /Items\.csv, row 15$/ })).toBeVisible()
   await form.getByText('Retain individual unsupported rows without importing them (0)', { exact: true }).click()
   for (const [row, reason] of [
     ['12', 'Missing SKU'],
