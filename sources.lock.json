@@ -4267,7 +4267,7 @@
       "executable": false
     },
     "src/pier/saved-reports.ts": {
-      "sha256": "2ea7a4179f04c3d0b727a1b884c35366f4baf1f3e7384e8583f49dc0cbc79723",
+      "sha256": "1009e04149072aa68576e49caa0adf0884fdeec6a492d9e26716e1446697d0a2",
       "executable": false
     },
     "src/pier/scheduled.ts": {
@@ -5251,7 +5251,7 @@
       "executable": false
     },
     "tests/api/costing.test.mjs": {
-      "sha256": "92b704f90f321e4d9a3c52061e510948aeffa58bbd401c1dbd17c0fed991bb11",
+      "sha256": "562b4edcb4a02d0ce726af21fc673b4bd209d0f1dc81f686035c60247fcb490f",
       "executable": false
     },
     "tests/api/dependency-custody.test.mjs": {

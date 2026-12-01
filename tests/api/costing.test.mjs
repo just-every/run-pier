@@ -707,6 +707,7 @@ test('inventory turnover reconciles dated FIFO receipts, dispatch and return thr
   const csv = await h.request(`/api/pier/report-snapshots/${snapshot.id}.csv`, dated(14));
   assert.equal(csv.status, 200);
   const [header, ...rows] = (await csv.text()).split('\r\n');
+  assert.match(header, /"generatedAt","warehouse","basis"/);
   const values = rows.find(row => row.startsWith('"inventory-turnover",')).slice(1, -1).split('","');
   const columns = Object.fromEntries(header.slice(1, -1).split('","').map((key, index) => [key, values[index]]));
   assert.deepEqual(
