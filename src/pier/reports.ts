@@ -50,7 +50,7 @@ function netInvoicedSalesByRep(s: State, params: URLSearchParams, from: string, 
     if (!active || !authorizedByCutoff(invoice.authorizedAt)) continue;
     if (customerId && invoice.customerId !== customerId) continue;
     if (warehouse && (invoice.sourceSnapshot?.warehouse !== warehouse || invoice.sourceSnapshot?.routing?.reserveWarehouses?.length > 1)) continue;
-    if (channel && (orders?.get(invoice.orderId)?.channel ?? 'manual') !== channel) continue;
+    if (channel && (invoice.sourceSnapshot?.channel ?? orders?.get(invoice.orderId)?.channel ?? 'manual') !== channel) continue;
     // Keep eligible invoices outside the period so later credits can still be attributed.
     invoices.set(invoice.id, invoice);
     if (inPeriod(invoice.invoiceDate ?? invoice.date)) groupFor(invoice).invoiceSubtotal += amount(invoice.subtotal);

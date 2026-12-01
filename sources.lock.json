@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "183fa1ffd12d16efa5f3b43505db64c0459ee3977e5c48122157a0a6a329c8c8",
+      "sha256": "81a4a9fd79b3d93e1f6bb53571e80bd95f86fb8fdc9a12e272a7bec72945fb97",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3588fdb3e00e6c7297b6ed3bcc15e956bcae9758254ff3e82d73b20d4ad3a0c3",
+      "sha256": "17c17a01601681c0bbde430ab51d7e6fd7cf4f30efcaf407d8bbbdb1550f3907",
       "executable": false
     },
     "DEMO.md": {
@@ -4223,7 +4223,7 @@
       "executable": false
     },
     "src/pier/reports.ts": {
-      "sha256": "15d5fa26166e16987e980152190bac638f00bc49e80374710ccee12cf5a8ca11",
+      "sha256": "bd5db59d86883a96c5123693e990841a514ce7a503992292f0a684f8f23d8048",
       "executable": false
     },
     "src/pier/returns-cost.ts": {
@@ -4267,7 +4267,7 @@
       "executable": false
     },
     "src/pier/saved-reports.ts": {
-      "sha256": "00ee2efc5a6e6dab30a5ea5c087d41267c3b266ac1950bbe04a0f31dbb091de8",
+      "sha256": "e6cbb2a950629b9e328671698bf653a54dd053bf121093afb1f1d7264b4d1fde",
       "executable": false
     },
     "src/pier/scheduled.ts": {
@@ -5075,7 +5075,7 @@
       "executable": false
     },
     "src/ui/reports.tsx": {
-      "sha256": "9004d499c3f67c99de4415646da0f9ee92ec1657e761d59f593c6fdb1a65b2a4",
+      "sha256": "3aba04a2cafdf44fb8b38700f87ac9581e90e5ad29556e33bca52e08fa2ec2ee",
       "executable": false
     },
     "src/ui/shell.tsx": {
@@ -5286,6 +5286,10 @@
       "sha256": "b4581ef79e27d80547f489627c3ac7189782b1e9d26fe0f46f3c2c64dc3390e6",
       "executable": false
     },
+    "tests/api/invoiced-sales.test.mjs": {
+      "sha256": "319408ca6a43e5558f5fb39765335a2c014dead1be4a119ca762c1378de344bb",
+      "executable": false
+    },
     "tests/api/item-agent.test.mjs": {
       "sha256": "75c6dc55b8d9b5f7b2114d2ef0a1ccdee8edcb829c0f1e7961c0adabeffd0078",
       "executable": false
@@ -5464,6 +5468,10 @@
     },
     "tests/browser/integration-health.spec.ts": {
       "sha256": "711eeccd25a7776083de5e0bb813624f3b5b57bedb13a47238735458c3db0c46",
+      "executable": false
+    },
+    "tests/browser/invoiced-sales.spec.ts": {
+      "sha256": "4738ead4785637f41eff572965a7254b254effd6bca2afca403e7028d2deef8f",
       "executable": false
     },
     "tests/browser/journey.spec.ts": {

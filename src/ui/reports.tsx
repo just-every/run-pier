@@ -13,6 +13,7 @@ type Report = {
   lowStock: any[];
   overdueOrders: { rows: any[]; closedDays: any[] };
   currency: 'USD'; asOf: string; from: string; to: string; method: 'fifo' | 'average'
+  filters: Record<string, string>
   netInvoicedSalesByRep: { basis: string; rows: RepSales[] } | null
   methodHistory: { id: string; method: string; createdAt: string; reason: string; actorId: string }[]
   valuation: {
@@ -51,11 +52,11 @@ function MarginGroups({ title, rows, name, exportRows }: { title: string; rows: 
   return <section className="panel"><h2>{title}</h2>{!rows.length ? <Empty>No shipped sales in this period.</Empty> : <><button onClick={exportRows}>Download CSV</button><Table numeric={[1, 2, 3, 4]} headings={['Group', 'Shipped quantity (base units)', 'Revenue USD', 'COGS USD', 'Margin USD']}>{rows.map(row => <tr key={row.key}><td>{name(row.key)}</td><td>{row.quantity}</td><td><Amount value={row.revenue} unknown="Unpriced" /></td><td><Amount value={row.cost} /></td><td><Amount value={row.margin} unknown="Incomplete" /></td></tr>)}</Table></>}</section>
 }
 
-function NetInvoicedSales({ report, filters }: { report: Report; filters: Record<string, string> }) {
+function NetInvoicedSales({ report }: { report: Report }) {
   const sales = report.netInvoicedSalesByRep
   const exportSales = () => {
     if (!sales) return
-    const { warehouse, customerId, channel } = filters
+    const { warehouse, customerId, channel } = report.filters
     const { asOf, from, to } = report
     downloadCsv(`pier-net-invoiced-sales-by-rep-${asOf}`, sales.rows, { asOf, from, to, timezone: 'UTC', warehouse, customerId, channel, basis: sales.basis })
   }
@@ -116,7 +117,7 @@ export function Reports({ state, run, busy }: { state: PierState; run: RunComman
     {error && <p className="error" role="alert">{error}</p>}{loading && <p role="status">Loading reports…</p>}
     {report && <><p className="muted">{report.filterBasis}</p>
       <section className="panel"><h2>Report basis</h2><Facts values={[{ label: 'As of UTC day', value: day(report.asOf) }, { label: 'Cost method', value: methodName(report.method) }, { label: 'Valuation currency', value: report.currency }, { label: 'Sales period (UTC)', value: `${day(report.from)} – ${day(report.to)}` }]} /><p className="muted">Shipment margin uses actual shipments at saved order prices and the stock costs consumed by those shipments. It excludes tax and financial credits. Unknown prices and costs make affected totals incomplete. Amounts display to cents and CSV downloads retain exact decimals.</p></section>
-      <NetInvoicedSales report={report} filters={query} />
+      <NetInvoicedSales report={report} />
       <section className="panel"><h2>Current low-stock report</h2><p>Current planning scope and position; this list follows the reorder list even when the valuation date is historical.</p><button onClick={() => exportRows('low-stock', report.lowStock)}>Download low-stock CSV</button><Table headings={['SKU', 'Destination', 'Position', 'Reorder point', 'Suggestion']}>{report.lowStock.map(row => <tr key={`${row.itemId}-${row.warehouse}`}><td><ItemName state={state} id={row.itemId} /></td><td>{row.scope === 'company' ? 'Company-wide → ' : ''}{row.warehouse}</td><td>{row.position}</td><td>{row.applied.reorderPoint}</td><td>{row.suggestedQuantity}</td></tr>)}</Table></section>
       <section className="panel"><h2>Overdue orders</h2><p className="muted">Unfinished orders due before the as-of day, with retained day-close misses for reconciliation. Current fulfillment state is shown; closed-day records preserve the state at closing.</p><button onClick={() => exportRows('overdue-orders', report.overdueOrders.rows)}>Download overdue orders CSV</button>{report.overdueOrders.rows.length ? <Table headings={['Order', 'Warehouse', 'Due', 'Current state', 'Reason']}>{report.overdueOrders.rows.map(row => <tr key={row.orderId}><td><a href={`#sales/${row.orderId}`}>{row.order}</a></td><td>{row.warehouse || 'Unassigned'}</td><td>{day(row.dueDate)}</td><td>{row.state}</td><td>{row.reason}</td></tr>)}</Table> : <Empty>No overdue orders.</Empty>}<h3>Retained dispatch closes</h3><button onClick={() => exportRows('dispatch-closes', report.overdueOrders.closedDays)}>Download dispatch closes CSV</button>{report.overdueOrders.closedDays.map(close => <article key={close.id}><h4>{day(close.date)} · {close.warehouse || 'All warehouses'}</h4><p>{close.ordersShipped} orders · {close.units} units · last out {close.lastShipmentAt || 'None'} ({close.timeZone})</p>{close.missed.map((miss: any) => <p key={miss.orderId}>{miss.order}: {miss.boardReason || miss.reason}</p>)}</article>)}</section>
       <section className="panel"><h2>Stock valuation</h2><p className="muted">Remaining FIFO layers or moving-average cost by SKU, location and status. Includes all owned sellable, quarantine and in-transit stock; reservations remain owned stock. Unknown cost quantities are listed separately.</p><Facts values={[{ label: 'Inventory value USD', value: <Amount value={report.valuation.total} unknown="Incomplete" /> }, { label: 'Unvalued quantity (base units)', value: report.valuation.unvaluedQuantity }]} />{!report.valuation.rows.length ? <Empty>No owned stock at this cutoff.</Empty> : <><button onClick={() => exportRows('valuation', report.valuation.rows)}>Download valuation CSV</button><Table numeric={[3, 4, 5]} headings={['Item', 'Location', 'Status', 'Quantity', 'Value USD', 'Unvalued quantity']}>{report.valuation.rows.map(row => <tr key={`${row.itemId}-${row.locationId}-${row.status}`}><td><ItemName state={state} id={row.itemId} /></td><td>{label(locations, row.locationId)}</td><td>{words(row.status)}</td><td>{row.quantity} {unit(state, row.itemId)}</td><td><Amount value={row.value} /></td><td>{row.unvaluedQuantity} {unit(state, row.itemId)}</td></tr>)}</Table></>}
