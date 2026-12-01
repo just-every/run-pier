@@ -1,22 +1,60 @@
 import { useState } from 'react'
-import { label, records, unit, type PierState, type RecordData, type RunCommand } from '../api'
+import { itemLabel, label, records, unit, type PierState, type RecordData, type RunCommand } from '../api'
+import { Amount, Table } from '../controls'
 import { Icon } from '../icons'
 import { Barcode } from '../barcode'
 import { difference, fromMillionths, sum } from '../quantity'
 import { isOpen, needsAttention, onHand, orderWarehouses, shipDay, shortage } from './model'
+import type { ShipmentComparison } from '../../pier/backorders'
 
-// The exception on an order: its first short line, the stock and inbound
-// purchase order behind it, and the three ways Pier can resolve it today:
-// ship what is reserved now, wait for supply and re-promise, or prepare a
-// reallocation from a later order for human approval.
+type ShipmentLine = NonNullable<ShipmentComparison['split']>[number]
 
-const today = () => new Date().toLocaleDateString('en-CA')
+function ShipmentQuantities({ state, lines, asOf }: { state: PierState; lines: ShipmentLine[]; asOf: string }) {
+  return <Table headings={['Item', 'Warehouse', 'Quantity', 'Availability']} numeric={[2]}>{lines.flatMap(line => {
+    const item = itemLabel(state, line.itemId), u = unit(state, line.itemId)
+    return [
+      ...line.now.map(row => <tr key={`${line.orderLineId}-now-${row.warehouse}`}><td>{item}</td><td>{row.warehouse}</td>
+        <td>{row.quantity} {u}</td><td>{row.quantity === '0' ? 'None ready now' : <>{shipDay(asOf)} · Ready now
+          <small>{row.reserved} reserved{row.quantity !== row.reserved && ` · ${difference(row.quantity, row.reserved)} to reserve`}</small></>}</td></tr>),
+      ...line.later.map((row, index) => <tr key={`${line.orderLineId}-later-${index}`}><td>{item}</td><td>{row.warehouse}</td>
+        <td>{row.quantity} {u}</td><td>{row.date ? `${shipDay(row.date)} · ${row.confirmed ? 'Confirmed' : 'Estimate'}` : 'No supply date'}
+          <small>{row.basis}{row.poId && records(state, 'purchaseOrders').some(po => po.id === row.poId) && <> · <a href={`#purchasing/${row.poId}`}>{label(records(state, 'purchaseOrders'), row.poId)}</a></>}</small></td></tr>),
+    ]
+  })}</Table>
+}
+
+function CompareShipments({ state, comparison }: { state: PierState; comparison: ShipmentComparison }) {
+  return <section className="shipment-comparison" aria-label="Compare shipment options">
+    <h4>Compare shipment options</h4>
+    {comparison.routedWarehouse && <p>Routed warehouse · <strong>{comparison.routedWarehouse}</strong></p>}
+    {comparison.split ? <section aria-label="Split shipment">
+      <h5>Split shipment</h5>
+      <ShipmentQuantities state={state} lines={comparison.split} asOf={comparison.asOf} />
+    </section> : <p>{comparison.splitAllowed ? 'No split shipment is currently available.' : 'Split shipment requires a split routing rule and current customer permission.'}</p>}
+    <h5>Wait and ship together</h5>
+    {comparison.wait.map(option => <details key={option.warehouse} open={option.warehouse === comparison.routedWarehouse || undefined}>
+      <summary>{option.warehouse} · {option.date ? `${shipDay(option.date)}${option.estimated ? ' (estimate)' : ''}` : 'No date for full shipment'}{option.routingReview && ' · Owner routing review required'}</summary>
+      <ShipmentQuantities state={state} lines={option.lines} asOf={comparison.asOf} />
+    </details>)}
+    {!comparison.wait.length && <p>Picked or shipped work limits changes to the current warehouse allocations.</p>}
+    <h5>Recorded freight quotes</h5>
+    {comparison.quotes.length ? comparison.quotes.map(quote => <details key={quote.jobId}>
+      <summary>{quote.warehouse} · Carton {quote.carton}{quote.mode === 'test' && ' · Test rates'}</summary>
+      <p>{quote.contents.map(line => `${line.quantity} ${unit(state, line.itemId)} ${itemLabel(state, line.itemId)}`).join(' · ')}</p>
+      <Table headings={['Carrier', 'Service', 'Quoted amount']} numeric={[2]}>{quote.rates.map(rate =>
+        <tr key={rate.id}><td>{rate.carrier}</td><td>{rate.service}</td><td><Amount value={rate.amount} dollars currency={rate.currency} /></td></tr>
+      )}</Table>
+    </details>) : <p>No freight quotes recorded for this order’s open cartons.</p>}
+    <p className="muted">Dates depend on receipt. Quantities to reserve and routing changes require review before dispatch.</p>
+  </section>
+}
 
 export function Exception({ state, order, run, busy, resolve }: { state: PierState; order: RecordData; run: RunCommand; busy: boolean; resolve: (choice: string) => void }) {
   const [choice, setChoice] = useState('')
   const short = shortage(state, order)
   if (!short || !isOpen(order)) return null
   const { line, po, poLine, expectedDate, estimated } = short
+  const comparison: ShipmentComparison | undefined = order.backorderPlan?.comparison
   const item = records(state, 'items').find(row => row.id === line.itemId), u = unit(state, line.itemId), where = orderWarehouses(state, order)[0] || ''
   const stock = onHand(state, line.itemId, where), parties = records(state, 'parties')
   const reserved = sum(order.lines.map((row: any) => row.reserved))
@@ -29,10 +67,11 @@ export function Exception({ state, order, run, busy, resolve }: { state: PierSta
   const rest = shipped ? `the remaining ${remaining}` : `all ${line.quantity}`
   // Only moves that can happen now are offered: nothing reserved means no split, no later holder means no reallocation.
   const options = [
-    reserved !== '0' && { id: 'split', title: 'Split shipment', detail: `Ship ${line.reserved} reserved now, backorder ${line.backorder}`, facts: [['Ship date', shipDay(today())], ['Left on backorder', `${line.backorder} ${u}`]] },
-    { id: 'backorder', title: `Backorder ${line.backorder}`, detail: expectedDate ? `Ship ${rest} on ${shipDay(expectedDate)}` : `Hold ${rest} until supply arrives`, facts: [['Ship date', expectedDate ? shipDay(expectedDate) : 'No supplier date'], ['Basis', estimated ? 'Estimate' : 'Confirmed supply']] },
-    donor && { id: 'reallocate', title: `Reallocate ${moved}`, detail: `From ${donor.order.reference}, ${label(parties, donor.order.customerId)}`, facts: [['Ship date', shipDay(today())], [`${donor.order.reference} ships`, donor.order.promiseDate ? shipDay(donor.order.promiseDate) : 'No date']] },
+    comparison?.split && reserved !== '0' && { id: 'split', title: 'Review reserved dispatch', detail: 'Open dispatch for quantities already reserved.', facts: [] },
+    { id: 'backorder', title: `Backorder ${line.backorder}`, detail: expectedDate ? `Review ${rest} for ${shipDay(expectedDate)}` : `Hold ${rest} until supply arrives`, facts: [['Ship date', expectedDate ? shipDay(expectedDate) : 'No supplier date'], ...(expectedDate ? [['Basis', estimated ? 'Estimate' : 'Confirmed supply']] : [])] },
+    donor && { id: 'reallocate', title: `Reallocate ${moved}`, detail: `From ${donor.order.reference}, ${label(parties, donor.order.customerId)}`, facts: [[`${donor.order.reference} ships`, donor.order.promiseDate ? shipDay(donor.order.promiseDate) : 'No date']] },
   ].filter(Boolean) as { id: string; title: string; detail: string; facts: string[][] }[]
+  const selected = options.some(option => option.id === choice)
   async function apply() {
     if (choice !== 'reallocate' || !donor) return resolve(choice)
     const prepared = await run('proposal.prepare', { kind: 'reallocation', assumptions: `${order.reference} for ${label(parties, order.customerId)} is ${line.backorder} ${u} short of ${item?.name}. ${donor.order.reference} holds ${donor.held} ${u} and ships later${donor.order.promiseDate ? ` (${shipDay(donor.order.promiseDate)})` : ''}; reallocating ${moved} ${u} lets ${order.reference} ship complete. Review both customer promises before approving.`, evidence: [order.id, donor.order.id], plan: { fromOrderId: donor.order.id, toOrderId: order.id, itemId: line.itemId, quantity: moved } })
@@ -46,11 +85,12 @@ export function Exception({ state, order, run, busy, resolve }: { state: PierSta
       {po && poLine ? <a className="po-tag" href={`#purchasing/${po.id}`}><Icon name="box" /><span><b>{po.reference}</b> {label(parties, po.supplierId)}<small>{poLine.received} of {poLine.quantity} received{difference(poLine.quantity, poLine.received) !== '0' && <em> ({difference(poLine.quantity, poLine.received)} open)</em>}</small><Barcode value={po.reference} kind="document" className="barcode po-barcode" /></span></a>
         : <a className="po-tag" href="#purchasing"><Icon name="box" /><span><b>No inbound order</b><small>Plan a purchase in Purchasing</small></span></a>}
     </div>
+    {comparison && <CompareShipments state={state} comparison={comparison} />}
     <fieldset className="resolutions" data-count={options.length}><legend className="visually-hidden">Resolution</legend>{options.map(option => <label key={option.id} className="resolution">
       <span className="resolution-title"><input type="radio" name={`resolution-${order.id}`} value={option.id} checked={choice === option.id} onChange={() => setChoice(option.id)} />{option.title}</span>
       <span className="resolution-detail">{option.detail}</span>
-      <dl>{option.facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
+      {option.facts.length > 0 && <dl>{option.facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>}
     </label>)}</fieldset>
-    <div className="exception-actions"><button type="button" className="primary" disabled={!choice || busy} onClick={() => void apply()}>{choice === 'reallocate' ? 'Prepare reallocation for review' : 'Apply resolution'}</button><button type="button" disabled={!choice} onClick={() => setChoice('')}>Cancel</button></div>
+    <div className="exception-actions"><button type="button" className="primary" disabled={!selected || busy} onClick={() => void apply()}>{choice === 'reallocate' ? 'Prepare reallocation for review' : 'Apply resolution'}</button><button type="button" disabled={!choice} onClick={() => setChoice('')}>Cancel</button></div>
   </div>
 }

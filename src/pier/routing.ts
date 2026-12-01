@@ -1,5 +1,6 @@
 import { canonicalJson, sha256 } from "./import-kit";
 import {
+  decimal,
   fail,
   fresh,
   get,
@@ -29,6 +30,29 @@ export const activeRule = (s: State, source: string) =>
     .sort((a, b) => b.revision - a.revision)[0];
 const warehouses = (s: State) =>
   new Set(s.locations.filter((l) => l.kind === "bin").map((l) => l.warehouse));
+
+export const customerAllowsSplit = (s: State, order: Row) =>
+  s.parties.find((party) => party.id === order.customerId)?.allowSplit === true;
+
+export const canReviewReroute = (s: State, order: Row) =>
+  !order.lines.some((line: Row) => decimal(line.dispatched) > 0n) &&
+  !s.waves.some((wave) => wave.lines.some((line: Row) =>
+    line.orderId === order.id && decimal(line.picked) > 0n));
+
+export function shipmentRoutes(s: State, order: Row) {
+  const bins = warehouses(s);
+  const eligible: string[] = (order.routing?.eligible ?? (order.warehouse ? [order.warehouse] : []))
+    .filter((warehouse: string) => bins.has(warehouse));
+  const canReroute = canReviewReroute(s, order);
+  const splitAllowed = order.routing?.shortage === "split" && customerAllowsSplit(s, order);
+  const authorized: string[] = order.routing?.reserveWarehouses ?? [order.warehouse];
+  return {
+    eligible,
+    splitAllowed,
+    splitWarehouses: canReroute ? eligible : eligible.filter(warehouse => authorized.includes(warehouse)),
+    canReroute,
+  };
+}
 function eligible(s: State, value: any): string[] {
   if (
     !Array.isArray(value) ||

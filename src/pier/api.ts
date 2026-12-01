@@ -21,7 +21,7 @@ import { auditEvent, auditRows, refusedScan } from './audit';
 import { admitScopedCommand, allowedLocations, physicalState, scoped } from './permissions';
 import { admitPhysicalEffects } from './physical-admission';
 import { admitRead, roleState, physicalResult, operationalState, commandProjection } from './role-reads';
-import { admitCommercialCommand } from './role-visibility';
+import { admitCommercialCommand, pricesVisible } from './role-visibility';
 import { commandIdentities } from './command-identities';
 import { recurringOrders } from './recurring-orders';
 import { documents } from './documents/commands';
@@ -557,6 +557,7 @@ export async function pierResponse(
         ).all()
       ).results;
       const bookConnections = await bookConnectionViews(env, s);
+      const backorders = new Map(pricesVisible(actor) ? backorderDates(c, true).map(plan => [plan.orderId, plan]) : []);
       return reply(roleState(full, actor, {
         ...s,
         invoices: actor.role==='owner'?s.invoices.map(i=>({...i,balance:nativeBalance(s,i.id)})):[],
@@ -574,7 +575,7 @@ export async function pierResponse(
         bookConnections,
         operationalExceptions: actor.role === "owner" ? s.operationalExceptions.map(record => operationalCaseView(c, record)) : [],
         receiptClosures: receiptBookViews(s, bookConnections.some(row => row.enabled && row.credentialPresent && !row.problem)),
-        orders: s.orders.map((o) => ({ ...orderView(c, o),...(actor.role==='owner'?{}:{creditClearance:undefined}), backorderPlan: backorderDates(c).find(r => r.orderId === o.id) })),
+        orders: s.orders.map((o) => ({ ...orderView(c, o),...(actor.role==='owner'?{}:{creditClearance:undefined}), backorderPlan: backorders.get(o.id) })),
         supplierBills: supplierBillViews(s),
         supplierReturns: actor.role === 'owner' ? supplierReturnViews(s) : s.supplierReturns,
         purchaseOrders: s.purchaseOrders.map(po => {

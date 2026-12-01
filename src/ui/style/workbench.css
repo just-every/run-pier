@@ -128,6 +128,13 @@
 .pier-app .po-tag small { color: var(--body); font-size: 12.5px; }
 .pier-app .po-tag em { color: var(--red-ink); font-style: normal; font-weight: 600; }
 .pier-app .po-barcode { width: 96px; height: 16px; margin-top: 4px; }
+.pier-app .shipment-comparison { margin-top: 12px; padding: 12px; background: var(--surface); border-radius: 9px; }
+.pier-app .shipment-comparison h4, .pier-app .shipment-comparison h5 { margin: 0 0 6px; }
+.pier-app .shipment-comparison h5 { margin-top: 12px; }
+.pier-app .shipment-comparison p { margin: 6px 0; }
+.pier-app .shipment-comparison details { margin-top: 6px; }
+.pier-app .shipment-comparison summary { min-height: 32px; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+.pier-app .shipment-comparison td small { display: block; }
 .pier-app .resolutions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; padding: 0; border: 0; }
 .pier-app .resolution { display: flex; flex-direction: column; min-width: 0; padding: 9px 10px 8px; border: 1px solid #e3cfcb; border-radius: 9px; background: var(--surface); cursor: pointer; }
 .pier-app .resolution:has(input:checked) { border-color: var(--cobalt); box-shadow: 0 0 0 2px rgba(28, 80, 220, .18); }

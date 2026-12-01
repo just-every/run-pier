@@ -3,6 +3,71 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { installation, basics, buy, receive, parse } from './harness.mjs';
 
+test('shipment comparison uses eligible stock and dated supply without changing reservations', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const b = await basics(h);
+  const day = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  const purchase = async (warehouse, quantity) => {
+    const po = await h.command('po.draft', { supplierId: b.supplier.id, destinationWarehouse: warehouse,
+      promiseDate: day(1), reason: 'Shipment availability', lines: [{ itemId: b.item.id, quantity, price: '2' }] });
+    await h.command('po.approve', { poId: po.id, version: po.version });
+    return h.command('po.commit', { poId: po.id, version: po.version });
+  };
+  const confirm = (po, days) => h.command('po.confirm', { poId: po.id, version: po.version,
+    promiseDate: day(days), source: 'Supplier email', body: 'Revised inbound date', confirm: true });
+  await h.command('supplierItem.save', { supplierId: b.supplier.id, itemId: b.item.id,
+    code: 'BRASS-BOLT', packSize: '0.25', minimum: '0.25', price: '2', leadDays: 21 });
+  let rule = await h.command('routing.save', { source: 'manual', mode: 'rules', shortage: 'split',
+    zones: [{ name: 'South only', states: ['CA'], eligible: ['South'] }], defaultEligible: ['North', 'South'] });
+  rule = await h.command('routing.preview', { ruleId: rule.id, version: rule.version });
+  await h.command('routing.activate', { ruleId: rule.id, version: rule.version });
+  await receive(h, b, await purchase('North', '2.25'), '2.25');
+  const south = { ...b, source: b.destination };
+  await receive(h, south, await purchase('South', '4.5'), '4.5');
+  const other = await h.command('party.save', { kind: 'customer', name: 'Competing buyer' });
+  const competing = await h.command('order.create', { customerId: other.id, shipTo: { state: 'CA' },
+    promiseDate: day(1), lines: [{ itemId: b.item.id, quantity: '5.5', price: '2' }] });
+  let customer = await h.command('customer.splitPolicy', { customerId: b.customer.id,
+    version: b.customer.version, allowSplit: false, reason: 'Customer wants one delivery' });
+  const order = await h.command('order.create', { customerId: customer.id,
+    promiseDate: day(2), lines: [{ itemId: b.item.id, quantity: '6', price: '2' }] });
+  await receive(h, south, await purchase('South', '1.25'), '1.25');
+  const tentative = await purchase('South', '2');
+  let delayed = await confirm(await purchase('North', '4.5'), 14);
+  const before = await h.state();
+  const plan = state => state.orders.find(row => row.id === order.id).backorderPlan.comparison;
+  assert.equal(plan(before).routedWarehouse, 'North');
+  assert.equal(plan(before).split, null);
+  const [north, alternate] = plan(before).wait;
+  assert.deepEqual([north.warehouse, north.routingReview, north.date], ['North', false, day(14)]);
+  assert.deepEqual(north.lines[0].now, [{ warehouse: 'North', quantity: '2.25', reserved: '2.25' }]);
+  assert.deepEqual(north.lines[0].later.map(source => [source.poId, source.quantity, source.confirmed]), [[delayed.id, '3.75', true]]);
+  assert.deepEqual([alternate.warehouse, alternate.routingReview, alternate.date, alternate.estimated], ['South', true, day(21), true]);
+  assert.deepEqual(alternate.lines[0].now, [{ warehouse: 'South', quantity: '1.25', reserved: '0' }]);
+  assert.deepEqual(alternate.lines[0].later.map(source => [source.poId, source.quantity, source.confirmed]),
+    [[tentative.id, '1', false], [null, '3.75', false]], 'higher-priority South demand gets the first inbound unit');
+  assert.deepEqual(plan(before).quotes, []);
+
+  customer = await h.command('customer.splitPolicy', { customerId: customer.id,
+    version: customer.version, allowSplit: true, reason: 'Customer accepts a partial delivery' });
+  const allowed = plan(await h.state());
+  assert.deepEqual(allowed.split[0].now, [north.lines[0].now[0], alternate.lines[0].now[0]]);
+  assert.deepEqual(allowed.split[0].later.map(source => [source.warehouse, source.quantity, source.date, source.confirmed]),
+    [['North', '2.5', day(14), true]]);
+  delayed = await confirm(delayed, 18);
+  const updated = await h.state();
+  assert.equal(plan(updated).wait[0].date, day(18));
+  assert.equal(plan(updated).split[0].later[0].date, day(18));
+  assert.equal(updated.orders.find(row => row.id === order.id).promiseDate, day(2));
+  assert.deepEqual(updated.reservations, before.reservations);
+  assert.equal(updated.orders.find(row => row.id === competing.id).lines[0].reserved, '4.5');
+  await h.command('customer.splitPolicy', { customerId: customer.id,
+    version: customer.version, allowSplit: false, reason: 'Customer reverts to one delivery' });
+  assert.equal(plan(await h.state()).split, null);
+  await h.invariant();
+});
+
 // Only the paid network edge is fake. Every business action uses authenticated
 // HTTP through the real Worker, D1 admission and configured provider adapter.
 test('sell-through drafts an approved supplier PO and re-promises backorders by email', async t => {

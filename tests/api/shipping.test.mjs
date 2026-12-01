@@ -5,6 +5,29 @@ import { installation } from './harness.mjs';
 import { shippingEdge } from './shipping-edge.mjs';
 
 import { destination, packedOrder } from './shipping-fixtures.mjs';
+test('a short order comparison shows recorded freight for its rated carton only', async t => {
+  const edge = shippingEdge(), h = await installation({ outboundService: edge.outbound });
+  t.after(() => h.close());
+  await h.command('shipping.save', { apiKey: 'synthetic-pier-321', mode: 'test', fromAddress: { ...destination, name: 'Pier warehouse' } });
+  const { order, pack } = await packedOrder(h, '5');
+  let job = await h.command('shipping.prepare', { packId: pack.id, carton: 1, address: destination, email: 'buyer@example.test' });
+  for (const [type, extra] of [['shipping.verify', {}], ['shipping.address', { choice: 'suggested' }], ['shipping.rates', {}]]) {
+    job = await h.command(type, { jobId: job.id, version: job.version, ...extra });
+  }
+  const before = await h.state();
+  const comparison = before.orders.find(row => row.id === order.id).backorderPlan.comparison;
+  assert.deepEqual(comparison.wait.map(row => row.warehouse), ['North'], 'picked stock cannot be rerouted');
+  assert.deepEqual(comparison.quotes, [{ jobId: job.id, warehouse: 'North', carton: 1, mode: 'test',
+    contents: [{ itemId: order.lines[0].itemId, quantity: '4' }],
+    rates: job.rates.map(rate => ({ id: rate.id, carrier: rate.carrier, service: rate.service, amount: rate.rate, currency: rate.currency })) }]);
+  const other = await h.command('order.create', { customerId: order.customerId,
+    lines: [{ itemId: order.lines[0].itemId, quantity: '1', price: '2' }] });
+  const after = await h.state();
+  assert.deepEqual(after.orders.find(row => row.id === other.id).backorderPlan.comparison.quotes, []);
+  assert.deepEqual(after.reservations, before.reservations);
+  assert.equal(edge.calls.filter(call => call.path.endsWith('/buy')).length, 0);
+});
+
 test('packed order → verified rates → label → emailed tracking → delivered shipment', async t => {
   const edge = shippingEdge(), h = await installation({ outboundService: edge.outbound, bindings: { MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-pier-322', MAIL_FROM: 'shipping@example.test' } });
   t.after(() => h.close());
