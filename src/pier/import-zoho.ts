@@ -1,6 +1,8 @@
 import type { Preset, SystemGuide } from './import-presets';
 import { fail } from './model';
 
+export const zohoItemFields = ['key', 'sku', 'name', 'barcode', 'unit', 'packSize'];
+
 export const zohoInventory = {
   id: 'zoho-inventory',
   name: 'Zoho Inventory',

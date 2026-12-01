@@ -58,6 +58,15 @@ test('Zoho Items move-in maps a catalogue, retains source exceptions and replays
   await h.command('import.stage', { ...input, files: [...input.files, { ...input.files[0], kind: 'positions' }] }, { error: 'CSV_KIND' });
   assert.deepEqual((await h.state()).items, []);
 
+  const file = input.files[0];
+  const remapped = await h.command('import.stage', {
+    ...input,
+    files: [{ ...file, columns: { ...file.columns, key: 'SKU', openingCost: 'Purchase Price' } }],
+  });
+  assert.ok(remapped.errors.some(error => error.code === 'ZOHO_ITEM_MAPPING' && error.location?.row === 1));
+  assert.ok(remapped.errors.some(error => error.code === 'MAPPING_FIELD' && error.field === 'openingCost'));
+  await h.command('import.review', { batchId: remapped.id, version: remapped.version, stage: 'mapped', reason: 'Changed source key and cost mapping.' }, { error: 'IMPORT_ERRORS' });
+
   input.files[0].excludedRows = {
     12: 'Missing SKU, assign in Zoho before moving this item.',
     13: 'Service, no physical inventory.',
@@ -74,6 +83,14 @@ test('Zoho Items move-in maps a catalogue, retains source exceptions and replays
   assert.equal(first.location.row, 2);
   assert.equal(posted.moveIn.sourceRows[0].original['Created Time'], '2025-03-17');
   assert.equal(posted.moveIn.sourceRows[0].original['Sales Description'], 'Clear glass, "Boreal" series');
+  assert.equal(posted.moveIn.sourceRows[0].original.Currency, 'EUR');
+  assert.equal(posted.moveIn.sourceRows[0].original['Purchase Price'], '1.25');
+  for (const column of ['Currency', 'Purchase Price']) {
+    const coverage = posted.moveIn.coverage.find(entry => entry.column === column);
+    assert.equal(coverage?.disposition, 'retained only');
+    assert.match(coverage.reason, /retained original/);
+  }
+  assert.deepEqual(posted.reconciliation.costEvidence, []);
 
   const { items, movements, positions, orders } = await h.invariant();
   assert.equal(items.length, 10);
@@ -87,7 +104,14 @@ test('Zoho Items move-in maps a catalogue, retains source exceptions and replays
   assert.equal(replay.reconciliation.unchangedRows, 10);
   assert.deepEqual((await h.state()).items, items);
 
+  const conflict = await h.command('import.stage', { ...input, namespace: `${namespace}:other` });
+  assert.ok(conflict.errors.some(error => error.code === 'DUPLICATE' && error.location?.artifact === name && error.location?.row === 2));
+
   await other.command('import.commit', { batchId: posted.id, version: posted.version }, { error: 'NOT_FOUND' });
+  const originalPath = `/api/pier/imports/${posted.id}/originals/${posted.source.artifacts[0].sha256}`;
+  const foreignOriginal = await other.request(originalPath);
+  assert.equal(foreignOriginal.ok, false);
+  assert.equal((await foreignOriginal.json()).error.code, 'NOT_FOUND');
   const otherState = await other.state();
   assert.deepEqual(otherState.imports, []);
   assert.deepEqual(otherState.items, []);

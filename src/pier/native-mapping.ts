@@ -6,6 +6,7 @@ import {
   get,
   id,
   fail,
+  Problem,
   move,
   collections,
   type Context,
@@ -106,18 +107,24 @@ export function applyImport(c: Context, b: Row) {
         metadata.references=metadata.references.map((ref:any)=>({...ref,partyId:lookup('parties',ref?.partyId)}));
       }
       if(Object.hasOwn(metadata,'archived') && typeof metadata.archived!=='boolean')fail('NATIVE_METADATA','Archived metadata must be a JSON boolean.');
-      result = catalogue(
-        c,
-        (
-          {
-            items: "item.save",
-            locations: "location.save",
-            parties: "party.save",
-          } as any
-        )[r.kind],
-        { ...p, ...metadata,
-          ...(old ? { id: old.id, version: old.version } : {}) },
-      );
+      try {
+        result = catalogue(
+          c,
+          (
+            {
+              items: "item.save",
+              locations: "location.save",
+              parties: "party.save",
+            } as any
+          )[r.kind],
+          { ...p, ...metadata,
+            ...(old ? { id: old.id, version: old.version } : {}) },
+        );
+      } catch (error) {
+        if (error instanceof Problem)
+          error.details = { ...(error.details as object), ...r.location };
+        throw error;
+      }
     } else {
       const itemId = lookup("items", p.itemKey);
       if (get(c.s, "items", itemId).unit !== p.unit)

@@ -1,4 +1,4 @@
-import { validateZohoItem, zohoInventory } from './import-zoho';
+import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
@@ -9,7 +9,7 @@ import { sourcePromiseDate } from './import-normalize';
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number } };
 export function incumbentSource(p: any) {
   if (!Object.hasOwn(providerNames, p.provider)) fail('IMPORT_PROVIDER', `Choose an inventory system: ${Object.values(providerNames).join(', ')}.`);
-  if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20) fail('FILES', 'Supply 1–20 original CSV files.');
+  if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20 || p.files.some((file: unknown) => !file || typeof file !== 'object')) fail('FILES', 'Supply 1–20 original CSV files.');
   const zohoCatalogue = p.provider === zohoInventory.id;
   if (zohoCatalogue && (p.files.some((file: ExportFile) => !['items', 'archive'].includes(file.kind)) || !p.files.some((file: ExportFile) => file.kind === 'items')))
     fail('CSV_KIND', 'Supply a Zoho Inventory Items export. This move-in imports catalogue items only.');
@@ -33,9 +33,12 @@ export function incumbentSource(p: any) {
         if (cells.length !== header.length) fail('CSV_COLUMNS', `Row ${i + 2} has ${cells.length} cells; expected ${header.length}.`);
         return { values: Object.fromEntries(header.map((h, n) => [h, cells[n]])), headers: header, row: i + 2 };
       });
-      const allowed = moveInFields[file.kind];
+      const zohoItems = zohoCatalogue && file.kind === 'items';
+      const allowed = zohoItems ? zohoItemFields : moveInFields[file.kind];
       if (!allowed) fail('CSV_KIND', 'Choose the export content type.');
       const columns = file.columns ?? {}, constants = file.constants ?? {};
+      if (zohoItems && (columns.key !== 'Item ID' || constants.packSize !== '1' || Object.hasOwn(columns, 'packSize')))
+        issue('ZOHO_ITEM_MAPPING', 'Use Zoho Item ID as the source key and one base unit per pack.', { artifact: name, row: 1 });
       for (const field of [...Object.keys(columns), ...Object.keys(constants)]) {
         if (!allowed.includes(field)) issue('MAPPING_FIELD', `Unknown target field ${field}.`, { artifact: name, row: 1 }, field);
         if (field in columns && field in constants) issue('MAPPING_FIELD', `Choose a column or a constant for ${field}, not both.`, { artifact: name, row: 1 }, field);
@@ -66,21 +69,23 @@ export function incumbentSource(p: any) {
         if (file.kind === 'archive') { excluded.push({ location, reason: text(file.archiveReason), original: row.values }); continue; }
         if (row.values['@record'] === 'PO') continue;
         try {
-          if (mixed && row.values.Status !== '20') fail('OPEN_DOCUMENT', 'Only issued Fishbowl POs (Status 20) may become expected receipts.');
-          if (mixed && row.values.POItemTypeID !== '10') fail('UNSUPPORTED_ROW', 'Only Fishbowl purchase item type 10 maps to an open stock purchase line. Retain other line types separately.');
-          if (row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
-          if (p.provider === 'inflow' && row.values.IsCancelled?.trim().toUpperCase() === 'TRUE') fail('OPEN_DOCUMENT', 'A cancelled inFlow line cannot become expected stock. Retain this row without importing it and record the cancellation.');
-          if (row.values.PartType && row.values.PartType !== 'Inventory' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only inventory parts are supported in this opening-stock mapping.');
-          if (row.values.ItemType && row.values.ItemType !== 'Stockable' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only stockable inFlow products are supported in this opening-stock mapping.');
-          if ((file.kind === 'items' && row.values.TrackSerials?.trim().toUpperCase() === 'TRUE') || Object.entries(row.values).some(([field, value]) => (field.startsWith('Tracking-') || ['Serial', 'ProductSerials'].includes(field)) && value.trim())) fail('UNSUPPORTED_TRACKING', 'Populated lot/serial tracking cannot be opened as untracked stock. Retain and reconcile these rows separately.');
-          for (const field of ['Currency', 'CurrencyCode', 'CurrencyName']) {
-            const currency = row.values[field];
-            if (currency && !['USD', 'US Dollar', 'US Dollars'].includes(currency)) fail('CURRENCY', `Source ${field} is ${currency}; provide independently reviewed USD values before cutover.`);
+          if (zohoItems) validateZohoItem(row.values);
+          else {
+            if (mixed && row.values.Status !== '20') fail('OPEN_DOCUMENT', 'Only issued Fishbowl POs (Status 20) may become expected receipts.');
+            if (mixed && row.values.POItemTypeID !== '10') fail('UNSUPPORTED_ROW', 'Only Fishbowl purchase item type 10 maps to an open stock purchase line. Retain other line types separately.');
+            if (row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
+            if (p.provider === 'inflow' && row.values.IsCancelled?.trim().toUpperCase() === 'TRUE') fail('OPEN_DOCUMENT', 'A cancelled inFlow line cannot become expected stock. Retain this row without importing it and record the cancellation.');
+            if (row.values.PartType && row.values.PartType !== 'Inventory' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only inventory parts are supported in this opening-stock mapping.');
+            if (row.values.ItemType && row.values.ItemType !== 'Stockable' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only stockable inFlow products are supported in this opening-stock mapping.');
+            if ((file.kind === 'items' && row.values.TrackSerials?.trim().toUpperCase() === 'TRUE') || Object.entries(row.values).some(([field, value]) => (field.startsWith('Tracking-') || ['Serial', 'ProductSerials'].includes(field)) && value.trim())) fail('UNSUPPORTED_TRACKING', 'Populated lot/serial tracking cannot be opened as untracked stock. Retain and reconcile these rows separately.');
+            for (const field of ['Currency', 'CurrencyCode', 'CurrencyName']) {
+              const currency = row.values[field];
+              if (currency && !['USD', 'US Dollar', 'US Dollars'].includes(currency)) fail('CURRENCY', `Source ${field} is ${currency}; provide independently reviewed USD values before cutover.`);
+            }
           }
           const payload: Record<string, string> = { ...constants };
           for (const [field, column] of Object.entries(columns)) payload[field] = row.values[column] ?? '';
           if (file.kind === 'items') {
-            if (zohoCatalogue) validateZohoItem(row.values);
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
           }
           if (['positions', 'controls'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();
