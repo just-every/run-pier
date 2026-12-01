@@ -93,12 +93,15 @@ test('owners preview, rotate, reconcile and revoke signed order webhooks', async
   } finally { await page.unroute('**/api/pier/**'); await h.close() }
 })
 
-test('owners approve selected stock quantities and inspect delivery outcomes in Settings', async ({ page }) => {
+for (const width of [1440, 390]) test(`owners approve selected stock quantities and inspect delivery outcomes in Settings at ${width}px`, async ({ page }) => {
   const origin = await ownerEntry(page), edge = receiver('/stock'), h = await installation(edge)
   try {
     await connectWorker(page, h)
-    const b = await basics(h); await receive(h, b, await buy(h, b, '10.5'), '10.5')
-    await page.setViewportSize({ width: 390, height: 850 })
+    const b = await basics(h)
+    const po = await buy(h, b, '15')
+    await receive(h, b, po, '10.5')
+    await receive(h, { ...b, source: b.destination }, po, '1')
+    await page.setViewportSize({ width, height: 850 })
     await page.goto(`${origin}/app#activity`)
     await page.getByRole('region', { name: 'Settings', exact: true }).getByRole('link', { name: 'Outbound webhooks' }).click()
     await page.getByLabel('Event type', { exact: true }).selectOption('stock.changed')
@@ -117,14 +120,14 @@ test('owners approve selected stock quantities and inspect delivery outcomes in 
     await expect(preview).not.toContainText('"quantity"')
     await preview.getByRole('checkbox').check()
     await save(page, 'webhook.approve', () => page.getByRole('button', { name: 'Approve exact destination', exact: true }).click())
-    await h.command('order.create', orderPayload(b))
+    await receive(h, { ...b, source: b.destination }, po, '2')
     await save(page, 'webhook.process', () => page.getByRole('button', { name: 'Process approved deliveries', exact: true }).click())
     const delivered = page.locator('.webhook-delivery').first()
     await expect(delivered.getByRole('heading', { name: 'delivered', exact: true })).toBeVisible()
     await expect(delivered.getByRole('link', { name: 'BOLT' })).toHaveAttribute('href', `#stock/${b.item.id}`)
     await delivered.getByText('Retained payload and attempts').click()
     await expect(delivered.getByText(/HTTP 204/)).toBeVisible()
-    expect(JSON.parse(edge.requests[0].body).data).toEqual({ sku: 'BOLT', bin: 'A1', warehouse: 'North', unit: 'each', available: '8.5' })
+    expect(JSON.parse(edge.requests[0].body).data).toEqual({ sku: 'BOLT', bin: 'B1', warehouse: 'South', unit: 'each', available: '3' })
     await h.command('order.create', orderPayload(b))
     await save(page, 'webhook.revoke', () => page.getByRole('button', { name: 'Revoke subscription', exact: true }).click())
     await expect(page.locator('.webhook-delivery').getByRole('heading', { name: 'revoked', exact: true })).toBeVisible()

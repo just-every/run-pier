@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, createHash, randomUUID } from 'node:crypto';
+import { inactiveRecord } from '../../scripts/installer/archive-policy.mjs';
 import { installation, basics, buy, receive } from './harness.mjs';
 
 import { receiver, signingSecret, rotatedSecret, orderSubscription, orderPayload } from './webhook-fixture.mjs';
@@ -67,6 +68,9 @@ test('signed stock notifications share committed bin events, project quantities 
   await h.command('webhook.process', {});
   const failed = (await h.state()).webhookDeliveries.find(row => row.status === 'failed');
   assert.equal(failed.attempts[0].httpStatus, 422);
+  const archived = inactiveRecord('webhookDeliveries', failed);
+  assert.deepEqual(archived, { ...failed, status: 'restore-paused', problem: 'Restored deliveries never resume. Review a fresh subscription.', preRestoreOutcome: { status: failed.status, problem: failed.problem } });
+  assert.deepEqual(inactiveRecord('webhookDeliveries', archived), archived);
   const recovered = await h.command('webhook.recover', { deliveryId: failed.id, version: failed.version, resolution: 'receiver-confirmed-not-accepted', reason: 'Fixture receiver confirmed rejection', confirm: true });
   assert.equal(recovered.status, 'queued');
   await h.command('order.create', orderPayload(b));
@@ -74,12 +78,42 @@ test('signed stock notifications share committed bin events, project quantities 
   assert.equal(pending.length, 2);
   subscription = await h.command('webhook.revoke', subscriptionVersion(subscription));
   await h.command('webhook.approve', approval(subscription), { error: 'WEBHOOK_REVOKED' });
+  await h.command('webhook.save', { ...subscriptionVersion(subscription), ...stockScope }, { error: 'WEBHOOK_SECRET' });
   await h.command('order.create', orderPayload(b));
   await h.command('webhook.process', {}); await schedule(h);
   assert.equal(edge.requests.length, 2);
   state = await h.state();
   assert.equal(state.webhookEvents.length, 3);
   for (const delivery of pending) assert.equal(state.webhookDeliveries.find(row => row.id === delivery.id).status, 'revoked');
+});
+
+test('replacing a stock subscription stops only its queued scope and retains exact delivery history', async t => {
+  const edge = receiver('/stock'), h = await installation(edge); t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '10'), '10');
+  const approveStock = async scope => h.command('webhook.approve', approval(await previewStock(h, scope, b)));
+  const original = await approveStock(await h.command('webhook.save', stockScope));
+  const other = await approveStock(await h.command('webhook.save', { ...stockScope, name: 'Second receiver', fields: ['reserved'] }));
+  const order = await h.command('order.create', orderPayload(b));
+  const { webhookDeliveries: queued, webhookEvents: events } = await h.state();
+  assert.equal(events.length, 1);
+  assert.equal(queued.length, 2);
+
+  let replacement = await h.command('webhook.save', { ...subscriptionVersion(original), name: original.name, destination: 'https://receiver.example.com/orders', events: ['order.changed'], fields: ['status'], secret: rotatedSecret });
+  const superseded = queued.find(delivery => delivery.subscriptionId === original.id);
+  const untouched = queued.find(delivery => delivery.subscriptionId === other.id);
+  const changed = await h.state();
+  assert.deepEqual(changed.webhookDeliveries.find(delivery => delivery.id === superseded.id), {
+    ...superseded, version: superseded.version + 1, status: 'superseded', problem: 'Subscription scope replaced before transmission.',
+  });
+  assert.deepEqual(changed.webhookDeliveries.find(delivery => delivery.id === untouched.id), untouched);
+  assert.deepEqual(changed.webhookEvents, events);
+  replacement = await h.command('webhook.preview', { ...subscriptionVersion(replacement), orderId: order.id });
+  await h.command('webhook.approve', approval(replacement));
+  await h.command('webhook.process', {});
+  assert.equal(edge.requests.length, 1);
+  assert.equal(edge.requests[0].body, untouched.body);
+  assert.equal(JSON.parse(edge.requests[0].body).data.reserved, '2');
 });
 
 test('signed order notifications retain exact source bytes through rotation, replay, restart and revocation', async t => {

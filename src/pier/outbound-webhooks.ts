@@ -66,6 +66,13 @@ function currentSubscription(c: Context, p: any) {
 }
 function active(subscription: Row) { return subscription.enabled && subscription.approvedBy && !subscription.restorePaused; }
 
+function stopQueuedDeliveries(s: State, subscriptionId: string, status: 'superseded' | 'revoked', problem: string) {
+  for (const delivery of s.webhookDeliveries) {
+    if (delivery.subscriptionId !== subscriptionId || delivery.status !== 'queued') continue;
+    Object.assign(delivery, { status, problem, version: delivery.version + 1 });
+  }
+}
+
 export async function webhooks(c: Context, type: string, p: any, env: Bindings) {
   if (!type.startsWith('webhook.') || type === 'webhook.process') return;
   requireRole(c, []);
@@ -80,11 +87,14 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
     const secret = text(p.secret, 'Signing secret');
     if (secret.length < 32 || secret.length > 256 || !/^[\x21-\x7e]+$/.test(secret)) fail('WEBHOOK_SECRET', 'Use a private signing secret of 32 to 256 printable characters.');
     const fingerprint = sha256(secret);
+    if ((subscription.revokedAt || subscription.restorePaused) && fingerprint === subscription.secretFingerprint)
+      fail('WEBHOOK_SECRET', 'Use a new signing secret after revocation or restore.');
     Object.assign(subscription, { name: text(p.name, 'Subscription name'), destination: target, fields: selected, events,
       scopeVersion: (subscription.scopeVersion ?? 0) + 1, secretVersion: (subscription.secretVersion ?? 0) + 1,
       secretFingerprint: fingerprint, enabled: false, approvedBy: null, preview: null, restorePaused: false, revokedAt: null });
     subscription.version++;
     c.channelSecrets = [{ channelId: secretId(subscription.id), secret: await seal(env, secretId(subscription.id), { signingSecret: secret }) }];
+    if (p.subscriptionId) stopQueuedDeliveries(c.s, subscription.id, 'superseded', 'Subscription scope replaced before transmission.');
     return subscription;
   }
   if (type === 'webhook.recover') {
@@ -147,9 +157,7 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
   if (type === 'webhook.revoke') {
     subscription.enabled = false; subscription.approvedBy = null; subscription.revokedAt = c.now; subscription.scopeVersion++;
     c.privacyStatements = [...(c.privacyStatements ?? []), env.DB.prepare('DELETE FROM pier_channel_secrets WHERE channel_id=?').bind(secretId(subscription.id))];
-    for (const delivery of c.s.webhookDeliveries.filter(delivery => delivery.subscriptionId === subscription.id && delivery.status === 'queued')) {
-      delivery.status = 'revoked'; delivery.problem = 'Subscription revoked before transmission.'; delivery.version++;
-    }
+    stopQueuedDeliveries(c.s, subscription.id, 'revoked', 'Subscription revoked before transmission.');
   }
   subscription.version++;
   return subscription;

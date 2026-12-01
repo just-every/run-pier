@@ -83,17 +83,18 @@ function Subscription({ subscription: s, state, run, busy }: { subscription: Rec
     </>}
     <section className="panel"><h2>Delivery outcomes</h2><p>A delivered result means an HTTP acceptance, not a shipment, stock change or accounting result. Failed, uncertain and interrupted attempts never resend automatically.</p>
       <button disabled={busy || !s.enabled} onClick={() => void run('webhook.process', {})}>Process approved deliveries</button>
-      {!deliveries.length ? <Empty>No {eventName} changes have been queued since approval.</Empty> : deliveries.map(delivery => <Delivery key={delivery.id} delivery={delivery} event={events.get(delivery.eventId)} itemExists={items.has(delivery.itemId)} enabled={s.enabled} run={run} busy={busy} />)}
+      {!deliveries.length ? <Empty>No {eventName} changes have been queued since approval.</Empty> : deliveries.map(delivery => <Delivery key={delivery.id} delivery={delivery} event={events.get(delivery.eventId)} itemExists={items.has(delivery.itemId)} canRecover={s.enabled && s.approvedBy === state.actor.id && s.scopeVersion === delivery.scopeVersion} run={run} busy={busy} />)}
     </section>
   </>
 }
-function Delivery({ delivery: d, event, itemExists, enabled, run, busy }: { delivery: RecordData; event?: RecordData; itemExists: boolean; enabled: boolean; run: RunCommand; busy: boolean }) {
+function Delivery({ delivery: d, event, itemExists, canRecover, run, busy }: { delivery: RecordData; event?: RecordData; itemExists: boolean; canRecover: boolean; run: RunCommand; busy: boolean }) {
   const sku = event?.data?.sku ?? 'Source SKU'
   return <article className="panel webhook-delivery" aria-label={`Delivery ${d.eventId}`}><h3>{d.status}</h3>
     {d.eventType === 'stock.changed' ? <p>{itemExists ? <a href={`#stock/${d.itemId}`}>{sku}</a> : sku} · {event?.data?.warehouse} · {event?.data?.bin} · {event?.source?.status}</p> : <p><a href={`#sales/${d.orderId}`}>Source order</a> · version {d.orderVersion}</p>}
     <p>Event <code>{d.eventId}</code></p><p>{d.problem}</p>
+    {d.preRestoreOutcome && <p>At backup: {d.preRestoreOutcome.status}{d.preRestoreOutcome.problem && ` · ${d.preRestoreOutcome.problem}`}</p>}
     <details><summary>Retained payload and attempts</summary><pre className="webhook-payload">{d.body}</pre>{d.attempts.map((attempt: any) => <p key={attempt.id}>{attempt.status} · key {attempt.secretVersion} · {attempt.httpStatus ? `HTTP ${attempt.httpStatus}` : 'No confirmed response'} · attempt {attempt.id}</p>)}{d.reviews?.map((review: any, index: number) => <p key={index}>{review.resolution} · {review.reason}</p>)}</details>
-    {enabled && ['failed','uncertain','sending','blocked'].includes(d.status) && <Form title="Reviewed delivery recovery" submit="Record receiver review" busy={busy} onSubmit={data => run('webhook.recover', { deliveryId: d.id, version: d.version, resolution: text(data, 'resolution'), reason: text(data, 'reason'), confirm: data.get('confirm') === 'on' })}>
+    {canRecover && ['failed','uncertain','sending','blocked'].includes(d.status) && <Form title="Reviewed delivery recovery" submit="Record receiver review" busy={busy} onSubmit={data => run('webhook.recover', { deliveryId: d.id, version: d.version, resolution: text(data, 'resolution'), reason: text(data, 'reason'), confirm: data.get('confirm') === 'on' })}>
       <p>Check this event identity at the receiver first. Requeue only after confirming it was not accepted. A recovery uses the same event identity and a new attempt identity.</p>
       <label className="field"><span>Receiver outcome</span><select name="resolution" aria-label="Receiver outcome" required><option value="">Choose reviewed outcome</option><option value="receiver-confirmed-accepted">Receiver confirms acceptance; do not resend</option><option value="receiver-confirmed-not-accepted">Receiver confirms no acceptance; queue one new attempt</option></select></label>
       <Field label="Receiver reconciliation evidence" name="reason" />
