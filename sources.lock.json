@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "183fa1ffd12d16efa5f3b43505db64c0459ee3977e5c48122157a0a6a329c8c8",
+      "sha256": "838f30a7d85e6490b2d2867691be4fd2bccd16e4f2e37f78f12b240538c21b70",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3588fdb3e00e6c7297b6ed3bcc15e956bcae9758254ff3e82d73b20d4ad3a0c3",
+      "sha256": "099ea14466756d852945c8998afac44525b3a2db73226cfc7732d12a15871e06",
       "executable": false
     },
     "DEMO.md": {
@@ -703,7 +703,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "965e6eedc9084cd0c2d035e9db38bc5f273d6378f154d6bd62b4aa601ebf92b9",
+      "sha256": "eee638d06af4a72bb55b74acb649c205266c67d7d43bc53f26bf2f1d82447133",
       "executable": false
     },
     "packaging.json": {
@@ -3471,7 +3471,7 @@
       "executable": false
     },
     "src/pier/api.ts": {
-      "sha256": "12832fbb8aa4d21886f1ec4fcc64bec2c5bce5116b35baea31cd6e8838a72f1e",
+      "sha256": "ae0be0a44cb6855195d4e864f051e1a24ba3de6392a1c6eff4b8ca2b91b44092",
       "executable": false
     },
     "src/pier/audit.ts": {
@@ -4283,7 +4283,7 @@
       "executable": false
     },
     "src/pier/shipping/freight-bol.ts": {
-      "sha256": "0e3596b4742d6cdc864fcfc2ed8efc17f5ef62b7cb738fa13dfa81b534d4400a",
+      "sha256": "f064351513a1f2b6284a53e20cf0403c631aa4fc1b10d5d853e506b5e344281d",
       "executable": false
     },
     "src/pier/shipping/freight-model.ts": {
@@ -4831,7 +4831,7 @@
       "executable": false
     },
     "src/ui/floor/pack.tsx": {
-      "sha256": "1ed50dd0e2c922e8b27eb1a4ed70fb930a012bbca690c6bd86ab47e49f1b5a16",
+      "sha256": "88ff76125c897dfd53b18b87f6733a2d21629bdb3f1e2729101029a40fd114a7",
       "executable": false
     },
     "src/ui/floor/pick.tsx": {
@@ -5499,7 +5499,7 @@
       "executable": false
     },
     "tests/browser/pallet-freight.spec.ts": {
-      "sha256": "9ec0485f0a827474e32e755f989694f9d7c298fbadfa432eddf786ae3354f96b",
+      "sha256": "1153848b419138f2d6c01cb206002c98a1d650bbfd8da2712f1d35066c2610f7",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {

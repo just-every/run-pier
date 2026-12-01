@@ -960,8 +960,8 @@ Core · target · **partial** · From SHIP-001
 1. Build a two-pallet LTL shipment with freight class and liftgate, take quotes through each named freight platform, book one, print the BOL and pallet labels and record the PRO number.
 2. The order is not shipped until pickup is confirmed, dispatch then posts once, tracking updates reach the customer, and a freight invoice above the quote enters review.
 
-**Evidence.** `src/pier/shipping/`; `src/ui/shipping/`; `tests/api/shipping.test.mjs`; `docs/shipping.md`
-**Gap.** LTL quotes, booking, the VICS bill of lading and pallet-label flow and freight-invoice reconciliation remain pending.
+**Evidence.** `tests/api/pallet-freight.test.mjs` proves a two-pallet carton manifest, manual USD quote, class, liftgate and PRO, a pre-pickup VICS PDF, warehouse grants, unchanged stock and reservations until pickup, and one dispatch with concurrent and replayed confirmations. `tests/browser/pallet-freight.spec.ts` exercises the Shipping page, PDF and pickup with a signed-in owner at 1440px and 390px. [Shipping](docs/shipping.md)
+**Gap.** Freightview and Freightquote quoting and booking, pallet SSCC labels, retailer routing and 856 pallet structure, customer freight tracking, freight-invoice reconciliation, and physical pickup and printer acceptance remain pending.
 
 #### ACCOUNT-001 — Two-way QuickBooks Online reconciliation
 

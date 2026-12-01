@@ -3,7 +3,7 @@ import { ownerEntry } from './session'
 // @ts-expect-error Shared public-command setup with the Worker/D1 suite.
 import { packedOrder } from '../api/shipping-fixtures.mjs'
 
-test('SHIP-002: warehouse staff prepare pallet freight, print, and confirm pickup at 1440 and 390', async ({ page, context }) => {
+test('SHIP-002: prepare pallet freight, print, and confirm pickup at 1440 and 390', async ({ page, context }) => {
   const origin = await ownerEntry(page)
   const h = { command: async (type: string, payload: object) => {
     const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })

@@ -60,6 +60,7 @@ import {
   collections,
   Problem,
   fail,
+  get,
   positions,
   type Actor,
   type Context,
@@ -473,9 +474,8 @@ export async function pierResponse(
       }
       const freightBol = /^\/api\/pier\/packs\/([^/]+)\/bill-of-lading\.pdf$/.exec(url.pathname);
       if (freightBol) {
-        const pack = s.packs.find(pack => pack.id === freightBol[1]);
-        if (!pack && scoped(actor)) throw new Problem('SCOPE', 'This pack is outside your current warehouse grant.', null, 403);
-        return await freightBillOfLading(full, pack ?? fail('NOT_FOUND', 'Pack not found.'));
+        if (scoped(actor) && !s.packs.some(pack => pack.id === freightBol[1])) throw new Problem('SCOPE', 'This pack is outside your current warehouse grant.', null, 403);
+        return await freightBillOfLading(full, get(full, 'packs', freightBol[1]));
       }
       const packingSlip = /^\/api\/pier\/orders\/([^/]+)\/packing-slip$/.exec(url.pathname);
       if (packingSlip) {

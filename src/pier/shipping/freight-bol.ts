@@ -38,6 +38,7 @@ export async function freightBillOfLading(s: State, pack: Row): Promise<Response
   };
   const fields = [
     ...freightFields.map(([key, label]) => ({ label, value: particulars[key] ?? '' })),
+    { label: 'Bill of lading number', value: reference },
     { label: 'Customer order number', value: order.reference },
     ...freight.pallets.map((pallet, i) => ({
       label: `Pallet ${i + 1}`,
@@ -45,7 +46,7 @@ export async function freightBillOfLading(s: State, pack: Row): Promise<Response
     })),
   ];
   const pdf = await billOfLadingPDF({
-    title: mergeText(title, merged), reference, recordVersion: pack.version, templateVersion: template?.version ?? 0,
+    title: mergeText(title, merged), reference: freight.proNumber, recordVersion: pack.version, templateVersion: template?.version ?? 0,
     company, terms: mergeText(template?.terms ?? '', merged), footer: mergeText(template?.footer ?? '', merged),
     logo: template?.logo ?? true, logoBase64: template?.logo ? template.logoBase64 : undefined,
     fields, lines: [],
