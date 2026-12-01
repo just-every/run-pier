@@ -30,7 +30,7 @@ function timeline(s: State, counts: Row[]) {
   for (const count of counts) {
     if (movementDocuments.has(count.id)) continue;
     const at = count.approval?.at ?? count.createdAt;
-    events.push({ kind: 'count', id: count.id, at, frontier: count.approval?.ledgerFrontier ?? legacyFrontier(at), version: count.approval?.ledgerVersion });
+    events.push({ kind: 'count', id: count.id, at, frontier: count.ledgerFrontier ?? legacyFrontier(at), version: count.ledgerVersion });
   }
   for (const method of s.costingMethods) {
     events.push({ kind: 'method', id: method.id, at: method.createdAt, frontier: method.frontier, version: method.ledgerVersion });

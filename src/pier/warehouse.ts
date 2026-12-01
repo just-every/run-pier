@@ -236,7 +236,9 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
           : null,
       });
   }
-  count.approval = { actorId: c.actor.id, version: count.version, at: c.now, ledgerFrontier: movementFrontier(c.s), ledgerVersion: c.s.version };
+  count.approval = { actorId: c.actor.id, version: count.version, at: c.now };
+  count.ledgerFrontier = movementFrontier(c.s);
+  count.ledgerVersion = c.s.version;
   count.status = "posted";
   count.version++;
   return count;

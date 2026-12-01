@@ -24,6 +24,7 @@ test('PIER-012: the valued stock card opens sources and filters at 1440 and 390'
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(`${origin}/app#stock/${b.item.id}`)
+    await page.reload()
     await warehouse.selectOption('North')
     const rows = card.getByRole('rowgroup').last().getByRole('row')
     await expect(rows).toHaveCount(4)
