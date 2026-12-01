@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "5f9dbe65f59ce4d4a6d337cf25ba57683b9549c628f628445d36e8942ffd0ff5",
+      "sha256": "5bc84309f5f6575978ef1975e83fa616371d56bb515fce53f7a8bcdbd07a484b",
       "executable": false
     },
     "base-copies.json": {
@@ -699,7 +699,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "f4d6faf60c929ac7059a15a7eaa949a5ff32aa42ba2148be600109e7a416d1f0",
+      "sha256": "a8fbdfd05cda728e3fbda14fc32d1436cac5e2331b9f02b40834bbd958310b76",
       "executable": false
     },
     "package.json": {
