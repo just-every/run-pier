@@ -4,11 +4,15 @@ import { parseCSV } from './import-csv';
 import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
+import { validateZohoItem, zohoInventory } from './import-zoho';
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number } };
 export function incumbentSource(p: any) {
-  if (!providerNames[p.provider]) fail('IMPORT_PROVIDER', 'Choose Cin7 Core, inFlow Inventory or Fishbowl Warehouse.');
+  if (!Object.hasOwn(providerNames, p.provider)) fail('IMPORT_PROVIDER', `Choose an inventory system: ${Object.values(providerNames).join(', ')}.`);
   if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20) fail('FILES', 'Supply 1–20 original CSV files.');
+  const zohoCatalogue = p.provider === zohoInventory.id;
+  if (zohoCatalogue && (p.files.some((file: ExportFile) => !['items', 'archive'].includes(file.kind)) || !p.files.some((file: ExportFile) => file.kind === 'items')))
+    fail('CSV_KIND', 'Supply a Zoho Inventory Items export. This move-in imports catalogue items only.');
   const source: SourceBundle = { records: [], artifacts: [], diagnostics: [] };
   const mapped: Mapped[] = [], coverage: any[] = [], excluded: any[] = [];
   const issue = (code: string, message: string, location?: { artifact: string; row: number }, field?: string) => source.diagnostics.push({ severity: 'error', code, message, ...(location ? { location } : {}), ...(field ? { field } : {}) });
@@ -62,6 +66,7 @@ export function incumbentSource(p: any) {
         if (file.kind === 'archive') { excluded.push({ location, reason: text(file.archiveReason), original: row.values }); continue; }
         if (row.values['@record'] === 'PO') continue;
         try {
+          if (zohoCatalogue) validateZohoItem(row.values);
           if (mixed && row.values.Status !== '20') fail('OPEN_DOCUMENT', 'Only issued Fishbowl POs (Status 20) may become expected receipts.');
           if (mixed && row.values.POItemTypeID !== '10') fail('UNSUPPORTED_ROW', 'Only Fishbowl purchase item type 10 maps to an open stock purchase line. Retain other line types separately.');
           if (row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
@@ -137,6 +142,6 @@ export function incumbentSource(p: any) {
       source.records.push({ namespace: text(p.namespace), kind, sourceId: payload.key, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: row.artifactHash, location: row.location });
     } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, row.location); }
   }
-  const controls = reconcileMoveIn(source, mapped.filter(r => r.kind === 'controls'));
+  const controls = zohoCatalogue ? [] : reconcileMoveIn(source, mapped.filter(r => r.kind === 'controls'));
   return { source, review: { provider: p.provider, coverage, excluded, controls, mappings: p.files.map(({ csv, ...file }: ExportFile) => file), sourceRows: mapped.map(row => ({ kind: row.kind, location: row.location, original: row.original, mapped: row.payload })) } };
 }

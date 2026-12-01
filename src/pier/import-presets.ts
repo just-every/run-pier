@@ -1,4 +1,5 @@
 import type { ExportFile } from './import-layouts';
+import { zohoInventory } from './import-zoho';
 
 // Each incumbent system's standard exports, recognised by their header row.
 // A preset maps every Pier field it can and gives every other column a reason
@@ -23,6 +24,7 @@ const controls = (location: boolean): Preset => ({
 });
 
 export const systemGuides: Record<string, SystemGuide> = {
+  [zohoInventory.id]: zohoInventory.guide,
   'cin7-core': { menu: 'In Cin7 Core, save each of these as CSV (a report exported to Excel needs File → Save as → CSV UTF-8):', exports: [
     { label: 'Products', how: 'Inventory → Products → Export' },
     { label: 'Stock on hand by bin', how: 'Reports → Product Availability, with Location and Bin shown → Export' },
@@ -48,6 +50,7 @@ export const systemGuides: Record<string, SystemGuide> = {
 };
 
 export const presets: Record<string, Preset[]> = {
+  [zohoInventory.id]: zohoInventory.presets,
   'cin7-core': [
     { id: 'products', label: 'Products', kind: 'items', signature: [['SKU', 'ProductCode'], ['Product', 'Name', 'ProductName'], ['Unit', 'UOM']], columns: { key: ['SKU', 'ProductCode'], sku: ['SKU', 'ProductCode'], name: ['Product', 'Name', 'ProductName'], unit: ['Unit', 'UOM'], barcode: ['Barcode'], openingCost: ['AverageCost', 'Average Cost'] }, constants: { packSize: '1' }, reasons: { Family: 'Variant family stays in the original; each variant is its own SKU.' } },
     { id: 'availability', label: 'Product Availability', kind: 'positions', signature: [['SKU', 'ProductCode'], ['Location'], ['Bin'], ['On Hand', 'OnHand']], columns: { itemKey: ['SKU', 'ProductCode'], warehouse: ['Location'], bin: ['Bin'], quantity: ['On Hand', 'OnHand'], unit: ['Unit', 'UOM'], cost: ['Unit Cost', 'UnitCost'] }, constants: { status: 'sellable' }, reasons: { Allocated: 'Pier reserves from on-hand itself.', Available: 'Pier works out available stock itself.', Batch: TRACKING, 'Batch/Serial': TRACKING } },
