@@ -13,15 +13,16 @@ type PurchaseSupplyReview = { poId: string; date: string; remaining: Map<string,
 export function backorderDates(c: Context, review?: PurchaseSupplyReview) {
   const today = c.now.slice(0, 10);
   const supply = c.s.purchaseOrders.filter(po => po.status === 'committed' && !po.dropshipId).flatMap(po => po.lines.map((line: any) => {
-    const reviewed = review?.poId === po.id ? review.remaining.get(line.id) : undefined;
-    const split = po.shortShipSource || po.shortShipReview?.approval && po.shortShipReview.lines.some((entry: any) => entry.poLineId === line.id && entry.short !== '0');
+    const reviewed = review?.poId === po.id && review.remaining.has(line.id) ? review : undefined;
+    const split = po.shortShipSource || po.shortShipReview?.approval && po.shortShipReview.lines.some((entry: any) => entry.poLineId === line.id);
     return {
       poId: po.id, transferId: null as string | null, itemId: line.itemId, warehouse: line.destinationWarehouse ?? po.destinationWarehouse ?? null,
-      remaining: reviewed ?? decimal(line.quantity) - decimal(line.received),
-      date: reviewed !== undefined ? review!.date : po.confirmation?.promiseDate || (split ? po.promiseDate : afterDays(c.now, line.terms?.leadDays ?? 0)),
+      remaining: reviewed?.remaining.get(line.id) ?? decimal(line.quantity) - decimal(line.received),
+      date: reviewed?.date ?? (po.confirmation?.promiseDate || (split ? po.promiseDate : afterDays(c.now, line.terms?.leadDays ?? 0))),
       confirmed: !!po.confirmation,
+      basis: po.confirmation ? 'supplier confirmed' : po.shortShipSource ? 'follow-on PO delivery date' : reviewed || split ? 'reviewed PO delivery date' : 'PO date from supplier lead time',
     };
-  })).concat(c.s.transfers.filter(t => t.status === 'transit' && t.expectedDate).map(t => ({ poId: null as any, transferId: t.id, itemId: t.itemId, warehouse: c.s.locations.find(l => l.id === t.toLocationId)?.warehouse || null, remaining: decimal(t.quantity) - decimal(t.received ?? '0'), date: t.expectedDate, confirmed: true }))).filter(l => l.remaining > 0n).sort((a, b) => a.date.localeCompare(b.date) || String(a.poId ?? a.transferId).localeCompare(String(b.poId ?? b.transferId)));
+  })).concat(c.s.transfers.filter(t => t.status === 'transit' && t.expectedDate).map(t => ({ poId: null as any, transferId: t.id, itemId: t.itemId, warehouse: c.s.locations.find(l => l.id === t.toLocationId)?.warehouse || null, remaining: decimal(t.quantity) - decimal(t.received ?? '0'), date: t.expectedDate, confirmed: true, basis: 'reviewed transfer arrival' }))).filter(l => l.remaining > 0n).sort((a, b) => a.date.localeCompare(b.date) || String(a.poId ?? a.transferId).localeCompare(String(b.poId ?? b.transferId)));
   const safetyDeficits = new Map<string, bigint>(), safetyWithheld = new Map<string, bigint>();
   const safety = (itemId: string, warehouse: string | null) => warehouse ? decimal(effectivePolicy(c, itemId, warehouse).policy?.safetyStock ?? '0') : 0n;
   for (const inbound of supply) {
@@ -47,13 +48,13 @@ export function backorderDates(c: Context, review?: PurchaseSupplyReview) {
       const sources: { poId: string | null; transferId?: string | null; quantity: string; date: string | null; confirmed: boolean; basis: string }[] = [];
       for (const inbound of supply) {
         if (need <= 0n) break;
-        if (inbound.itemId !== line.itemId || (warehouse && inbound.warehouse && inbound.warehouse !== warehouse)) continue;
+        if (inbound.itemId !== line.itemId || (warehouse && (review || inbound.warehouse) && inbound.warehouse !== warehouse)) continue;
         const used = min(need, inbound.remaining);
         if (used <= 0n) continue;
         inbound.remaining -= used; need -= used;
         const date = inbound.date < today ? today : inbound.date;
         expectedDate = latest(expectedDate, date); estimated ||= !inbound.confirmed;
-        sources.push({ poId: inbound.poId, transferId: inbound.transferId, quantity: format(used), date, confirmed: inbound.confirmed, basis: inbound.transferId ? 'reviewed transfer arrival' : inbound.confirmed ? 'supplier confirmed' : 'PO date from supplier lead time' });
+        sources.push({ poId: inbound.poId, transferId: inbound.transferId, quantity: format(used), date, confirmed: inbound.confirmed, basis: inbound.basis });
       }
       if (need > 0n) {
         const policy = c.s.replenishmentPolicies.find(p => p.itemId === line.itemId && p.warehouse === warehouse);

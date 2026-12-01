@@ -1,9 +1,9 @@
 import { inboundNotice } from './inbound-asn-fixture.mjs';
 
-export async function shortShipScenario({ command }, today = new Date().toISOString().slice(0, 10)) {
+export async function shortShipScenario({ command }, today = new Date().toISOString().slice(0, 10), sku = 'BM-12') {
   const day = offset => new Date(Date.parse(today) + offset * 86400000).toISOString().slice(0, 10);
-  const item = await command('item.save', { sku: 'BM-12', name: 'Blue Mug 12oz', unit: 'each', packSize: '1' });
-  const bin = await command('location.save', { name: 'A-14', warehouse: 'Columbus', kind: 'bin' });
+  const item = await command('item.save', { sku, name: 'Blue Mug 12oz', unit: 'each', packSize: '1' });
+  const bin = await command('location.save', { name: `A-14-${sku}`, warehouse: 'Columbus', kind: 'bin' });
   const supplier = await command('party.save', { name: 'Hillside Ceramics', kind: 'supplier' });
   const customer = await command('party.save', { name: 'Fernwood Market', kind: 'customer' });
   async function buy(quantity) {
@@ -22,5 +22,5 @@ export async function shortShipScenario({ command }, today = new Date().toISOStr
   const po = await buy('500');
   const upload = { poId: po.id, version: po.version, x12: inboundNotice(po.reference, [{ ...item, quantity: '480' }]),
     senderId: 'SUPPLIER', receiverId: 'PIER', promiseDate: day(12) };
-  return { po, upload, item, bin, customer, covered, risk };
+  return { po, upload, item, bin, supplier, customer, covered, risk };
 }

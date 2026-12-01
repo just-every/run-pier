@@ -1,4 +1,5 @@
 import { authenticatorCode } from './api/strong-auth-fixture.mjs';
+import { shortShipScenario } from './api/purchase-short-ship-fixture.mjs';
 // Full public-command portability proof. Runs sequential fresh installations;
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
@@ -390,6 +391,10 @@ try {
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
   await running.cmd('order.reserve', { orderId: order.id });
+  const shortShip = await shortShipScenario({ command: (type, payload) => running.cmd(type, payload) });
+  const reviewed = await running.cmd('po.shortShip.prepare', shortShip.upload);
+  const approved = await running.cmd('po.shortShip.approve', { poId: reviewed.id, version: reviewed.version,
+    reviewId: reviewed.shortShipReview.id, confirm: true });
   const before=await(await running.request('/api/pier/export')).json();
   const oldSession = running.sessionCookie();
   assert.ok(before.importJournal.jobs.length > 0);
@@ -441,6 +446,12 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  const restoredShortShip = after.purchaseOrders.find(po => po.id === approved.id);
+  const followOnId = approved.shortShipReview.approval.poId;
+  assert.equal(restoredShortShip.shortShipReview.originalX12, shortShip.upload.x12);
+  assert.deepEqual(restoredShortShip.shortShipReview, approved.shortShipReview);
+  assert.deepEqual(after.purchaseOrders.find(po => po.id === followOnId),
+    before.purchaseOrders.find(po => po.id === followOnId));
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

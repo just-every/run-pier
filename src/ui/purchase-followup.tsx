@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ReplenishmentFollowThrough } from './replenishment-comparison';
 import { type PierState, type RecordData, type RunCommand } from './api'
 import { Amount, Facts, Field, Form, Table, text } from './controls'
@@ -9,20 +10,30 @@ import type { ShortShipReview } from '../pier/purchase-short-ship'
 function SupplierShortShip({ state, po, run, busy }: { state: PierState; po: RecordData; run: RunCommand; busy: boolean }) {
   const review: ShortShipReview | undefined = po.shortShipReview
   const source = po.shortShipSource
+  const [fileError, setFileError] = useState('')
+  const canPrepare = po.status === 'committed' && !po.dropshipId && !po.pendingSupplierChange && !review?.approval
+  const canApprove = canPrepare && po.destinationWarehouse && po.version === review?.poVersion
   return <>
     {source && <p>Follow-on for <a href={`#purchasing/${source.poId}`}>{source.reference}</a>.</p>}
-    {po.status === 'committed' && !po.dropshipId && !po.pendingSupplierChange && !review?.approval && <Form key={po.id}
+    {canPrepare && !po.destinationWarehouse && <p>Assign a receiving warehouse before reviewing a supplier shipment notice.</p>}
+    {canPrepare && po.destinationWarehouse && <Form key={po.id}
       title="Review a supplier shipment notice" submit="Compare customer promises" busy={busy}
-      note="Upload an original 004010 X12 856. The review checks quantities for items listed in the notice and uses the PO delivery date for that supply."
+      note="Upload an original 004010 X12 856 for untracked each-unit items. The review checks listed items and uses the PO delivery date for that supply."
       onSubmit={async data => {
         const file = data.get('notice') as File
-        return run('po.shortShip.prepare', { poId: po.id, version: po.version, x12: await file.text(),
+        setFileError('')
+        if (file.size > 1024 * 1024) { setFileError('Choose an X12 file up to 1 MiB.'); return false }
+        let x12: string
+        try { x12 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()) }
+        catch { setFileError('Choose an X12 file with valid UTF-8 text.'); return false }
+        return run('po.shortShip.prepare', { poId: po.id, version: po.version, x12,
           senderId: text(data, 'senderId'), receiverId: text(data, 'receiverId'), promiseDate: text(data, 'promiseDate') })
       }}>
       <Field label="X12 856 file" name="notice" type="file" accept=".x12,.edi,.txt" />
       <Field label="Supplier sender ID" name="senderId" defaultValue={review?.notice.senderId} />
       <Field label="Pier receiver ID" name="receiverId" defaultValue={review?.notice.receiverId} />
       <Field label="Follow-on delivery date" name="promiseDate" type="date" defaultValue={review?.promiseDate} />
+      {fileError && <p role="alert">{fileError}</p>}
     </Form>}
     {review && <section className="panel" aria-label="Supplier short-shipment review">
       <h3>Supplier short-shipment review</h3>
@@ -36,15 +47,15 @@ function SupplierShortShip({ state, po, run, busy }: { state: PierState; po: Rec
         <tr key={line.poLineId}><td><ItemName state={state} id={line.itemId} /></td><td>{line.expected}</td><td>{line.noticed}</td><td>{line.alreadyReceived}</td><td>{line.short}</td><td><Amount value={line.price} /></td></tr>
       )}</Table>
       <h4>Open customer promises</h4>
-      {review.promises.length ? <Table headings={['Order', 'Item', 'Promise', 'Open units', 'Reserved stock', 'Units at risk before → after', 'Coverage']} numeric={[3, 4]}>{review.promises.map(promise =>
+      {review.promises.length ? <Table headings={['Order', 'Item', 'Promise', 'Open units', 'Reserved stock', 'Units at risk before → after notice', 'Coverage']} numeric={[3, 4]}>{review.promises.map(promise =>
         <tr key={promise.orderLineId}><td>{promise.reference}</td><td><ItemName state={state} id={promise.itemId} /></td><td>{promise.promiseDate ? day(promise.promiseDate) : 'No date'}</td><td>{promise.outstanding}</td><td>{promise.reserved}</td><td>{promise.previouslyAtRisk} → {promise.atRisk}</td><td>{{ stock: 'Covered by reserved stock', risk: 'At risk', inbound: 'Expected from inbound supply' }[promise.status]}</td></tr>
       )}</Table> : <p>No open customer lines match the notice.</p>}
       {review.approval ? <p>Approved follow-on <a href={`#purchasing/${review.approval.poId}`}>{review.approval.reference}</a> · due {day(review.promiseDate)}.</p>
-        : review.purchase && !po.pendingSupplierChange ? <Form key={review.id} title="Approve the dated follow-on" submit="Approve and commit follow-on PO" busy={busy}
-          note={`Total approved spend is USD ${money(review.purchase.spend)}, with zero freight, duty and tax. Approval moves only the shortfall off the original PO and commits a separate PO. Supplier sending requires separate approval.`}
-          onSubmit={data => run('po.shortShip.approve', { poId: po.id, version: po.version, reviewId: review.id, confirm: data.get('confirm') === 'on' })}>
+        : review.purchase && canApprove ? <Form key={review.id} title="Approve the dated follow-on" submit="Approve and commit follow-on PO" busy={busy}
+          note={`The revised original totals USD ${money(review.purchase.revisedSpend)}. The separate follow-on totals USD ${money(review.purchase.spend)}, with zero freight, duty and tax. Supplier sending requires separate approval.`}
+          onSubmit={data => run('po.shortShip.approve', { poId: po.id, version: review.poVersion, reviewId: review.id, confirm: data.get('confirm') === 'on' })}>
           <label className="check"><input name="confirm" type="checkbox" required />Approve this exact purchase and reduce the original PO by the shortfall</label>
-        </Form> : !review.purchase && <p>This notice has no shortfall to buy.</p>}
+        </Form> : review.purchase ? <p>The purchase changed since this review. Prepare a new review before approving the follow-on.</p> : <p>This notice has no shortfall to buy.</p>}
     </section>}
   </>
 }
