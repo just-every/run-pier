@@ -16,6 +16,58 @@ const pickup = h => h.command('carrier.save', { name: 'Warehouse pickup', wareho
 const order = (h, party, lines) => h.command('order.create', { customerId: party.id, warehouse: 'Wave warehouse', lines: lines.map(([item, quantity]) => ({ itemId: item.id, quantity, price: '3' })) });
 const measure = (h, payload, carton = 1) => h.command('pack.measure', { ...payload, carton, weight: '1', length: '8', width: '6', height: '4' });
 
+test('a cycle count holds only its bin until a matching physical recount', async t => {
+  const h = await installation(); t.after(() => h.close());
+  const warehouse = 'Wave warehouse';
+  const held = await h.command('location.save', { name: 'A-01', kind: 'bin', warehouse });
+  const open = await h.command('location.save', { name: 'B-01', kind: 'bin', warehouse });
+  const target = await h.command('location.save', { name: 'C-01', kind: 'bin', warehouse });
+  const transit = await h.command('location.save', { name: 'Transfer truck', kind: 'transit', warehouse });
+  const item = await stock(h, [held, open], [4, 6]);
+  const party = await customer(h), carrier = await pickup(h);
+  const so = await order(h, party, [[item, '5']]);
+  const wave = await h.command('wave.release', { carrierId: carrier.id, orderIds: [so.id] });
+  const pick = bin => ({ waveId: wave.id, lineId: wave.lines.find(line => line.locationId === bin.id).id, binCode: bin.name, itemCode: item.barcode });
+  const send = (from, to) => ({ itemId: item.id, fromLocationId: from.id, toLocationId: to.id, transitLocationId: transit.id, quantity: '1', reason: 'Bin replenishment' });
+  const inbound = await h.command('transfer.send', send(open, held));
+  const record = (count, lines, reason, opts) => h.command('count.record', { countId: count.id, version: count.version, lines, reason }, opts);
+  const captured = await h.command('count.capture', { locationId: held.id });
+  const discrepancy = await record(captured, captured.lines.map(line => ({ ...line, quantity: '3' })), 'First shelf count');
+  assert.equal(discrepancy.awaitingRecount, true);
+
+  const snapshot = async () => {
+    const state = await h.state();
+    const { commands } = await (await h.request('/api/pier/export')).json();
+    return { version: state.version, movements: state.movements, waves: state.waves, transfers: state.transfers, counts: state.counts, commands };
+  };
+  const before = await snapshot();
+  const pickCommandId = crypto.randomUUID();
+  const refused = await h.command('pick.scan', pick(held), { commandId: pickCommandId, error: 'BIN_AWAITING_RECOUNT' });
+  assert.match(refused.error.message, /A-01 is awaiting recount/);
+  await h.command('transfer.receive', { transferId: inbound.id }, { error: 'BIN_AWAITING_RECOUNT' });
+  await h.command('transfer.send', send(open, held), { error: 'BIN_AWAITING_RECOUNT' });
+  await h.command('count.approve', { countId: discrepancy.id, version: discrepancy.version }, { error: 'COUNT_RECOUNT' });
+  assert.deepEqual(await snapshot(), before, 'refusals leave no physical effects or successful command results');
+
+  const picked = await h.command('pick.scan', pick(open));
+  assert.equal(picked.lines.find(line => line.locationId === open.id).status, 'picked');
+  const transfer = await h.command('transfer.send', send(open, target));
+  await h.command('transfer.receive', { transferId: transfer.id });
+  const recount = await h.command('count.recount', { countId: discrepancy.id });
+  await record(recount, [], 'Incomplete recount', { error: 'COUNT_LINES' });
+  const beforeMatch = await h.state();
+  const matched = await record(recount, recount.lines.map(line => ({ ...line, quantity: '4.000000' })), 'Rechecked shelf and found the last unit');
+  assert.equal(matched.status, 'matched');
+  const afterMatch = await h.state();
+  assert.deepEqual(afterMatch.movements, beforeMatch.movements);
+  assert.equal(afterMatch.counts.find(count => count.id === discrepancy.id).resolvedByCountId, matched.id);
+  assert.equal(afterMatch.counts.find(count => count.id === discrepancy.id).awaitingRecount, false);
+  await h.command('pick.scan', pick(held), { commandId: pickCommandId });
+  await h.command('transfer.receive', { transferId: inbound.id });
+  await h.command('transfer.send', { ...send(held, target), quantity: '0.5' });
+  await h.invariant();
+});
+
 test('zone picks retain separate contributions and merge only the completed order tote at pack', async t => {
   const h = await installation(); t.after(() => h.close());
   const bins = [];

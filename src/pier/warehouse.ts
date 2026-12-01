@@ -14,6 +14,7 @@ import {
   positions,
   type Context,
   type Row,
+  type State,
 } from "./model";
 import {
   sha256,
@@ -23,6 +24,37 @@ const binMovements = (c: Context, locationId: string) =>
   c.s.movements.filter((movement) => movement.locationId === locationId);
 const binFrontier = (c: Context, locationId: string) =>
   sha256(canonicalJson(binMovements(c, locationId)));
+const recountHold = (s: State, locationId: string) =>
+  s.counts.find((count) => count.locationId === locationId && count.awaitingRecount);
+const countLineKey = (line: { itemId: string; status: string }) =>
+  line.itemId + ":" + line.status;
+
+export function enforceRecountHolds(c: Context, before: State, type: string, payload: any) {
+  const pick = type === "pick.scan" || type === "pick.short"
+    ? before.waves.find((wave) => wave.id === payload.waveId)?.lines.find((line: Row) => line.id === payload.lineId)
+    : undefined;
+  const destination = type === "transfer.send" ? payload.toLocationId : undefined;
+  for (const hold of before.counts.filter((count) => count.awaitingRecount)) {
+    const { locationId } = hold;
+    // Only the count that resolves this hold may post its reviewed adjustment.
+    const resolvedBy = c.s.counts.find((count) => count.id === hold.id)?.resolvedByCountId;
+    const movements = binMovements(c, locationId).filter((movement) => !resolvedBy || movement.documentId !== resolvedBy);
+    const previous = before.movements.filter((movement) => movement.locationId === locationId);
+    if (pick?.locationId === locationId || destination === locationId ||
+        canonicalJson(previous) !== canonicalJson(movements)) {
+      const bin = get(before, "locations", locationId);
+      fail("BIN_AWAITING_RECOUNT", `Bin ${bin.name} is awaiting recount. Complete the recount in Counts before picking or moving stock here.`, { locationId, countId: hold.id });
+    }
+  }
+}
+
+function resolveRecount(hold: Row, count: Row) {
+  hold.awaitingRecount = false;
+  hold.resolvedByCountId = count.id;
+  hold.status = "recounted";
+  hold.version++;
+}
+
 export function countView(c: Context, count: Row) {
   const current = binMovements(c, count.locationId);
   return {
@@ -143,11 +175,12 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
     return t;
   }
   if (type === "count.capture" || type === "count.recount") {
-    const locationId =
-      type === "count.recount"
-        ? get(c.s, "counts", p.countId).locationId
-        : p.locationId;
+    const prior = type === "count.recount" ? get(c.s, "counts", p.countId) : undefined;
+    const locationId = prior ? prior.locationId : p.locationId;
     get(c.s, "locations", locationId);
+    const hold = recountHold(c.s, locationId);
+    if (hold && (!prior || (prior.id !== hold.id && prior.recountOf !== hold.id)))
+      fail("COUNT_RECOUNT", "Capture a recount from the count that put this bin on hold.", { countId: hold.id });
     const lines = positions(c.s)
       .filter((x) => x.locationId === locationId)
       .map((x) => ({
@@ -156,6 +189,14 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
         expected: x.quantity,
         quantity: x.quantity,
       }));
+    // An unexpected position must be physically checked again, even when it
+    // has no movement history from which to appear in the new snapshot.
+    if (hold && prior) {
+      for (const line of [...hold.lines, ...prior.lines]) {
+        if (!lines.some((current) => countLineKey(current) === countLineKey(line)))
+          lines.push({ itemId: line.itemId, status: line.status, expected: "0", quantity: "0" });
+      }
+    }
     return row(c, "counts", {
       locationId,
       frontier: binFrontier(c, locationId),
@@ -164,17 +205,22 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
       lines,
       status: "captured",
       reason: "",
-      supersedes: p.countId ?? null,
+      supersedes: prior?.id ?? null,
+      ...(hold ? { recountOf: hold.id } : {}),
     });
   }
   const count = get(c.s, "counts", p.countId);
   fresh(count, p.version);
-  if (count.status === "posted") fail("COUNT_STATE", "Count already posted.");
+  if (["posted", "matched", "recounted"].includes(count.status))
+    fail("COUNT_STATE", "This count is already closed.");
+  const hold = recountHold(c.s, count.locationId);
+  if ((hold && count.recountOf !== hold.id) || (count.recountOf && !hold))
+    fail("COUNT_RECOUNT", "Use the bin’s active recount to record or approve quantities.", { countId: hold?.id });
   if (type === "count.record") {
     if (!Array.isArray(p.lines))
       fail("LINES", "Physical count lines are required.");
     const seen = new Set();
-    count.lines = p.lines.map((l: any) => {
+    const lines = p.lines.map((l: any) => {
       get(c.s, "items", l.itemId);
       if (
         !["sellable", "quarantine", "transit"].includes(l.status) ||
@@ -197,9 +243,21 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
         quantity: format(decimal(l.quantity)),
       };
     });
+    if (hold && count.lines.some((line: any) => !seen.has(countLineKey(line))))
+      fail("COUNT_LINES", "Record every position on the recount, including zero quantities.");
+    if (hold && binFrontier(c, count.locationId) !== count.frontier)
+      fail("COUNT_FRONTIER", "Movements changed this bin. Capture a fresh recount.");
+    count.lines = lines;
     count.reason = text(p.reason);
     count.status = "review";
     count.version++;
+    const variance = lines.some((line: any) => decimal(line.quantity) !== decimal(line.expected));
+    if (hold && !variance) {
+      count.status = "matched";
+      resolveRecount(hold, count);
+    } else if (!hold && variance && get(c.s, "locations", count.locationId).kind === "bin") {
+      count.awaitingRecount = true;
+    }
     return count;
   }
   if (count.status !== "review")
@@ -238,5 +296,6 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   count.approval = { actorId: c.actor.id, version: count.version, at: c.now };
   count.status = "posted";
   count.version++;
+  if (hold) resolveRecount(hold, count);
   return count;
 }
