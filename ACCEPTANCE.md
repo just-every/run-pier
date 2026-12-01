@@ -8,10 +8,10 @@ The primary journey: an owner moves stock, parties and open orders in from the i
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 30 | 59 | 2 | 91 |
+| Core | 29 | 60 | 2 | 91 |
 | Agent surface | 0 | 0 | 7 | 7 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 30 | 59 | 9 | 98 |
+| Full target | 29 | 60 | 9 | 98 |
 
 Judged from the code and tests at commit `16621913112a7ac4888f34324a047f41a554679a` (29 October 2026). CAT-003 is revalidated on the exact final sx-pier-c-f26 candidate, whose full SHA accompanies its recorded Verify and handoff. Earlier status judgments are preserved. Field proof register: 8 rows; 0 passed, 0 failed, 8 not run.
 
@@ -691,16 +691,17 @@ Core · target · **partial**
 
 #### BUY-004 — Three-way matching and supplier performance
 
-Core · target · **done**
+Core · target · **partial**
 
-**Requirement.** Purchasing staff match POs, receipts, supplier invoices and bills of lading by item, unit, quantity, price, freight and tax. Tolerances route discrepancies for approval before accounting posting. Scorecards use actual confirmed versus received dates, fill rate, defects and price changes, retaining exclusions and source documents rather than model-invented ratings. Scorecard measures, source matching and freight and tax accounting are defined in [the contract mechanism notes](docs/contract/mechanism.md#buy-004).
+**Requirement.** Purchasing staff match POs, receipts, supplier invoices and bills of lading by item, unit, quantity, price, freight and tax. Tolerances route discrepancies for approval before accounting posting. Before approving an invoice, a buyer with purchasing cost access can record the supplier's credit memo for unreceived units and release the receipt-backed balance to Pantry, keeping the original invoice, credit and receipt evidence. Scorecards use actual confirmed versus received dates, fill rate, defects and price changes, retaining exclusions and source documents rather than model-invented ratings. Scorecard measures, source matching and freight and tax accounting are defined in [the contract mechanism notes](docs/contract/mechanism.md#buy-004).
 
 **Acceptance.**
 1. Attach an invoice/BOL with a wrong pack and freight line, compare against a partial receipt and PO, resolve the discrepancy and post only the approved bill.
 2. Scorecards reproduce supplier on-time, fill, defect and price-change measures from the same receipts and inspections.
+3. In Books, review an invoice for 500 units at $4.20 with 480 received. Record the $84 supplier credit and read back one $2,016 open payable in local Pantry. The original invoice and receipt survive, and replay creates no duplicate.
 
-**Evidence.** `src/pier/books/supplier-bills.ts`; `src/pier/books/supplier-charges.ts`; `src/pier/books/supplier-bill-documents.ts`; `src/pier/supplier-inspections.ts`; `src/pier/supplier-performance.ts`; `src/pier/purchasing.ts`; `src/pier/floor/receiving.ts`; `src/ui/books/supplier-bills.tsx`; `src/ui/books/supplier-bill-documents.tsx`; `src/ui/purchasing.tsx`; `tests/api/books.test.mjs`; `tests/api/books-landed.test.mjs`; `tests/api/supplier-bill-documents.test.mjs`; `tests/api/supplier-performance.test.mjs`; `tests/browser/supplier-bills.spec.ts`
-**Gap.** None.
+**Evidence.** `src/pier/books/supplier-bills.ts`; `src/pier/books/supplier-charges.ts`; `src/pier/books/supplier-bill-documents.ts`; `src/pier/supplier-inspections.ts`; `src/pier/supplier-performance.ts`; `src/pier/purchasing.ts`; `src/pier/floor/receiving.ts`; `src/ui/books/supplier-bills.tsx`; `src/ui/books/supplier-bill-documents.tsx`; `src/ui/purchasing.tsx`; `tests/api/books.test.mjs`; `tests/api/books-landed.test.mjs`; `tests/api/supplier-bill-credit.test.mjs`; `tests/api/supplier-bill-documents.test.mjs`; `tests/api/supplier-performance.test.mjs`; `tests/browser/supplier-bills.spec.ts`; `tests/portable.mjs`
+**Gap.** The shortfall-credit journey still needs a recorded $2,016 payable readback against the pinned local Pantry.
 
 #### BUY-005 — Reorder-point list and suggested quantities
 

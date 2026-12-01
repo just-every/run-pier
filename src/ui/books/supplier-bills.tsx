@@ -45,17 +45,29 @@ function SupplierBillEditor({ state, run, busy, bill, initialPoId, close }: Prop
 function SupplierBillMatch({ state, bill }: Pick<Props, 'state'> & { bill: RecordData }) {
   if (!bill.match) return <Empty>Reload records to review the current receipt evidence.</Empty>
   return <>
-    <Facts values={[{ label: 'Invoice total USD', value: <Amount value={bill.total} /> }, { label: 'Quantity tolerance', value: `${bill.quantityTolerancePercent}%` }, { label: 'Price tolerance', value: `${bill.priceTolerancePercent}%` }, { label: 'Freight billed / PO expected USD', value: `${bill.match.charges.freight.billed} / ${bill.match.charges.freight.purchaseOrder} (${bill.match.charges.freight.priorApproved} on earlier approved invoices)` }, { label: 'Tax billed / PO expected USD', value: `${bill.match.charges.tax.billed} / ${bill.match.charges.tax.purchaseOrder} (${bill.match.charges.tax.priorApproved} on earlier approved invoices)` }, { label: 'Receipt state', value: bill.received ? 'Fully matched to receipts' : 'Awaiting receipt quantities' }]} />
+    <Facts values={[
+      { label: 'Invoice total USD', value: <Amount value={bill.total} /> },
+      ...(bill.shortfallCredit ? [{ label: 'Released payable USD', value: <Amount value={bill.shortfallCredit.payableTotal} /> }] : []),
+      { label: 'Quantity tolerance', value: `${bill.quantityTolerancePercent}%` },
+      { label: 'Price tolerance', value: `${bill.priceTolerancePercent}%` },
+      { label: 'Freight billed / PO expected USD', value: `${bill.match.charges.freight.billed} / ${bill.match.charges.freight.purchaseOrder} (${bill.match.charges.freight.priorApproved} on earlier approved invoices)` },
+      { label: 'Tax billed / PO expected USD', value: `${bill.match.charges.tax.billed} / ${bill.match.charges.tax.purchaseOrder} (${bill.match.charges.tax.priorApproved} on earlier approved invoices)` },
+      { label: 'Receipt state', value: bill.received ? 'Fully matched to receipts' : 'Awaiting receipt quantities' },
+    ]} />
     <Table headings={['Item', 'Ordered / prior billed', 'Received / matched', 'Billed', 'PO / invoice price USD', 'Differences']} numeric={[1, 2, 3]}>{bill.match.lines.map((line: any) => <tr key={line.poLineId}>
-      <td>{itemLabel(state, line.itemId)}</td><td>{line.orderedQuantity} ordered<small>{line.previouslyBilledQuantity} on earlier approved invoices</small></td><td>{line.receivedQuantity} received<small>{line.matchedReceiptQuantity} allocated to this invoice</small></td><td>{line.billedQuantity}</td><td><Amount value={line.poUnitPrice} /> / <Amount value={line.unitPrice} /><small>Receipt prices: {line.receiptPrices.length ? [...new Set<string>(line.receiptPrices.map((receipt: any) => `${receipt.unitPrice} USD`))].join(', ') : 'No unused receipt'}</small></td>
+      <td>{itemLabel(state, line.itemId)}</td><td>{line.orderedQuantity} ordered<small>{line.previouslyBilledQuantity} payable on earlier invoices</small></td><td>{line.receivedQuantity} received<small>{line.matchedReceiptQuantity} allocated to this invoice</small></td><td>{line.billedQuantity}{line.creditedQuantity !== '0' && <small>{line.creditedQuantity} credited · {line.payableQuantity} payable</small>}</td><td><Amount value={line.poUnitPrice} /> / <Amount value={line.unitPrice} /><small>Receipt prices: {line.receiptPrices.length ? [...new Set<string>(line.receiptPrices.map((receipt: any) => `${receipt.unitPrice} USD`))].join(', ') : 'No unused receipt'}</small></td>
       <td>{!line.differences.length ? 'Exact match' : line.differences.map((difference: any, i: number) => <p key={i}>{difference.message} <Badge>{difference.withinTolerance ? 'Within tolerance' : 'Outside tolerance'}</Badge></p>)}{!line.quantityWithinTolerance && !line.receiptAllocations.length && <p>No unused posted receipt supports this invoice line.</p>}</td>
     </tr>)}</Table>
     {bill.match.differences.filter((difference: any) => ['freightPurchaseOrder', 'taxPurchaseOrder'].includes(difference.kind)).map((difference: any, i: number) => <p key={i}>{difference.message} <Badge>{difference.withinTolerance ? 'Within tolerance' : 'Outside tolerance'}</Badge></p>)}
     <BillDocumentReview bill={bill} state={state} />
+    {bill.shortfallCredit && <details>
+      <summary>Credit memo {bill.shortfallCredit.reference} · <Amount value={bill.shortfallCredit.amount} /> USD</summary>
+      <p>{bill.shortfallCredit.evidence}</p>
+    </details>}
     {bill.holdReason && <p><strong>Held:</strong> {bill.holdReason}</p>}
     {bill.approval && <p className="muted">Approved {day(bill.approval.at)} by {state.actor.id === bill.approval.actorId ? 'you' : bill.approval.actorId}. The approval retains the exact invoice and evidence reviewed. Current receipt matching above follows later receipts and reversals.</p>}
     {bill.books?.billId && <p><PantryPaymentLink state={state} />. Find {records(state, 'bookJobs').find(job => job.kind === 'bill' && job.sourceId === bill.id)?.reference} under Bills; record payment under Payments, then Sync now in Pier.</p>}
-    {bill.books && <p>Pantry: {words(bill.books.status)}{bill.books.billId ? ` · ${bill.books.billId}` : ''}. Paid <Amount value={bill.books.paid} unknown="Not checked" /> USD · Open <Amount value={bill.books.open} unknown="Not checked" /> USD.</p>}
+    {bill.books && (state.actor.role === 'owner' ? <p>Pantry: {words(bill.books.status)}{bill.books.billId ? ` · ${bill.books.billId}` : ''}. Paid <Amount value={bill.books.paid} unknown="Not checked" /> USD · Open <Amount value={bill.books.open} unknown="Not checked" /> USD.</p> : <p>Pantry: {words(bill.books.status)}</p>)}
   </>
 }
 
@@ -72,14 +84,31 @@ export function SupplierBills(props: Props) {
   const mutable = bill && ['review', 'held'].includes(bill.status)
   return <>
     <section className="panel" id="supplier-invoices"><div className="page-title"><div><h2>Supplier invoices</h2><p className="muted">Match the invoice to its committed PO and posted goods receipts before approving the payable. Receipt matching and supplier payment are separate states.</p></div>{preparer && <button disabled={busy} onClick={() => setEditing({})}>Record supplier invoice</button>}</div>
-      {!rows.length ? <Empty>No supplier invoices recorded.</Empty> : <Table headings={['Supplier invoice', 'Purchase order', 'Total USD', 'Review', 'Receipt / payment', '']} numeric={[2]}>{rows.map(row => <tr key={row.id}><td>{row.reference}<small>{label(records(state, 'parties'), row.supplierId)} · {day(row.date)}</small></td><td><a href={`#purchasing/${encodeURIComponent(row.poId)}`}>{label(records(state, 'purchaseOrders'), row.poId)}</a></td><td><Amount value={row.total} /></td><td><Badge>{words(row.status)}</Badge></td><td>{row.status === 'paid' ? 'Paid' : row.books?.readyToPay && ['posted', 'reconciled'].includes(row.books.status) ? 'Ready to pay in Pantry' : row.readyToPay ? 'Matched · awaiting Pantry' : row.received ? 'Receipt matched' : 'Awaiting receipt quantities'}</td><td><button disabled={busy} onClick={() => { setSelected(row.id); setHolding(false) }}>Review invoice</button></td></tr>)}</Table>}
+      {!rows.length ? <Empty>No supplier invoices recorded.</Empty> : <Table headings={['Supplier invoice', 'Purchase order', 'Invoice total USD', 'Review', 'Receipt / payment', '']} numeric={[2]}>{rows.map(row => <tr key={row.id}>
+        <td>{row.reference}<small>{label(records(state, 'parties'), row.supplierId)} · {day(row.date)}</small></td>
+        <td><a href={`#purchasing/${encodeURIComponent(row.poId)}`}>{label(records(state, 'purchaseOrders'), row.poId)}</a></td>
+        <td><Amount value={row.total} />{row.shortfallCredit && <small><Amount value={row.shortfallCredit.payableTotal} /> payable</small>}</td>
+        <td><Badge>{words(row.status)}</Badge></td>
+        <td>{row.status === 'paid' ? 'Paid' : row.readyToPay && row.books?.readyToPay && ['posted', 'reconciled'].includes(row.books.status) ? 'Ready to pay in Pantry' : row.readyToPay ? 'Matched · awaiting Pantry' : row.received ? 'Receipt matched' : 'Awaiting receipt quantities'}</td>
+        <td><button disabled={busy} onClick={() => { setSelected(row.id); setHolding(false) }}>Review invoice</button></td>
+      </tr>)}</Table>}
     </section>
     {editing && <SupplierBillEditor key={`${editing.bill?.id ?? 'new'}-${editing.bill?.version ?? 0}`} {...props} bill={editing.bill} initialPoId={poId} close={() => setEditing(null)} />}
     {bill && <section className="panel" id={`document-${bill.id}`}><h2>Match supplier invoice {bill.reference}</h2><SupplierBillMatch state={state} bill={bill} />
       <div className="actions">{mutable && preparer && <button disabled={busy} onClick={() => setEditing({ bill })}>Revise invoice or tolerances</button>}{mutable && buyer && <><button className="primary" disabled={busy || !bill.match?.withinTolerance} onClick={() => void run('supplierBill.approve', { id: bill.id, version: bill.version, receiptEvidence: bill.match.receiptEvidence })}>Approve exact invoice and differences</button><button disabled={busy} onClick={() => setHolding(true)}>Hold invoice</button></>}<button disabled={busy} onClick={() => { setSelected(''); setHolding(false) }}>Close review</button></div>
       {mutable && !buyer && <p className="muted">A buyer or owner approves or holds this invoice.</p>}
-      {mutable && !bill.match?.withinTolerance && <p>Resolve source-document differences first. Receipt and price differences must fit the explicitly reviewed tolerances, and every line needs unused receipt evidence.</p>}
+      {mutable && !bill.match?.withinTolerance && !bill.creditOffer && <p>Resolve source-document differences first. Receipt and price differences must fit the explicitly reviewed tolerances, and every line needs unused receipt evidence.</p>}
     </section>}
+    {bill && mutable && buyer && bill.creditOffer && !holding && <Form key={`${bill.id}:${bill.version}:${bill.match.receiptEvidence}`} title={`Release matched payable for ${bill.reference}`} submit="Record credit and release payable" busy={busy} onSubmit={data => run('supplierBill.releaseWithCredit', {
+      id: bill.id, version: bill.version, receiptEvidence: bill.match.receiptEvidence,
+      reference: text(data, 'reference'), amount: text(data, 'amount'), evidence: text(data, 'evidence'),
+    })} note="Use the supplier’s credit memo for the unreceived units shown here. If the invoice or receipt evidence changes, review it and re-enter the memo. Pier sends the released balance when Pantry is connected.">
+      <Facts values={[{ label: 'Credit required USD', value: <Amount value={bill.creditOffer.amount} /> }, { label: 'Payable to release USD', value: <Amount value={bill.creditOffer.payableTotal} /> }]} />
+      <ul>{bill.creditOffer.lines.map((line: any) => <li key={line.poLineId}>{itemLabel(state, line.itemId)} · {line.quantity} unreceived · <Amount value={line.amount} /> USD</li>)}</ul>
+      <Field label="Supplier credit memo reference" name="reference" disabled={busy} maxLength={2000} />
+      <Field label="Credit memo amount (USD)" name="amount" inputMode="decimal" disabled={busy} />
+      <label className="field"><span>Credit memo evidence</span><textarea name="evidence" required disabled={busy} maxLength={2000} /></label>
+    </Form>}
     {bill && mutable && buyer && holding && <Form title={`Hold invoice ${bill.reference}`} submit="Hold invoice" secondary busy={busy} onSubmit={async data => { if (await run('supplierBill.hold', { id: bill.id, version: bill.version, reason: text(data, 'reason') })) setHolding(false) }}><Field label="Hold reason" name="reason" disabled={busy} maxLength={2000} /><button type="button" disabled={busy} onClick={() => setHolding(false)}>Cancel</button></Form>}
   </>
 }

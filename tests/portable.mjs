@@ -229,7 +229,7 @@ try {
   });
   await running.cmd("po.approve", { poId: po.id, version: po.version });
   await running.cmd("po.commit", { poId: po.id, version: po.version });
-  await running.cmd("receipt.create", {
+  const receipt = await running.cmd("receipt.create", {
     poId: po.id,
     supplierReference: "Source receipt",
     lines: [
@@ -240,6 +240,16 @@ try {
         cost: "0.1",
       },
     ],
+  });
+  const supplierBill = await running.cmd('supplierBill.save', {
+    poId: po.id, reference: 'Portable supplier invoice', date: '2026-11-01',
+    quantityTolerancePercent: '0', priceTolerancePercent: '0',
+    lines: [{ poLineId: po.lines[0].id, quantity: '0.3', unitPrice: '0.1' }],
+    documents: { invoice: { reference: 'Portable supplier invoice', original: 'Invoice for 0.3 units', lines: [{ poLineId: po.lines[0].id, quantity: '0.3', packSize: '1', unit: 'each' }] } },
+  });
+  await running.cmd('supplierBill.releaseWithCredit', {
+    id: supplierBill.id, version: supplierBill.version, receiptEvidence: supplierBill.match.receiptEvidence,
+    reference: 'Portable supplier credit', amount: '0.02', evidence: 'Credit for 0.2 undelivered units',
   });
   const customer = await running.cmd("party.save", {
     name: "Restore customer",
@@ -514,6 +524,11 @@ try {
   const restoredFreightPdf = await running.request(freightPath);
   assert.equal(restoredFreightPdf.status, 200);
   assert.deepEqual(await restoredFreightPdf.arrayBuffer(), freightPdf, 'the restored quote retains the same pre-pickup BOL');
+  const restoredBill = after.supplierBills.find(row => row.id === supplierBill.id);
+  assert.equal(restoredBill.documents.invoice.original, 'Invoice for 0.3 units');
+  assert.equal(restoredBill.shortfallCredit.evidence, 'Credit for 0.2 undelivered units');
+  assert.equal(restoredBill.shortfallCredit.payableTotal, '0.010000000000');
+  assert.equal(restoredBill.approval.match.lines[0].receiptAllocations[0].receiptId, receipt.id);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,
