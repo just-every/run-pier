@@ -1425,14 +1425,19 @@ test('warehouse stocktakes freeze only their scope, retain blind counts and zone
   await h.command('receipt.create', { poId: po.id, supplierReference: 'synthetic-pier-22', lines: [{ poLineId: po.lines[0].id, locationId: bins[0].id, quantity: '1', cost: '0.25' }] });
   take = await h.command('stocktake.start', { warehouse: 'Count warehouse', zones: ['Keep'], frozen: false, quantityThreshold: '100', valueThreshold: '100', reason: 'Live frontier count' });
   take = await h.command('stocktake.zone', { stocktakeId: take.id, version: take.version, zone: 'Keep', uncounted: 'unchanged', assignedTo: state.actor.id });
-  const liveRecord = () => h.command('stocktake.record', { stocktakeId: take.id, version: take.version, locationId: bins[19].id, binCode: bins[19].name, lines: [{ itemCode: b.item.barcode, status: 'sellable', quantity: '10' }], reason: 'Fresh physical observation' });
+  const liveRecord = () => h.command('stocktake.record', { stocktakeId: take.id, version: take.version, locationId: bins[19].id, binCode: bins[19].name, lines: [{ itemCode: b.item.barcode, status: 'sellable', quantity: '12' }], reason: 'Fresh physical observation' });
+  const liveCost = () => h.command('stocktake.valueGain', { stocktakeId: take.id, version: take.version, locationId: bins[19].id, itemId: b.item.id, status: 'sellable', unitCost: '0.25', reference: 'Delivery invoice' });
   take = await liveRecord();
+  take = await liveCost();
+  assert.equal(take.preview[0].valueCents, '50');
   await h.command('receipt.create', { poId: po.id, supplierReference: 'synthetic-pier-23', lines: [{ poLineId: po.lines[0].id, locationId: bins[19].id, quantity: '1', cost: '0.25' }] });
   await h.command('stocktake.approve', { stocktakeId: take.id, version: take.version }, { error: 'COUNT_FRONTIER' });
   take = await liveRecord();
   assert.equal(take.bins[0].history.filter(h => h.stale).length, 1);
+  assert.equal(take.preview[0].valueCents, null, 'an unchanged observation at a new frontier requires a new cost review');
+  take = await liveCost();
   take = await h.command('stocktake.approve', { stocktakeId: take.id, version: take.version });
-  assert.equal(take.result[0].expected, '11'); assert.equal(take.result[0].delta, '-1');
+  assert.equal(take.result[0].expected, '11'); assert.equal(take.result[0].delta, '1');
   const exported = await h.request('/api/pier/export');
   assert.equal(exported.status, 200);
   assert.ok((await exported.text()).includes(take.id));
@@ -1456,6 +1461,18 @@ test('warehouse stocktakes freeze only their scope, retain blind counts and zone
   assert.equal(tracedState.tracePositions.find(p => p.identityId === lot.id).quantity, '3');
   assert.equal(tracedState.tracePositions.find(p => p.identityId === serial.id).quantity, '0');
   assert.deepEqual(take.result.map(l => l.valueCents).sort(), ['-200', '-300']);
+  take = await h.command('stocktake.start', { warehouse: 'Trace North', frozen: true, quantityThreshold: '10', valueThreshold: '100', reason: 'Found a retained lot unit' });
+  take = await h.command('stocktake.zone', { stocktakeId: take.id, version: take.version, zone: 'Unzoned', uncounted: 'unchanged', assignedTo: state.actor.id });
+  take = await h.command('stocktake.record', { stocktakeId: take.id, version: take.version, locationId: traced.source.id, binCode: traced.source.name, lines: [
+    { itemCode: traced.lot.barcode, identityCode: lot.code, status: 'sellable', quantity: '4' },
+  ], reason: 'Found another unit from the scanned lot' });
+  take = await h.command('stocktake.valueGain', { stocktakeId: take.id, version: take.version, locationId: traced.source.id, itemId: traced.lot.id, identityId: lot.id, status: 'sellable', unitCost: '4.25', reference: 'Reviewed lot cost' });
+  take = await h.command('stocktake.approve', { stocktakeId: take.id, version: take.version });
+  const reports = await (await h.request('/api/pier/reports')).json();
+  const gainLayer = reports.valuation.rows.find(r => r.itemId === traced.lot.id).layers.find(l => l.sourceId === take.result.find(l => l.identityId === lot.id).movementId);
+  assert.equal(gainLayer.traceId, lot.id);
+  assert.equal(gainLayer.value, '4.250000000000');
+
   take = await h.command('stocktake.start', { warehouse: 'Trace North', frozen: true, quantityThreshold: '10', valueThreshold: '100', reason: 'Serial identity conflict review' });
   take = await h.command('stocktake.zone', { stocktakeId: take.id, version: take.version, zone: 'Unzoned', uncounted: 'unchanged', assignedTo: state.actor.id });
   for (const bin of [traced.source, traced.destination]) for (let attempt = 0; attempt < 2; attempt++) take = await h.command('stocktake.record', { stocktakeId: take.id, version: take.version, locationId: bin.id, binCode: bin.name, lines: [{ itemCode: serial.code, status: 'sellable', quantity: '1' }], reason: 'Repeated physical serial observation' });

@@ -4315,7 +4315,7 @@
       "executable": false
     },
     "src/pier/stocktakes.ts": {
-      "sha256": "dcbd380fdaeb120f6e38594847fad571ea15b0232e4f9857219b389955e5af8d",
+      "sha256": "f8c10202d487e73b3d4d2326976f7fda35fedfb6a4fe699becc66da4060bf422",
       "executable": false
     },
     "src/pier/storage.ts": {
@@ -5275,7 +5275,7 @@
       "executable": false
     },
     "tests/api/flows.test.mjs": {
-      "sha256": "c4e8ccce487f9f553434a1a4f397c31f92d82574d2d8cf71519bb2e516fbb769",
+      "sha256": "e5ff9f34c4bced55444386c90a3d3ab2b257f27841f3b5550103e59ed4e8ca0a",
       "executable": false
     },
     "tests/api/harness.mjs": {

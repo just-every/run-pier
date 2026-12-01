@@ -92,7 +92,7 @@ export function stocktakes(c: Context, type: string, p: any): Row | undefined {
       delete bin.gainCosts;
     }
     const seen = new Set();
-    const observations = p.lines.map((l: any) => {
+    const observations = (p.lines as any[]).map(l => {
       const hit = itemScan(c.s, l.itemCode, 'count it');
       if (!['sellable', 'quarantine'].includes(l.status)) fail('COUNT_LINE', 'Choose sellable or quarantine stock.');
       const policy = policyFor(c.s, hit.item.id);
