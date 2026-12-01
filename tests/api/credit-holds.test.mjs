@@ -35,13 +35,20 @@ test('wholesale credit holds use native receivables and only an owner can overri
   assert.deepEqual(overLimit.creditHold.reasons, ['Credit limit exceeded.']);
   assert.equal(overLimit.creditHold.balance, '50.000000000000');
   assert.equal(overLimit.creditHold.exposure, '100.010000000000');
+  const unpriced = await h.command('order.create', payload(undefined));
+  assert.deepEqual(unpriced.creditHold.reasons, ['Order total is unpriced.']);
+  assert.equal(unpriced.lines[0].reserved, '0');
 
   customer = await h.command('customer.creditPolicy', { ...policy, version: customer.version, creditLimit: null, holdOverdue: true });
-  const held = await h.command('order.create', payload('20'));
+  let held = await h.command('order.create', payload('20'));
   assert.equal(held.creditHeld, true);
   assert.equal(held.lines[0].reserved, '0');
   assert.equal(held.creditHold.overdue, '50.000000000000');
   assert.deepEqual(held.creditHold.reasons, ['Customer has overdue invoices.']);
+  const originalVersion = held.version;
+  held = await h.command('order.reroute', { orderId: held.id, version: originalVersion, warehouse: 'North', reason: 'Confirm order routing' });
+  assert.ok(held.version > originalVersion);
+  assert.equal(held.lines[0].reserved, '0');
   const other = await h.command('party.save', { name: 'Another wholesaler', kind: 'customer' });
   assert.equal((await h.command('order.create', payload('20', other.id))).lines[0].reserved, '1');
 
@@ -49,8 +56,15 @@ test('wholesale credit holds use native receivables and only an owner can overri
   assert.equal(before.reservations.filter(r => [held.id, overLimit.id].includes(r.orderId)).length, 0);
   await h.command('order.reserve', { orderId: held.id }, { error: 'CREDIT_HOLD' });
   await h.command('dispatch.create', { orderId: held.id, shipmentReference: 'Held shipment', lines: [{ orderLineId: held.lines[0].id, quantity: '1' }] }, { error: 'CREDIT_HOLD' });
+  await h.command('order.repromise', { orderId: held.id, version: held.version }, { error: 'CREDIT_HOLD' });
   const release = await h.command('backorder.prepare', { receiptId: receipt.id, warehouse: 'North', reason: 'Fill eligible demand' });
   assert.ok(release.orders.every(o => ![held.id, overLimit.id].includes(o.orderId)));
+  const proposal = await h.command('proposal.prepare', {
+    kind: 'reallocation', evidence: [atLimit.id, held.id], assumptions: 'Test reservation transfer',
+    plan: { fromOrderId: atLimit.id, toOrderId: held.id, itemId: b.item.id, quantity: '1' },
+  });
+  await h.command('proposal.approve', { proposalId: proposal.id, version: proposal.version });
+  await h.command('proposal.execute', { proposalId: proposal.id, version: proposal.version }, { error: 'CREDIT_HOLD' });
 
   const entered = await fetch(h.origin + '/auth/dev/enter?as=member', { redirect: 'manual', headers: { 'x-rer-dev-key': h.devKey } });
   const as = entered.headers.getSetCookie().map(v => v.split(';')[0]).join('; ');
@@ -65,7 +79,7 @@ test('wholesale credit holds use native receivables and only an owner can overri
   assert.equal(staff.orders.find(o => o.id === held.id).creditHold, undefined);
   assert.equal(staff.parties.find(p => p.id === customer.id).creditPolicy, undefined);
   await h.command('order.overrideCreditHold', { ...override, reason: '   ' }, { error: 'INPUT' });
-  await h.command('order.overrideCreditHold', { ...override, version: held.version + 1 }, { error: 'STALE' });
+  await h.command('order.overrideCreditHold', { ...override, version: originalVersion }, { error: 'STALE' });
 
   const commandId = randomUUID();
   const released = await h.command('order.overrideCreditHold', override, { commandId });

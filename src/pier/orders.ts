@@ -48,7 +48,7 @@ export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   decision.selectedWarehouse=o.warehouse;decision.split=split;
 }
 export function reserve(c: Context, o: Row) {
-  if (isCreditHeld(o)) return o;
+  if (isCreditHeld(o)) { o.version++; return o; }
   if(o.fulfilment==='dropship'){o.version++;return o;}
   if(o.routing){
     if(o.routing.status==='waiting'){o.version++;return o;}

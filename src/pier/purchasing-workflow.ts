@@ -4,6 +4,7 @@ import { decimal, format, fresh, get, requireRole, row, text, fail, type Context
 import { money, usdText } from './money';
 import { afterDays, backorderDates } from './backorders';
 import { poMaterial } from './correspondence-delivery';
+import { isCreditHeld } from './customers/credit';
 
 export function expectedLandedCost(po: Row) {
   const goods = po.lines.reduce((n: bigint, l: any) => n + decimal(l.quantity) * decimal(l.price), 0n);
@@ -87,6 +88,7 @@ export function purchasingWorkflow(c: Context, type: string, p: any): Row | unde
   if (type === 'order.repromise' || type === 'order.promisePolicy') {
     requireRole(c, ['operator', 'buyer']);
     const order = get(c.s, 'orders', p.orderId); fresh(order, p.version);
+    if (isCreditHeld(order)) fail('CREDIT_HOLD', 'An owner must review this order’s credit hold before promising stock.');
     const recipient = email(p.recipient);
     if (p.confirm !== true) fail('APPROVAL', 'Approve the exact customer recipient and promise communication.');
     if (type === 'order.promisePolicy') {
