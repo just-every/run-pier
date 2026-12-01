@@ -21,8 +21,18 @@ at both widths, including real email sign-in and encrypted settings. The tempora
 Worker and D1 were removed; exact-resource readbacks confirmed both absent.
 No EasyPost account
 was available for this round. Real carrier rates, fees, live labels/webhooks,
-physical printers, label void/refund, freight/LTL, channel fulfilment publication
+physical printers, label void/refund, connected freight providers, channel fulfilment publication
 and accounting freight reconciliation remain outside the proven subset.
+
+Manual pallet freight uses the standard authenticated command endpoint.
+`shipping.freight.save` takes a pack ID and version, the pallet-to-carton
+assignments and measurements, and the manually entered quote and BOL particulars.
+`GET /api/pier/packs/{packId}/bill-of-lading.pdf` renders the saved pack through
+the VICS renderer. `shipping.freight.pickup` takes the pack ID and version and
+returns the pack linked to its shipment. Retrying a completed pickup returns
+the existing shipment link. `tests/api/pallet-freight.test.mjs` covers the
+authenticated Worker/D1 flow, warehouse access, the generated PDF and the
+stock and reservation effects of repeated pickup.
 
 API references: [EasyPost addresses](https://docs.easypost.com/docs/addresses),
 [shipments](https://docs.easypost.com/docs/shipments),

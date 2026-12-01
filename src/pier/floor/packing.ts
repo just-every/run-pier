@@ -42,7 +42,7 @@ function packOf(c: Context, p: any, create: boolean) {
   return { w, pack: pack as Row };
 }
 
-export function packing(c: Context, type: string, p: any): Row | undefined {
+export function packing(c: Context, type: string, p: any, freightPickup = false): Row | undefined {
   const { w, pack } = packOf(c, p, type === "pack.scan");
   if (type !== "pack.dispatch" && pack.status !== "packing") fail("PACK_STATE", "This order is already packed.");
   if (type === "pack.scan") {
@@ -91,6 +91,7 @@ export function packing(c: Context, type: string, p: any): Row | undefined {
     if (contributions.length) pack.mergedZones = contributions.map(zone => zone.name);
   } else if (type === "pack.dispatch") {
     if (pack.status !== "packed") fail("PACK_STATE", pack.status === "shipped" ? "This pack already shipped." : "Mark the order packed first.");
+    if (pack.palletFreight && !freightPickup) fail('FREIGHT_PICKUP', 'Confirm pallet pickup in Shipping to dispatch these cartons.');
     const quantities = new Map<string, bigint>();
     for (const carton of pack.cartons) for (const l of carton.lines) quantities.set(l.orderLineId, (quantities.get(l.orderLineId) ?? 0n) + decimal(l.quantity));
     const order = get(c.s, 'orders', pack.orderId);
@@ -107,7 +108,7 @@ export function packing(c: Context, type: string, p: any): Row | undefined {
       orderId: pack.orderId,
       shipmentReference: text(p.shipmentReference, "Shipment reference"),
       lines: [...quantities].map(([orderLineId, q]) => ({ orderLineId, quantity: format(q) })),
-    })!;
+    }, true)!;
     const labels = c.s.shippingJobs.filter(j => j.packId === pack.id);
     if (labels.length && (labels.length !== pack.cartons.length || labels.some(j => !['labelled','delivered'].includes(j.status)))) fail('LABELS', 'Buy or reconcile every carton label before dispatching this carrier shipment.');
     if (labels.length) {

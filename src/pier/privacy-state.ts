@@ -55,6 +55,10 @@ export function anonymizeSubject(c: Context, kind: string, id: string, native?: 
         if (collection === 'invoicePayLinks') { next.status = 'revoked'; next.url = null; next.expiredAt = c.now; }
         if (collection === 'invoicePaymentSessions') { next.checkoutUrl = null; next.verificationUrl = null; }
         if (collection === 'shippingJobs') { next.email = null; next.originalAddress = null; next.suggestedAddress = null; next.labelPdfUrl = null; next.labelZplUrl = null; next.trackingUrl = null; next.mail = { status:'revoked', detail:'Local correspondence cancelled by explicit privacy erasure.' }; }
+        if (collection === 'packs' && next.palletFreight && kind === 'customer') {
+          next.palletFreight.shipFrom = null;
+          next.palletFreight.billTo = null;
+        }
         if (collection === 'bookJobs') {
           if (next.document?.attachment) next.document.attachment = null;
           if (!next.attempted) { next.status = 'skipped'; next.document = null; }

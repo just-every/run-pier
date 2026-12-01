@@ -44,6 +44,7 @@ import { salesQuotes } from './sales-quotes';
 import { trace, traceState, reconcileTrace, traceReport } from './trace';
 import { kitDocument } from './kit-documents';
 import { packDocument } from './floor/pack-documents';
+import { freightBillOfLading } from './shipping/freight-bol';
 import { kits, kitState, validateKitReservations } from './kits';
 import { slotting } from './slotting';
 import { validatePlacements } from './location-capacity';
@@ -469,6 +470,12 @@ export async function pierResponse(
         const physical = actor.role !== 'owner' ? operationalState(full, actor) : s;
         if (!physical.packs.some(pack => pack.id === packSlip[1])) throw new Problem('SCOPE', 'This pack is outside your current warehouse grant.', null, 403);
         return packDocument(physical, packSlip[1], actor.role !== 'owner');
+      }
+      const freightBol = /^\/api\/pier\/packs\/([^/]+)\/bill-of-lading\.pdf$/.exec(url.pathname);
+      if (freightBol) {
+        const pack = s.packs.find(pack => pack.id === freightBol[1]);
+        if (!pack && scoped(actor)) throw new Problem('SCOPE', 'This pack is outside your current warehouse grant.', null, 403);
+        return await freightBillOfLading(full, pack ?? fail('NOT_FOUND', 'Pack not found.'));
       }
       const packingSlip = /^\/api\/pier\/orders\/([^/]+)\/packing-slip$/.exec(url.pathname);
       if (packingSlip) {

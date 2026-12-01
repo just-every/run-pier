@@ -17,6 +17,7 @@ export function admitRead(actor: Actor, url: URL) {
     return denied(actor);
   }
   if (/^\/api\/pier\/(?:orders|packs)\/[^/]+\/packing-slip$/.test(path) && actor.role === 'warehouse') return;
+  if (/^\/api\/pier\/packs\/[^/]+\/bill-of-lading\.pdf$/.test(path) && actor.role === 'warehouse') return;
   if (['/api/pier/supplier-performance', '/api/pier/replenishment'].includes(path) && costsVisible(actor)) return;
   // Raw originals, financial exports, provider downloads, arbitrary audit
   // images and retained documents are owner doors, including after demotion.
