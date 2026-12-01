@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "ffd5fadb298bd5164f3c6cff25bc0f4e9176386d28802f09d681c073ceddea5b",
+      "sha256": "06ec63efb63cc7a7cb72b211509e7706033016f86bba70957d206fc7a9f1eed8",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -3831,7 +3831,7 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "53349bcf9c0089fb7885c2fdbb0d839892a94630aec78f7057ef390796cf674a",
+      "sha256": "fba7becfda32be3bbb2876df982c9e3fd71bb23154c095b429cddf6b20b6a28e",
       "executable": false
     },
     "src/pier/import-kit.ts": {
@@ -3839,7 +3839,7 @@
       "executable": false
     },
     "src/pier/import-layouts.ts": {
-      "sha256": "34faffb5b056401213f6f216c7037175d0af34bc2801c822113f2d7fc55cc4fe",
+      "sha256": "b974e4b5f8231847e2c9a44a21f92b0b4bcb2facb71507a3315ae9719da16855",
       "executable": false
     },
     "src/pier/import-normalize.ts": {
@@ -3847,15 +3847,19 @@
       "executable": false
     },
     "src/pier/import-presets.ts": {
-      "sha256": "fa7efe2ce646110ff35c60b3a478e200e2c26ffe05b6b06e59b52c889a72814d",
+      "sha256": "fbfa7560ae7eb2a330572d70d6d9af736611a30fad972b8eda94e39c014e6552",
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
       "sha256": "e4a5e05b3963a8d7da3846e3e697fd3fa8cc579620d3f4e8b621e62a5c3b7d5a",
       "executable": false
     },
+    "src/pier/import-workbook.ts": {
+      "sha256": "36f141784b7a24302d292b7f0153bd085213e04fa52d7c66bd250612d3426dff",
+      "executable": false
+    },
     "src/pier/imports.ts": {
-      "sha256": "84082bb3f815f82dc83bae8886914dd891c850f37d76a0b9a56c9e8d217deb0d",
+      "sha256": "1687b30934a133c0ae275eaa1e9f87f06cabc5ff36cb2904b790424be3b64704",
       "executable": false
     },
     "src/pier/integration-health.ts": {
@@ -4263,7 +4267,7 @@
       "executable": false
     },
     "src/pier/sales-spreadsheet.ts": {
-      "sha256": "4247c5f4d7d46960515dde0ebbe8c17a17c25ee92476895f9b17809839c6aaed",
+      "sha256": "e3973fe0843c07e820e8ca9fe24f3ea2db2bedfb710d476730d8887d79d38f11",
       "executable": false
     },
     "src/pier/saved-reports.ts": {
@@ -4851,7 +4855,7 @@
       "executable": false
     },
     "src/ui/import-movein.tsx": {
-      "sha256": "fbf7e6bba3f6bed44e40415fb25873f2998b051bb3688f25e6f200b8572500fd",
+      "sha256": "76ab529e8a91b34882f6fb2e9cb3c1758c6a972ee0fe378133177b86570b5091",
       "executable": false
     },
     "src/ui/import-revision.tsx": {
@@ -4859,11 +4863,11 @@
       "executable": false
     },
     "src/ui/import-row-retention.tsx": {
-      "sha256": "c5d3c6c58f4ea65047b5e2e9e2ac6f9f1b05249195d6dde68d76ff9ff81aeb26",
+      "sha256": "58875ad0db9d793709f54dc30b7a728d86d956c20bee092ae656f81365b30a14",
       "executable": false
     },
     "src/ui/import-source.tsx": {
-      "sha256": "973e6d07523bdd2301fc989fc26ab090ed6e9d4f78d7e970d39efaec4cb48569",
+      "sha256": "177d497e9ec937e2f407b0a7c4add2dfcda78ab8abb6e2724013c721e41f8254",
       "executable": false
     },
     "src/ui/import-summary.tsx": {
@@ -5303,7 +5307,7 @@
       "executable": false
     },
     "tests/api/movein.test.mjs": {
-      "sha256": "7d5cadca278cb0a68fc398fd8da33557d4fb7545b3cd40ed7b39c9e1fa0a15f8",
+      "sha256": "d95b88cdfa49a5c18e3a4c68b64b578380c76aa79e2100dedf299ffb8587356c",
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
@@ -5714,6 +5718,10 @@
       "sha256": "f6f611b5e8dbd14e5a9f4f68d954cc4856ee3707327dccefb66b1298671b1c3d",
       "executable": false
     },
+    "tests/fixtures/movein/cin7-core/Inventory List.csv": {
+      "sha256": "892d22682694790fc5f03f10dcf298756f2c61daffde66b84608c0498c5b2912",
+      "executable": false
+    },
     "tests/fixtures/movein/cin7-core/mapping.json": {
       "sha256": "79e862922ee6168adb67b643369495dfc8681da4fc11670324ace5610145f19c",
       "executable": false
@@ -5726,8 +5734,16 @@
       "sha256": "7a382b9401e3ac5cc2151f591e56be02061315a62a92876947ebf505e6b47d48",
       "executable": false
     },
+    "tests/fixtures/movein/cin7-core/Product Availability.xlsx": {
+      "sha256": "133290d8980f670caa0ba69e2602d4f2c77f8d16c8cbdc0ed67db0f4cd744e11",
+      "executable": false
+    },
     "tests/fixtures/movein/cin7-core/suppliers.csv": {
       "sha256": "1ec8aa56f862279493417ddb73498e4532ffced2b156b91d234ecf4a155c2f62",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core/workbook-stock-check.csv": {
+      "sha256": "bfe29e977b78faa0039decba5fc67b351bf510fee1b891a1ffdc74750ae748b6",
       "executable": false
     },
     "tests/fixtures/movein/fishbowl/customers.csv": {

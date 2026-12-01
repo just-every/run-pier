@@ -1,0 +1,4 @@
+Product SKU,Product Name,Type,Category,Unit of Measure,Costing Method,Barcode
+CAP-BLU,"Bouchon, bleu ""Éco""",Stock,Closures,ea,FIFO,000891230011
+BN-DARK,Café torréfié – noir,Stock,Coffee,kg,FIFO,
+GL-250,Verre 250 mL,Stock,Glassware,ea,FIFO,000891230029

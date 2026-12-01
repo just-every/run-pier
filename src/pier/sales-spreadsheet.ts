@@ -16,7 +16,7 @@ const stringValue = (node: any) =>
         .map((part) => content(part.t))
         .join("");
 /** The only ZIP effect is bounded memory. No entry is written or fetched. */
-export function spreadsheet(bytes: Uint8Array) {
+export function spreadsheet(bytes: Uint8Array, reportColumnLimit?: number) {
   if (bytes.byteLength > 1024 * 1024)
     fail("IMPORT_SIZE", "Use a workbook up to 1 MiB.");
   const files = new Map<string, Uint8Array>();
@@ -91,6 +91,8 @@ export function spreadsheet(bytes: Uint8Array) {
     parseTagValue: false,
     parseAttributeValue: false,
     trimValues: false,
+    // Excel report writers may encode Unicode in XML character references.
+    htmlEntities: reportColumnLimit !== undefined,
   });
   const xml = (name: string) => {
     const bytes =
@@ -117,7 +119,7 @@ export function spreadsheet(bytes: Uint8Array) {
     fail("SPREADSHEET", "Use a macro-free XLSX workbook.");
   const sheets = list(xml("xl/workbook.xml")?.workbook?.sheets?.sheet);
   if (sheets.length !== 1)
-    fail("SPREADSHEET", "Use one worksheet per customer-order workbook.");
+    fail("SPREADSHEET", "Use a workbook with one worksheet.");
   const relationship = list(
     xml("xl/_rels/workbook.xml.rels")?.Relationships?.Relationship,
   ).find((rel) => rel["@_Id"] === sheets[0]["@_id"]);
@@ -143,6 +145,7 @@ export function spreadsheet(bytes: Uint8Array) {
     fail("IMPORT_ROWS", "Use one header row and at most 1,000 data rows.");
   const values: string[][] = [],
     sourceRows: number[] = [];
+  const columnLimit = reportColumnLimit ?? 12;
   let previous = 0;
   for (const row of rows) {
     const number = Number(row["@_r"]);
@@ -152,7 +155,7 @@ export function spreadsheet(bytes: Uint8Array) {
         "Worksheet rows must have distinct increasing row numbers.",
       );
     previous = number;
-    const cells = Array(12).fill("") as string[],
+    const cells = Array(columnLimit).fill("") as string[],
       seen = new Set<number>();
     for (const cell of list(row.c)) {
       const ref = /^([A-Z]+)([1-9]\d*)$/.exec(String(cell["@_r"] ?? ""));
@@ -163,10 +166,12 @@ export function spreadsheet(bytes: Uint8Array) {
         );
       const index =
         [...ref![1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-      if (index >= 12 || seen.has(index))
+      if (index >= columnLimit || seen.has(index))
         fail(
           "SPREADSHEET",
-          "The order worksheet must contain exactly the twelve documented columns.",
+          reportColumnLimit
+            ? `The report must have at most ${columnLimit} columns with distinct cell references.`
+            : "The order worksheet must contain exactly the twelve documented columns.",
         );
       seen.add(index);
       if (cell.f !== undefined)
@@ -194,11 +199,18 @@ export function spreadsheet(bytes: Uint8Array) {
     }
   }
   if (sourceRows[0] !== 1)
-    fail("SPREADSHEET", "Put the exact order headers in worksheet row 1.");
+    fail("SPREADSHEET", "Put the column headers in worksheet row 1.");
+  if (reportColumnLimit) {
+    const width = values[0].findLastIndex(Boolean) + 1;
+    if (values.some(row => row.slice(width).some(Boolean)))
+      fail("SPREADSHEET", "The workbook contains values beyond its header columns.");
+    for (const row of values) row.length = width;
+  }
   const quote = (v: string) =>
     /[",\r\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v;
   return {
     csv: values.map((row) => row.map(quote).join(",")).join("\n"),
+    values,
     sourceRows,
     sheetName: sheets[0]["@_name"] ?? "Worksheet",
   };

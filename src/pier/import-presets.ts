@@ -23,10 +23,11 @@ const controls = (location: boolean): Preset => ({
 });
 
 export const systemGuides: Record<string, SystemGuide> = {
-  'cin7-core': { menu: 'In Cin7 Core, save each of these as CSV (a report exported to Excel needs File → Save as → CSV UTF-8):', exports: [
-    { label: 'Products', how: 'Inventory → Products → Export' },
-    { label: 'Stock on hand by bin', how: 'Reports → Product Availability, with Location and Bin shown → Export' },
-    { label: 'Open purchase orders', how: 'Reports → Purchase Order Details, only wholly unreceived lines → Export' },
+  'cin7-core': { menu: 'In Cin7 Core, download the original CSV exports and one of the two stock reports below:', exports: [
+    { label: 'Products', how: 'Inventory → Products → Export → Inventory list' },
+    { label: 'Stock on hand by bin', how: 'Reports → Product Availability, with SKU, Location, Bin, On Hand, Unit, Unit Cost and tracking columns shown → Export to Excel' },
+    { label: 'Stock on hand by warehouse', how: 'Reports → Products Stock Level, with SKU, Location, Unit, Quantity On Hand and Unit Cost shown → Export to Excel without totals. Use this report only for warehouses without bins.' },
+    { label: 'Open purchase orders', how: 'Reports → Purchase Order Details, only wholly unreceived lines → Export, then save as CSV UTF-8' },
     { label: 'Suppliers', how: 'Purchases → Suppliers → Export' },
     { label: 'Customers', how: 'Sales → Customers → Export' },
   ] },
@@ -49,8 +50,9 @@ export const systemGuides: Record<string, SystemGuide> = {
 
 export const presets: Record<string, Preset[]> = {
   'cin7-core': [
-    { id: 'products', label: 'Products', kind: 'items', signature: [['SKU', 'ProductCode'], ['Product', 'Name', 'ProductName'], ['Unit', 'UOM']], columns: { key: ['SKU', 'ProductCode'], sku: ['SKU', 'ProductCode'], name: ['Product', 'Name', 'ProductName'], unit: ['Unit', 'UOM'], barcode: ['Barcode'], openingCost: ['AverageCost', 'Average Cost'] }, constants: { packSize: '1' }, reasons: { Family: 'Variant family stays in the original; each variant is its own SKU.' } },
-    { id: 'availability', label: 'Product Availability', kind: 'positions', signature: [['SKU', 'ProductCode'], ['Location'], ['Bin'], ['On Hand', 'OnHand']], columns: { itemKey: ['SKU', 'ProductCode'], warehouse: ['Location'], bin: ['Bin'], quantity: ['On Hand', 'OnHand'], unit: ['Unit', 'UOM'], cost: ['Unit Cost', 'UnitCost'] }, constants: { status: 'sellable' }, reasons: { Allocated: 'Pier reserves from on-hand itself.', Available: 'Pier works out available stock itself.', Batch: TRACKING, 'Batch/Serial': TRACKING } },
+    { id: 'products', label: 'Products', kind: 'items', signature: [['SKU', 'ProductCode', 'Product SKU'], ['Product', 'Name', 'ProductName', 'Product Name'], ['Unit', 'UOM', 'Unit of Measure']], columns: { key: ['SKU', 'ProductCode', 'Product SKU'], sku: ['SKU', 'ProductCode', 'Product SKU'], name: ['Product', 'Name', 'ProductName', 'Product Name'], unit: ['Unit', 'UOM', 'Unit of Measure'], barcode: ['Barcode'], openingCost: ['AverageCost', 'Average Cost'] }, constants: { packSize: '1' }, reasons: { Family: 'Variant family stays in the original; each variant is its own SKU.' } },
+    { id: 'availability', label: 'Product Availability', kind: 'positions', signature: [['SKU', 'ProductCode'], ['Location'], ['Bin'], ['On Hand', 'OnHand']], columns: { itemKey: ['SKU', 'ProductCode'], warehouse: ['Location'], bin: ['Bin'], quantity: ['On Hand', 'OnHand'], unit: ['Unit', 'UOM'], cost: ['Unit Cost', 'UnitCost'] }, constants: { status: 'sellable' }, reasons: { Allocated: 'Pier reserves from on-hand itself.', Available: 'Pier works out available stock itself.', Batch: TRACKING, 'Batch/Serial': TRACKING, 'Batch/Serial #': TRACKING, 'Expiry Date': TRACKING } },
+    { id: 'stock-level', label: 'Products Stock Level', kind: 'positions', signature: [['SKU'], ['Location'], ['Unit'], ['Quantity On Hand'], ['Unit Cost']], columns: { itemKey: ['SKU'], warehouse: ['Location'], quantity: ['Quantity On Hand'], unit: ['Unit'], cost: ['Unit Cost'] }, constants: { status: 'sellable' }, reasons: { 'Stock On Hand': 'This is extended value in Cin7 Core. Pier calculates opening value from quantity and unit cost and checks it against the independent stock check.' } },
     { id: 'purchase-orders', label: 'Purchase Order Details', kind: 'purchaseOrders', signature: [['PO #', 'Order Number', 'OrderNumber'], ['Supplier'], ['SKU', 'ProductCode'], ['Quantity']], columns: { poKey: ['PO #', 'Order Number', 'OrderNumber'], supplierKey: ['Supplier'], itemKey: ['SKU', 'ProductCode'], quantity: ['Quantity'], price: ['Cost', 'Price'], unit: ['Unit', 'UOM'], promiseDate: ['Required By', 'RequiredBy'] }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining', reasons: { Currency: CURRENCY } },
     { id: 'suppliers', label: 'Suppliers', kind: 'suppliers', fileHint: /supplier|vendor/i, signature: [['Name']], columns: { key: ['Name'], name: ['Name'] }, reasons: { Currency: CURRENCY } },
     { id: 'customers', label: 'Customers', kind: 'customers', fileHint: /customer/i, signature: [['Name']], columns: { key: ['Name'], name: ['Name'] }, reasons: { Currency: CURRENCY } },
