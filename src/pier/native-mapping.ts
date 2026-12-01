@@ -106,6 +106,9 @@ export function applyImport(c: Context, b: Row) {
         metadata.references=metadata.references.map((ref:any)=>({...ref,partyId:lookup('parties',ref?.partyId)}));
       }
       if(Object.hasOwn(metadata,'archived') && typeof metadata.archived!=='boolean')fail('NATIVE_METADATA','Archived metadata must be a JSON boolean.');
+      const retained = r.kind === "items" && old
+        ? { caseBarcode: old.caseBarcode, archived: old.archived }
+        : {};
       result = catalogue(
         c,
         (
@@ -115,7 +118,7 @@ export function applyImport(c: Context, b: Row) {
             parties: "party.save",
           } as any
         )[r.kind],
-        { ...p, ...metadata,
+        { ...p, ...retained, ...metadata,
           ...(old ? { id: old.id, version: old.version } : {}) },
       );
     } else {

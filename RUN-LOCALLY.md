@@ -43,6 +43,8 @@ To deploy without email, use `MAIL_PROVIDER=none` and sign in as the owner with 
 
 Run `rer check` for checkout structure. In a fresh checkout, run `rer build` before `pnpm run typecheck` so the build generates the TanStack route tree. Run a touched API file directly, for example `node --test tests/api/catalogue.test.mjs`, or use `pnpm run test:api` for the full API suite. Browser tests use `node tests/browser/run.mjs catalogue.spec.ts` (install Chromium with `pnpm exec playwright install chromium` if the runner has no browser). `rer verify` runs the full local verification wall declared in `package.json`.
 
+The full API suite reads a pinned Pantry source fixture from GitHub. For a local-only run, set `PANTRY_SOURCE` to an authorized copy of that source or run the focused Pier tests listed above.
+
 ## Recover a stopped setup
 
 Run `rer setup` from the same Pier folder to resume setup and migrations. For unattended setup, pass your owner address again with `rer setup --owner-email you@example.com --non-interactive`. If setup says it cannot save Pier’s appearance because the checkout is read-only, run the command it prints: `chmod u+w src/branding.json && rer setup --owner-email you@example.com --non-interactive` (with your original owner address). If the disk is full, free space first and run the printed setup command again. Do not delete the local database to repair an installation.

@@ -1031,7 +1031,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "dff617ed78049199d41997c89f3b5c298e503571e1b3810e166208220355d2e2",
+      "sha256": "e09a672e911bd94bbe61260d9753d9841fb9be11d3558f21fe1b84bf8a9069e7",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3995,7 +3995,7 @@
       "executable": false
     },
     "src/pier/native-mapping.ts": {
-      "sha256": "381716f23733c85b9ffb2fb3140fd2d5cc0a5848d00a8f0efbff9dede5f194c1",
+      "sha256": "2f2804291e766b8cbc4ed3a2f2f12cd1dd0ffb9790f8647c44181996b6377b0e",
       "executable": false
     },
     "src/pier/native-reservations.ts": {
@@ -4891,7 +4891,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "95ad53652be6100173feff3457ca1c0b4d90fe6bcdd407ebe9ae4cb2c38d914b",
+      "sha256": "c93265987a7d1280e8da68a054ab74a64b81982795eea08782b38a1ae7fffd9e",
       "executable": false
     },
     "src/ui/item-agent/bulk-plan.tsx": {
@@ -5323,7 +5323,7 @@
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
-      "sha256": "e58045fe0f58eace5e379db4b146eb30912462299c3b4fa2154cfa3c259ec165",
+      "sha256": "5f895d3decfa86904dcb49b6b830bd7de6267c777385554b3b9c3e65fb12e13e",
       "executable": false
     },
     "tests/api/open-fixtures.mjs": {
@@ -5463,7 +5463,7 @@
       "executable": false
     },
     "tests/browser/adaptation.spec.ts": {
-      "sha256": "4fb08f89b942dc2987ec370efe8619bd90c2c389c40da32fd6e8bde12c21a6c3",
+      "sha256": "85973ab2166ff24279ff3ca4ee39546c09e092600d8f0f689d7aeacf6600d0f6",
       "executable": false
     },
     "tests/browser/catalogue-custody.ts": {

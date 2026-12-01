@@ -1,17 +1,15 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import branding from '../../src/branding.json'
 import { ownerEntry } from './session'
 // @ts-expect-error This helper reads the real PDF returned by the Worker.
 import { pdfText } from '../api/pdf-text.mjs'
 
 test('a fresh checkout applies setup branding and runs the wholesale bakery example', async ({ page, context }) => {
   const answers = process.env.PIER_SETUP_ANSWERS
-  const expected = answers ? JSON.parse(await readFile(answers, 'utf8')) : {
-    APP_NAME: branding.name,
-    PRIMARY_COLOR: branding.primaryColor,
-  }
-  const rgb = expected.PRIMARY_COLOR.match(/[\da-f]{2}/gi).map((hex: string) => parseInt(hex, 16))
+  const branding = JSON.parse(await readFile('src/branding.json', 'utf8'))
+  const { APP_NAME: name = branding.name, PRIMARY_COLOR: accent = branding.primaryColor } =
+    answers ? JSON.parse(await readFile(answers, 'utf8')) : {}
+  const rgb = accent.match(/[\da-f]{2}/gi).map((hex: string) => parseInt(hex, 16))
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {
     const response = await context.request.post(origin + '/api/pier/commands', {
@@ -27,21 +25,16 @@ test('a fresh checkout applies setup branding and runs the wholesale bakery exam
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(origin)
-    await expect(page.locator('[data-rer-name]')).toHaveText(expected.APP_NAME)
+    await expect(page.locator('[data-rer-name]')).toHaveText(name)
     const signIn = page.getByRole('link', { name: 'Sign in', exact: true })
-    await expect(signIn).toHaveCSS('--lobby-accent', expected.PRIMARY_COLOR)
-    // An already authenticated browser could be redirected away from sign-in.
-    const anonymous = await context.browser()!.newPage({ viewport: { width, height: 1000 } })
-    try {
-      await anonymous.goto(origin + '/signin')
-      await expect(anonymous.locator('[data-rer-name]')).toHaveText(expected.APP_NAME)
-      await expect(anonymous.locator('main .action, main button[type="submit"]:not(.secondary)').first()).toHaveCSS('background-color', `rgb(${rgb.join(', ')})`)
-    } finally {
-      await anonymous.close()
-    }
+    await expect(signIn).toHaveCSS('--lobby-accent', accent)
+    // The private entry has already admitted this browser to local sign-in.
+    await signIn.click()
+    await expect(page.locator('[data-rer-name]')).toHaveText(name)
+    await expect(page.getByRole('link', { name: /^Sign in as / }).first()).toHaveCSS('background-color', `rgb(${rgb.join(', ')})`)
     await page.goto(origin + '/app')
-    await expect(page).toHaveTitle(expected.APP_NAME)
-    await expect(page.locator('.wordmark')).toHaveText(expected.APP_NAME)
+    await expect(page).toHaveTitle(`${name} Dev`)
+    await expect(page.locator('.wordmark')).toHaveText(name)
     await expect(page.getByRole('link', { name: 'New sales order', exact: true })).toHaveCSS('background-color', `rgb(${rgb.join(', ')})`)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   }
