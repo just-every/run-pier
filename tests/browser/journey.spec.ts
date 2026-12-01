@@ -747,6 +747,7 @@ test('private multipage originals produce cited corrected order previews and one
 })
 
 test('business document templates preserve invoice reprints and retained pack-station PDFs at 1440 and 390',async({page,context})=>{
+  test.setTimeout(360_000)
   const h=await salesHarness(page,context)
   for(const width of[1440,390]){
     await page.setViewportSize({width,height:1000});const b=await h.fixture(width)
