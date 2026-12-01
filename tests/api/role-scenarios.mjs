@@ -39,6 +39,13 @@ export async function scopedWarehouseWork(t) {
   assert.deepEqual(state.parties, []);
   assert.equal(state.purchaseOrders[0].lines[0].price, undefined);
   assert.equal(state.items[0].customFields, undefined);
+  const label = path => get('/api/pier/stock-labels/' + path);
+  const itemLabel = await label('item/' + b.item.id);
+  assert.equal(itemLabel.status, 200);
+  assert.doesNotMatch(await itemLabel.text(), /synthetic-pier-3/);
+  assert.equal((await label('bin/' + b.source.id)).status, 200);
+  assert.equal((await label('bin/' + second.id)).status, 404);
+  assert.equal((await label('bin/' + b.destination.id)).status, 404);
   const before = await exportBusiness(h);
   await run('receiving.start', { poId: south.id, locationId: b.source.id }, { error: 'SCOPE' });
   await run('receiving.start', { poId: north.id, locationId: b.destination.id }, { error: 'SCOPE' });
@@ -96,6 +103,7 @@ export async function scopedWarehouseWork(t) {
   const exact = await exportBusiness(h);
   await h.command('role.set', { operatorId: staff.id, role: 'warehouse', permissions: { warehouses: [], locationIds: [] } });
   const revoked = await exportBusiness(h);
+  assert.equal((await label('bin/' + b.source.id)).status, 404);
   for (const path of [`/api/pier/orders/${order.id}/packing-slip`, `/api/pier/packs/${pack.id}/packing-slip`]) assert.equal((await get(path)).status, 403);
   await run('pack.dispatch', { ...packing, shipmentReference: 'synthetic-pier-6' }, { commandId: dispatchId, error: 'SCOPE' });
   await run('receiving.post', payload, { commandId, error: 'SCOPE' });

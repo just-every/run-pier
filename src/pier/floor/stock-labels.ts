@@ -1,5 +1,5 @@
 import { code128Bars, code128Symbols } from '../code128';
-import { Problem, SCALE, get, type Row, type State } from '../model';
+import { Problem, SCALE, type Row, type State } from '../model';
 import { clean, resolve } from './codes';
 
 export const stockLabelPath = /^\/api\/pier\/stock-labels\/(item|bin)\/([-\w]+)$/;
@@ -31,8 +31,8 @@ function printableCode(s: State, row: Row, isItem: boolean) {
 
 export function stockLabelDocument(full: State, visible: State, kind: string, id: string): Response {
   const isItem = kind === 'item';
-  const row = get(visible, isItem ? 'items' : 'locations', id);
-  if (isItem ? row.archived : row.kind !== 'bin')
+  const row = (isItem ? visible.items : visible.locations).find(entry => entry.id === id);
+  if (!row || (isItem ? row.archived : row.kind !== 'bin'))
     throw new Problem('NOT_FOUND', 'Choose an active item or a warehouse bin.', null, 404);
   // Validate against the whole installation so a warehouse grant cannot hide a collision.
   const label = printableCode(full, row, isItem);
