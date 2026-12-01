@@ -132,6 +132,7 @@ export function purchasing(c: Context, type: string, p: any): Row | undefined {
         "Approve the exact supplier, quantity, price and promise date first.",
       );
     po.status = "committed";
+    po.committedAt = c.now;
     po.version++;
     return po;
   }

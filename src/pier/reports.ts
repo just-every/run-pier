@@ -2,6 +2,7 @@ import { returnCost } from './returns-cost';
 import { reservedKits } from './kits';
 import { forecast } from './replenishment';
 import { overdueDispatch } from "./floor/dispatch-board";
+import { overdueLines } from './overdue-lines';
 import { decimal, fail, format, SCALE, type State } from './model';
 import { stockInactivity } from './stock-inactivity';
 import { amount, extended, money } from './money';
@@ -83,7 +84,7 @@ export function reports(s: State, params: URLSearchParams, now = new Date().toIS
   const deadRows = inactivity.filter(row => row.inactiveDays >= days);
   const t = ledger.totals, expected = t.receipts + t.openings + t.returns + t.adjustments - t.cogs;
   const lowStock = forecast({ s, now, commandId: '', actor: { id: '', name: '', role: 'viewer', sessionId: '', operatorVersion: 0 } }).filter(f => f.configured && f.low);
-  return { lowStock, overdueOrders: overdueDispatch(s, asOf), currency: 'USD', asOf, from, to, timezone: 'UTC', method: ledger.method, methodHistory: ledger.history,
+  return { lowStock, overdueLines: overdueLines(s, asOf, now), overdueOrders: overdueDispatch(s, asOf), currency: 'USD', asOf, from, to, timezone: 'UTC', method: ledger.method, methodHistory: ledger.history,
     valuation: { rows: valuationRows, total: display(closing), unvaluedQuantity: format(allLayers.filter(l => l.value === null).reduce((n, l) => n + l.quantity, 0n)),
       reconciliation: { ...Object.fromEntries(Object.entries(t).map(([key, n]) => [key, ledger.incomplete.has(key as keyof typeof t) ? null : money(n)])), closing: display(closing), difference: closing === null || ledger.incomplete.size ? null : money(closing - expected) } },
     margin: { rows, bySku: group(rows, 'itemId'), byChannel: group(rows, 'channel'), byCustomer: group(rows, 'customerId'), ...marginTotal(rows),
