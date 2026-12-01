@@ -13,7 +13,7 @@ import { customers, customerViews } from './customers';
 import { releaseBackorders } from './backorder-release';
 import { stocktakes, stocktakeView, enforceStocktakeFreeze } from './stocktakes';
 import { savedReports, filteredReports, reportCsv } from './saved-reports';
-import { workflowRules } from './workflow-rules';
+import { queueReceiptAllocations, receiptReleaseView, workflowRules } from './workflow-rules';
 import { privacy, privacyPreview, privacySubjectPreview } from './privacy';
 import { providerOperation } from './provider-audit';
 import { bulkInputDigest } from './item-agent/bulk';
@@ -336,6 +336,11 @@ export async function execute(
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }
+    for (const receipt of s.receipts.slice(before.receipts.length)) queueReceiptAllocations(c, receipt);
+    if (type === 'workflow.finish' && result.releaseId && result.status === 'resolved') {
+      refreshReorderExceptions(c);
+      markChannelPending(c, before);
+    }
     if (type === 'itemAgent.bulkApply') result.sourceDigest = bulkInputDigest(c);
     if (!reviewingHistory) captureOrderWebhooks(c, before);
     const visibleResult = physicalResult(s, actor, result);
@@ -589,6 +594,7 @@ export async function pierResponse(
         proposals: s.proposals.map(proposal => supplierSubstituteView(c, proposal)),
         people,
         bookConnections,
+        backorderReleases: actor.role === 'owner' ? s.backorderReleases.map(release => receiptReleaseView(c, release)) : [],
         operationalExceptions: actor.role === "owner" ? s.operationalExceptions.map(record => operationalCaseView(c, record)) : [],
         receiptClosures: receiptBookViews(s, bookConnections.some(row => row.enabled && row.credentialPresent && !row.problem)),
         orders: s.orders.map((o) => ({ ...orderView(c, o),...(actor.role==='owner'?{}:{creditClearance:undefined}), backorderPlan: backorderDates(c).find(r => r.orderId === o.id) })),

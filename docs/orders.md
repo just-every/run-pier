@@ -54,6 +54,14 @@ A shortage either holds partial stock at the routed warehouse, tries the first e
 
 On an unpicked order, **Reroute an unpicked order** requires an owner reason and atomically replaces its reservations. **Change ship-to before picking** applies the current routing rule again. Historical unpicked waves are invalidated rather than retaining obsolete picks. Activity retains the current owner, reason and exact released and replacement allocations; the same evidence remains in the business export after restart. An ineligible destination, a stale review or an order that has been picked or shipped is refused without changing business records. Publication follows eligible warehouses net of reservations, protected holds and buffers. Shopify channel-location mode publishes each explicitly mapped warehouse to its corresponding provider location, with separately retained outcomes under Channels. Fixed mode retains one warehouse and rule mode pools its configured eligibility lists to the configured provider location. Faire is not yet connected.
 
+## Fill backorders from receipts
+
+In **Sales orders → Fill backorders**, set the order of promise date, customer priority and order date. Under **Automatic receipt allocation**, save one rule for a warehouse, select **Preview rule**, then choose **Enable reviewed rule**. You can pause the rule at any time. Review the rule again after changing the priority order.
+
+When a receipt posts, its fill list shows the ranked orders, items, bins and quantities. The scheduled check reserves free sellable stock up to what the receipt added to each item and bin. Later stock leaving the bin reduces the quantity available for that receipt’s fill list. Older reservations stay with their orders. For lot, serial or kit demand, open the order and select **Reserve newly available stock**.
+
+If the rule is paused or the allocation changes, the receipt fill list shows why review is needed. Select **Refresh fill list** when the evidence changes, review the current quantities, then select **Release reviewed backorders** to apply them.
+
 ## Authorize recurring demand
 
 The owner first records an expiring **customer credit clearance**, allowance and reason. This is a reviewed budget, not a connected ledger balance. A hold, expired clearance or exhausted allowance stops new occurrences. The owner then explicitly enables a policy with customer, item lines, warehouse, UTC due day, cadence, price ceiling and stock policy. Choose **hold-on-change** to review a changed price; **current-with-ceiling** accepts current customer tiers only within the approved ceiling. **full-stock** holds an incomplete order; **backorder** permits the normal shortage outcome.
