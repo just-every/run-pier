@@ -35,23 +35,23 @@ test('PIER-012: valued stock card retains event-time balances and filters wareho
   assert.deepEqual(balances(await read()), company);
   assert.deepEqual((await read('Between warehouses')).rows, []);
 
-  const method = await h.command('costing.method', { method: 'average', confirm: true, reason: 'Review moving-average balances' });
-  const northAverage = [...north, [method.id, '0', '8', '43.200000000000']];
-  assert.deepEqual(balances(await read('North')), northAverage);
-  assert.deepEqual(balances(await read('South')).at(-1), [method.id, '0', '2', '10.800000000000']);
-
   const stocktake = await matchingStocktake(h, b);
-  const northCounted = [...northAverage, [stocktake.id, '0', '8', '43.200000000000']];
+  const northCounted = [...north, [stocktake.id, '0', '8', '40.000000000000']];
   assert.deepEqual(balances(await read('North')), northCounted);
   assert.deepEqual((await read('North')).rows.at(-1).source, { kind: 'count', id: stocktake.id });
   assert.ok(!(await read('South')).rows.some(row => row.source.id === stocktake.id));
 
+  const method = await h.command('costing.method', { method: 'average', confirm: true, reason: 'Review moving-average balances' });
+  const northAverage = [...northCounted, [method.id, '0', '8', '43.200000000000']];
+  assert.deepEqual(balances(await read('North')), northAverage);
+  assert.deepEqual(balances(await read('South')).at(-1), [method.id, '0', '2', '10.800000000000']);
+
   // Older archives have the same approved records, but no ledger ordering fields.
   await h.db.batch([
-    h.db.prepare("UPDATE pier_records SET data=json_remove(data,'$.ledgerFrontier','$.ledgerVersion') WHERE id IN (?,?)").bind(b.count.id, stocktake.id),
+    h.db.prepare("UPDATE pier_records SET data=json_remove(data,'$.ledgerFrontier','$.ledgerVersion') WHERE id IN (?,?,?)").bind(b.count.id, stocktake.id, method.id),
     h.db.prepare("UPDATE pier_records SET data=json_remove(data,'$.lateBills[0].ledgerFrontier','$.lateBills[0].ledgerVersion') WHERE id=?").bind(b.receipt.id),
   ]);
-  assert.deepEqual(balances(await read('North')), northCounted);
+  assert.deepEqual(balances(await read('North')), northAverage);
   assert.deepEqual(balances(await read()), [...company, [stocktake.id, '0', '10', '54.000000000000']]);
 
   assert.equal((await h.request(path, { as: '' })).status, 401);

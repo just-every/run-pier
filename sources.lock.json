@@ -4303,7 +4303,7 @@
       "executable": false
     },
     "src/pier/stock-card.ts": {
-      "sha256": "73ca1625334fc2bb34a503665ab12a75aa142e1fc3a01c287418054ec0af67cc",
+      "sha256": "d444ac1c967c3eeaf2fc8d53734befb41883964bc9ff1c3fb45f2f407114b2f3",
       "executable": false
     },
     "src/pier/stock-feed.ts": {
@@ -5395,7 +5395,7 @@
       "executable": false
     },
     "tests/api/stock-card.test.mjs": {
-      "sha256": "366d5ad1c2cdbf976324100b345f6182e159eeec86a7ff77587846397581672b",
+      "sha256": "3d4145691911a3b8a121b3246df17f850f12dadb9ff9cb631da0a28c490fee52",
       "executable": false
     },
     "tests/api/stock-fixtures.mjs": {

@@ -6,7 +6,8 @@ import { valuationLedger, type Position } from './valuation-ledger';
 type EventTime = { frontier: number; at: string; version?: number };
 type StockEvent = EventTime & (
   | { kind: 'movement'; id: string; movements: Movement[] }
-  | { kind: 'count' | 'method'; id: string }
+  | { kind: 'count'; id: string }
+  | { kind: 'method'; id: string; method: Row }
   | { kind: 'bill'; id: string; receipt: Row; bill: Row }
 );
 type Balance = { quantity: bigint; value: bigint | null };
@@ -21,7 +22,9 @@ async function legacyTimes(s: State, db: D1Database, ids: Set<string>) {
     if (event.type === 'receipt.landed') {
       for (const id of event.documentIds) if (ids.has(id)) approvals.set(id, event.version);
     } else for (const change of event.changes ?? []) {
-      if (ids.has(change.id) && change.before?.status !== 'posted' && change.after?.status === 'posted') {
+      const posted = change.before?.status !== 'posted' && change.after?.status === 'posted';
+      const changedMethod = change.kind === 'costingMethods' && !change.before;
+      if (ids.has(change.id) && (posted || changedMethod)) {
         approvals.set(change.id, event.version);
       }
     }
@@ -53,6 +56,7 @@ async function timeline(s: State, counts: { row: Row; at: string }[], db: D1Data
   const matchingCounts = counts.filter(({ row }) => !movementDocuments.has(row.id));
   const bills = s.receipts.flatMap(receipt => ((receipt.lateBills ?? []) as Row[]).map(bill => ({ receipt, bill })));
   const older = [...matchingCounts.map(({ row }) => row), ...bills.map(({ bill }) => bill)].filter(row => row.ledgerFrontier === undefined);
+  older.push(...s.costingMethods.filter(row => row.ledgerVersion === undefined));
   const recoverTime = await legacyTimes(s, db, new Set(older.map(row => row.id)));
   const time = (row: Row, at: string): EventTime => row.ledgerFrontier === undefined
     ? recoverTime(row.id, at)
@@ -61,7 +65,8 @@ async function timeline(s: State, counts: { row: Row; at: string }[], db: D1Data
     events.push({ kind: 'count', id: row.id, ...time(row, at) });
   }
   for (const method of s.costingMethods) {
-    events.push({ kind: 'method', id: method.id, at: method.createdAt, frontier: method.frontier, version: method.ledgerVersion });
+    const version = method.ledgerVersion ?? recoverTime(method.id, method.createdAt).version;
+    events.push({ kind: 'method', id: method.id, at: method.createdAt, frontier: method.frontier, version, method });
   }
   for (const { receipt, bill } of bills) {
     events.push({ kind: 'bill', id: bill.id, ...time(bill, bill.createdAt), receipt, bill });
@@ -85,7 +90,6 @@ export async function stockCard(s: State, itemId: string, warehouse: string | nu
   }
   const countIds = new Set(counts.map(({ row }) => row.id));
   const events = await timeline(s, counts, db);
-  const methodById = new Map(s.costingMethods.map(method => [method.id, method]));
   const approvedBills = new Set<string>();
   const methods: Row[] = [];
   const rows: { id: string; at: string; source: Source; change: string; quantity: string; value: string | null }[] = [];
@@ -155,7 +159,7 @@ export async function stockCard(s: State, itemId: string, warehouse: string | nu
         && event.bill.shares.some((share: Row) => share.receiptLineId === line.id && share.amount !== '0.000000000000'));
       record(event, { kind: 'bill', id: event.id, reference: event.bill.reference }, after, related);
     } else if (event.kind !== 'movement' || event.movements.some(m => m.itemId === itemId) || countIds.has(event.movements[0].documentId)) {
-      if (event.kind === 'method') methods.push(methodById.get(event.id)!);
+      if (event.kind === 'method') methods.push({ ...event.method, ledgerVersion: event.version });
       pending.push(event);
     }
   }
