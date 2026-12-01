@@ -567,7 +567,7 @@
       "executable": false
     },
     "examples/brightpath-physio/README.md": {
-      "sha256": "ee0bdc78ae9bff0f521dc113118227c981714cee3cca9b6c2db30acdd86b55e1",
+      "sha256": "641f0266bceeec60806ae4a52a42ea2557e89ca9b4ece6f79bba46120c74532e",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1031,7 +1031,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "05814c8e48124666042417cbccd7117a28dffebd76a81e5b1eff40613fc23cba",
+      "sha256": "40b9879a5eac1b99f61201e9b8f396e471f1a6acd2b94af1ef839bdcc6aa9b4e",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
