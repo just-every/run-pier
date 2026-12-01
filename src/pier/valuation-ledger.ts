@@ -71,7 +71,9 @@ export function shipmentLayers(consumed: Map<string, Layer[]>, shipment: any, li
   return [];
 }
 
-export function valuationLedger(s: State, end: string) {
+type ObserveValuation = (eventId: string, positions: Iterable<Position>) => void;
+
+export function valuationLedger(s: State, end: string, observe?: ObserveValuation) {
   const positions = new Map<string, Position>();
   const consumed = new Map<string, Layer[]>();
   const adjustmentLayers = new Map<string, Layer[]>();
@@ -90,7 +92,7 @@ export function valuationLedger(s: State, end: string) {
     const extra = (receipt.lateBills ?? []).filter((bill: any) => bill.createdAt <= end).flatMap((bill: any) => bill.shares).filter((share: any) => share.receiptLineId === line.id).reduce((n: bigint, share: any) => n + amount(share.amount), 0n);
     receiptLines.set(line.movementId, { ...line, currency: receipt.currency, ...(extra ? { landedTotal: money(toCents(line.landedTotal ? amount(line.landedTotal) : extended(line.quantity, line.cost)) + extra) } : {}) });
   }
-  const history = s.costingMethods.filter(row => row.createdAt <= end).sort((a, b) => a.frontier - b.frontier || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const history = s.costingMethods.filter(row => row.createdAt <= end).sort((a, b) => a.frontier - b.frontier || a.createdAt.localeCompare(b.createdAt) || (a.ledgerVersion ?? 0) - (b.ledgerVersion ?? 0) || a.id.localeCompare(b.id));
   const totals = { receipts: 0n, openings: 0n, returns: 0n, adjustments: 0n, cogs: 0n };
   const incomplete = new Set<keyof typeof totals>();
   const record = (key: keyof typeof totals, layers: Layer[], sign = 1n) => {
@@ -112,8 +114,10 @@ export function valuationLedger(s: State, end: string) {
   };
   const applyMethods = (frontier: number) => {
     while (methodIndex < history.length && history[methodIndex].frontier <= frontier) {
-      method = history[methodIndex++].method;
+      const change = history[methodIndex++];
+      method = change.method;
       if (method === 'average') for (const itemId of new Set([...positions.values()].map(p => p.itemId))) average(itemId);
+      observe?.(change.id, positions.values());
     }
   };
   for (const m of s.movements.filter(m => m.createdAt <= end)) {
@@ -151,14 +155,12 @@ export function valuationLedger(s: State, end: string) {
         adjustmentLayers.set(m.documentId, [...(adjustmentLayers.get(m.documentId) ?? []), ...structuredClone(layers)]);
         record('adjustments', layers, -1n);
       }
+    } else if (q > 0n && isInternal) {
+      const layers = moved.get(key);
+      if (!layers) throw new Error('Transfer cost source is missing.');
+      p.layers.push(...layers);
+      moved.delete(key);
     } else if (q > 0n) {
-      if (isInternal) {
-        const layers = moved.get(key);
-        if (!layers) throw new Error('Transfer cost source is missing.');
-        p.layers.push(...layers);
-        moved.delete(key);
-        continue;
-      }
       let layers: Layer[];
       const receiptLine = receiptLines.get(m.id), returned = returns.get(m.documentId);
       const task = kitting.get(m.documentId);
@@ -211,6 +213,7 @@ export function valuationLedger(s: State, end: string) {
       p.layers.push(...layers);
       if (method === 'average') average(m.itemId);
     }
+    observe?.(m.id, positions.values());
   }
   applyMethods(Number.MAX_SAFE_INTEGER);
   return { positions: [...positions.values()], consumed, supplierReturnLayers, adjustmentLayers, totals, incomplete, method, history, kittingIssues: kitIssues, returnedLayers };

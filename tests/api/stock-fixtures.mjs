@@ -1,5 +1,29 @@
 import { basics } from './harness.mjs';
 
+export async function valuedStockJourney(h) {
+  const b = await basics(h);
+  const receive = async (warehouse, location, quantity, cost, supplierReference) => {
+    const po = await h.command('po.draft', { supplierId: b.supplier.id, destinationWarehouse: warehouse, promiseDate: '2026-12-07', reason: 'Stock card receipt', lines: [{ itemId: b.item.id, quantity, price: cost }] });
+    await h.command('po.approve', { poId: po.id, version: po.version });
+    await h.command('po.commit', { poId: po.id, version: po.version });
+    return h.command('receipt.create', { poId: po.id, supplierReference, lines: [{ poLineId: po.lines[0].id, locationId: location.id, quantity, cost }] });
+  };
+  const receipt = await receive('North', b.source, '10', '4', 'North delivery');
+  const order = await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '2', price: '7' }] });
+  const shipment = await h.command('dispatch.create', { orderId: order.id, shipmentReference: 'North pickup', lines: [{ orderLineId: order.lines[0].id, quantity: '2' }] });
+  const capture = await h.command('count.capture', { locationId: b.source.id });
+  const recount = await h.command('count.recount', { countId: capture.id });
+  const recorded = await h.command('count.record', { countId: recount.id, version: recount.version, lines: [{ itemId: b.item.id, status: 'sellable', quantity: '8' }], reason: 'Physical recount matched' });
+  const count = await h.command('count.approve', { countId: recorded.id, version: recorded.version });
+  // Use an unavailable loopback connection. The approved allocation is retained locally.
+  await h.command('book.connect', { baseUrl: 'http://127.0.0.1:1', integrationToken: 'pantry_integration_' + crypto.randomUUID(), inventoryAccountId: 'inventory', cogsAccountId: 'cogs', revenueAccountId: 'revenue', landedCostAccountId: 'freight', taxCode: 'exempt' });
+  // A $10 bill allocates $8 to remaining stock and $2 to the shipped units.
+  const bill = await h.command('receipt.landed', { receiptId: receipt.id, version: receipt.version, reference: 'North freight', reason: 'Approved carrier bill', landedCost: { freight: '10', allocation: 'quantity' } });
+  await h.command('book.disconnect', {});
+  const south = await receive('South', b.destination, '2', '7', 'South delivery');
+  return { ...b, receipt, shipment, count, bill, south };
+}
+
 export async function stockJourney(h) {
   const b = await basics(h);
   const north2 = await h.command('location.save', { name: 'A2', warehouse: 'North', kind: 'bin' });

@@ -9,6 +9,6 @@ export function costing(c: Context, type: string, p: any): Row | undefined {
   if (c.s.costingMethods.length && current === p.method) fail('COSTING_METHOD', 'That costing method is already in use.');
   return row(c, 'costingMethods', {
     method: p.method, previousMethod: current, reason: text(p.reason, 'Change reason'),
-    actorId: c.actor.id, frontier: movementFrontier(c.s), effectiveAt: c.now,
+    actorId: c.actor.id, frontier: movementFrontier(c.s), ledgerVersion: c.s.version, effectiveAt: c.now,
   });
 }

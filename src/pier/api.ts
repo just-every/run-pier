@@ -102,6 +102,7 @@ import { operationalExceptions, refreshOperationalExceptions, operationalCaseVie
 import { slowStock, refreshSlowStock } from "./slow-stock";
 import { pricing } from "./pricing";
 import { lateLandedCost } from './late-landed-cost';
+import { stockCard } from './stock-card';
 import { costing } from "./costing";
 import { reports } from "./reports";
 import { warehouse, countView } from "./warehouse";
@@ -487,6 +488,7 @@ export async function pierResponse(
         return reply(nativeExport(s));
       }
       if (url.pathname === '/api/pier/trace') return reply(traceReport(s, url.searchParams.get('identityId') ?? ''));
+      if (url.pathname === '/api/pier/stock-card') return reply(stockCard(s, url.searchParams.get('itemId') ?? '', url.searchParams.get('warehouse')));
       if (url.pathname === "/api/pier/returns/lookup")
         return reply(returnLookup(s, url.searchParams.get("code")));
       if (url.pathname === "/api/pier/supplier-performance") return reply(supplierPerformance(s));
