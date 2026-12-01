@@ -33,6 +33,7 @@ async function submit(page: Page, form: Locator, button: string, success = true)
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false')
   if (success) await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
   else await expect(page.getByRole('alert')).toBeVisible()
+  return body.result
 }
 
 for (const width of [1440]) {
@@ -875,9 +876,14 @@ test('REPORT-002: inventory aging filters, private snapshots and CSV at 1440 and
     expect(saved.parameters.itemId).toBe(item.id)
     expect(saved.parameters.agingCutoffs).toBe('1,30,360')
     const schedule = section(page,'Schedule saved analysis'); await schedule.getByLabel('Saved analysis',{exact:true}).selectOption(saved.id); await schedule.getByLabel('Enable private snapshots',{exact:true}).check(); await schedule.getByLabel('I approve this schedule and its saved filters.',{exact:true}).check(); await submit(page,schedule,'Save report schedule')
-    const run = section(page,'Run saved analysis now'); await run.getByLabel('Analysis to run',{exact:true}).selectOption(saved.id); await submit(page,run,'Retain report snapshot')
+    const run = section(page,'Run saved analysis now'); await run.getByLabel('Analysis to run',{exact:true}).selectOption(saved.id)
+    const retained = await submit(page,run,'Retain report snapshot')
     const snapshots = section(page,'Saved report snapshots'); await expect(snapshots).toContainText(`North valuation ${width}`)
-    const download = page.waitForEvent('download'); await snapshots.getByRole('row').filter({hasText:`North valuation ${width}`}).getByRole('link',{name:'Download snapshot CSV',exact:true}).click(); const file = await download; expect(file.suggestedFilename()).toBe('pier-report.csv')
+    const link = snapshots.getByRole('row').filter({hasText:`North valuation ${width}`})
+      .getByRole('link',{name:'Download snapshot CSV',exact:true})
+      .and(page.locator(`a[href="/api/pier/report-snapshots/${retained.id}.csv"]`))
+    const [file] = await Promise.all([page.waitForEvent('download'), link.click()])
+    expect(file.suggestedFilename()).toBe('pier-report.csv')
     const path = await file.path(); const csv = await readFile(path!,'utf8'); expect(csv).toContain('20.000000000000'); expect(csv).toContain(bin.id); expect(csv).toContain('"inventory-aging"')
     expect(await page.locator('button,a').evaluateAll(nodes=>nodes.filter(node=>!node.textContent?.trim()&&node.querySelector('svg')).length)).toBe(0)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)

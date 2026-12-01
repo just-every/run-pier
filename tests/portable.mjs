@@ -560,7 +560,14 @@ try {
   assert.equal(restoredNotice.x12, x12);
   assert.deepEqual(restoredNotice.consumedLines, ['4', '5']);
   assert.deepEqual(after.receipts.find(row => row.id === palletReceipt.id), palletReceipt);
-  assert.deepEqual(after.traceEvents.filter(event => event.documentId === palletReceipt.id).map(event => event.quantity), ['1250000', '1750000']);
+  const palletEvents = state => state.traceEvents.filter(event => event.documentId === palletReceipt.id)
+    .sort((left, right) => left.id.localeCompare(right.id));
+  const restoredPalletEvents = palletEvents(after);
+  assert.deepEqual(restoredPalletEvents, palletEvents(before), 'archive preserves each pallet trace event');
+  assert.deepEqual(restoredPalletEvents.map(event => [
+    after.traceIdentities.find(identity => identity.id === event.identityId)?.lot,
+    event.quantity,
+  ]).sort(), [['RESTORE-LOT-A', '1250000'], ['RESTORE-LOT-B', '1750000']]);
   const restoredGrant = after.roles.find(role => role.id === salesOperatorId);
   assert.equal(restoredGrant.role, 'viewer');
   assert.equal(Object.hasOwn(restoredGrant, 'customerGrant'), false);
