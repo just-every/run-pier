@@ -8,10 +8,13 @@ export const moveInFields: Record<string, string[]> = {
   positions: ['key', 'itemKey', 'locationKey', 'status', 'quantity', 'unit', 'cost', 'warehouse', 'bin'],
   orders: ['key', 'orderKey', 'customerKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'promiseDate'],
   purchaseOrders: ['key', 'poKey', 'supplierKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'price', 'promiseDate'],
+  shippedSales: ['key', 'orderKey', 'invoiceNumber', 'customerKey', 'channel', 'channelOrderId', 'locationKey', 'warehouse', 'bin', 'date', 'itemKey', 'quantity', 'unit', 'price', 'currency', 'cost', 'salesRep'],
+  salesCredits: ['key', 'saleKey', 'creditNumber', 'date', 'quantity', 'price', 'currency', 'cost'],
   controls: ['locationKey', 'warehouse', 'bin', 'unit', 'quantity', 'value'],
   archive: [],
 };
 export const providerNames: Record<string, string> = { 'cin7-core': 'Cin7 Core', inflow: 'inFlow Inventory', fishbowl: 'Fishbowl Warehouse' };
+export const salesHistoryKind = (kind: string) => kind === 'shippedSales' || kind === 'salesCredits';
 export type ExportFile = { name: string; kind: string; csv: string; columns?: Record<string, string>; constants?: Record<string, string>; archivedColumns?: Record<string, string>; archiveReason?: string; layout?: string; dateFormat?: string; lineIdentity?: string; quantityMeaning?: string; blankBin?: string; excludedRows?: Record<string, string> };
 export type ExportRow = { values: Record<string, string>; row: number; headers: string[] };
 

@@ -1,0 +1,5 @@
+Credit Line ID,Shipped Line ID,Credit Note,Credit Date,Credited Quantity
+C1,S1,CR-10,2026-10-08,6
+C2,S2,CR-11,2026-10-08,-1.5
+C3,S4,CR-13,2026-10-09,1.2
+C-orphan,missing,CR-14,2026-10-09,100

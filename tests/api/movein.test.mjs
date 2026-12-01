@@ -106,3 +106,105 @@ for (const provider of ['cin7-core', 'inflow', 'fishbowl']) test(`${provider} mo
   assert.equal(undone.purchaseOrders.length, 0); assert.deepEqual(undone.positions, []);
   assert.ok(undone.imports.find(b => b.id === posted.id).source.artifacts.every(a => a.original.base64));
 });
+
+test('Cin7 shipped sales and linked credits feed day-one net velocity after exact approval without stock or financial writes', async t => {
+  const now = '2026-10-17T18:00:00Z';
+  const h = await installation({ now }); t.after(() => h.close());
+  const { files, ...source } = await fixture('cin7-core');
+  const approve = async batch => {
+    const frozen = await freeze(h, batch);
+    return h.command('import.commit', { batchId: frozen.id, version: frozen.version });
+  };
+  const opening = await approve(await h.command('import.stage', { ...source, files }));
+  const baseline = await h.state();
+  const historyFile = async (name, kind, columns) => ({
+    name, kind, columns, csv: await readFile(new URL(`../fixtures/movein/cin7-core/${name}`, import.meta.url), 'utf8'),
+  });
+  const sales = await historyFile('shipped-sales.csv', 'shippedSales', {
+    key: 'Shipped Line ID', orderKey: 'Sales Order', invoiceNumber: 'Invoice', customerKey: 'Customer', channel: 'Channel',
+    channelOrderId: 'Channel Order ID', warehouse: 'Location', bin: 'Bin', date: 'Ship Date', itemKey: 'SKU',
+    quantity: 'Shipped Quantity', unit: 'Unit', price: 'Net Unit Price', currency: 'Currency', cost: 'Unit Cost', salesRep: 'Sales Rep',
+  });
+  const credits = await historyFile('sales-credits.csv', 'salesCredits', {
+    key: 'Credit Line ID', saleKey: 'Shipped Line ID', creditNumber: 'Credit Note', date: 'Credit Date', quantity: 'Credited Quantity',
+  });
+  const history = { ...source, exportedAt: now, files: [credits, sales] };
+  const stage = (input = history) => h.command('import.stage', input);
+  const forecasts = async () => {
+    const response = await h.request('/api/pier/replenishment');
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const caps = baseline.items.find(item => item.sku === 'CAP-B');
+  const oil = baseline.items.find(item => item.sku === 'OIL');
+  const forecastAt = async (item, warehouse) => (await forecasts()).find(f => f.itemId === item.id && f.warehouse === warehouse);
+  const staged = await stage();
+  const stagedAgain = await stage();
+  assert.deepEqual(staged.moveIn.historyPeriod, { from: '2024-10-17', through: '2026-10-17' });
+  assert.ok(staged.reconciliation.salesHistory.some(r => r.sourceId === 'S6' && r.status === 'ready'));
+  assert.deepEqual(staged.moveIn.excluded.map(r => r.location.row), [8, 9]);
+  assert.deepEqual(staged.reconciliation.salesHistory.filter(r => r.status === 'retained').map(r => r.sourceId).sort(), ['C-orphan', 'S-unit', 'S-unknown']);
+  assert.ok(staged.reconciliation.salesHistory.find(r => r.sourceId === 'S-unknown').reason);
+  assert.equal((await forecastAt(caps, 'East')).observedSold, '0');
+  assert.equal(staged.source.records.find(r => r.sourceId === 'S3').payload.currency, 'CAD');
+  assert.equal(staged.source.records.find(r => r.sourceId === 'S1').payload.channelOrderId, 'shop-10');
+  await h.command('import.commit', { batchId: staged.id, version: staged.version }, { error: 'IMPORT_REVIEW' });
+  const frozen = await freeze(h, staged);
+  await h.command('import.commit', { batchId: frozen.id, version: frozen.version - 1 }, { error: 'STALE' });
+  const effects = ['positions', 'movements', 'reservations', 'orders', 'shipments', 'invoices', 'invoiceCredits', 'invoicePayments', 'bookJobs', 'correspondence', 'purchaseOrders'];
+  const noOperationalWrites = async () => {
+    const state = await h.state();
+    for (const key of effects) {
+      assert.ok(Array.isArray(baseline[key]), key);
+      assert.deepEqual(state[key], baseline[key], key);
+    }
+  };
+  for (const table of ['pier_movements', 'pier_reservations', 'pier_records']) {
+    const predicate = table === 'pier_records' ? "WHEN NEW.kind IN ('invoices','invoiceCredits','invoicePayments','bookJobs','orders','shipments','correspondence')" : '';
+    for (const op of ['INSERT', 'UPDATE'])
+      await h.db.prepare(`CREATE TRIGGER guard_history_${table}_${op} BEFORE ${op} ON ${table} ${predicate} BEGIN SELECT RAISE(ABORT,'unexpected operational write from history'); END`).run();
+  }
+  const posted = await h.command('import.commit', { batchId: frozen.id, version: frozen.version });
+  assert.equal(posted.postedRows.length, 9);
+  assert.equal(posted.approval.version, frozen.version);
+  assert.equal(posted.postedRows.find(r => r.key === 'C1').history.saleId, posted.postedRows.find(r => r.key === 'S1').id);
+  await h.command('import.review', { batchId: stagedAgain.id, version: stagedAgain.version, stage: 'mapped', reason: 'Stale duplicate review' }, { error: 'STALE_IMPORT' });
+
+  const east = await forecastAt(caps, 'East'), west = await forecastAt(caps, 'West'), eastOil = await forecastAt(oil, 'East');
+  // Independent arithmetic from the source quantities and opening stock in these fixtures.
+  const expectedNet = 24 + 4.5 - 6 - 1.5;
+  assert.equal(Number(east.observedSold), expectedNet);
+  assert.equal(Number(east.soldPerDay), expectedNet / 30);
+  assert.equal(Number(east.daysOfCover), 10.5 * 30 / expectedNet);
+  assert.equal(east.projectedStockoutDate, '2026-11-01');
+  assert.equal(Number(east.windows.find(w => w.days === 90).sold), expectedNet + 20);
+  assert.equal(Number(eastOil.observedSold), 4.2 - 1.2);
+  assert.equal(Number(west.observedSold), 15);
+  assert.deepEqual(east.windows[0].importedHistoryIds.sort(), posted.postedRows.filter(r => ['S1','S2','C1','C2'].includes(r.key)).map(r => r.id).sort());
+  assert.equal(east.windows[0].nativeShippedQuantity, '0');
+  const replay = await approve(await stage());
+  assert.deepEqual(replay.postedRows, []);
+  assert.equal((await forecastAt(caps, 'East')).observedSold, east.observedSold);
+  await noOperationalWrites();
+  await h.restart();
+  assert.equal((await forecastAt(caps, 'East')).observedSold, east.observedSold);
+
+  const changed = await stage({ ...history, files: [{ ...sales, csv: sales.csv.replace(',24,ea,', ',25,ea,') }] });
+  assert.ok(changed.errors.some(e => e.code === 'HISTORY_CONFLICT'));
+  const otherCompany = await stage({ ...history, namespace: 'other-company' });
+  assert.equal(otherCompany.reconciliation.salesHistory.every(r => r.status === 'retained'), true);
+  const deltaCSV = credits.csv.split('\n')[0] + '\nC-delta,S1,CR-20,2026-10-10,2\nC-excess,S1,CR-21,2026-10-11,100\n';
+  const delta = await stage({ ...history, files: [{ ...credits, csv: deltaCSV }] });
+  assert.match(delta.reconciliation.salesHistory.find(r => r.sourceId === 'C-excess').reason, /exceed/);
+  const appliedDelta = await approve(delta);
+  assert.equal(appliedDelta.postedRows.length, 1);
+  assert.equal(Number((await forecastAt(caps, 'East')).observedSold), expectedNet - 2);
+  await h.command('import.undo', { batchId: posted.id, version: posted.version, reason: 'Later credit still links to this shipment' }, { error: 'IMPORT_DEPENDENCY' });
+  await h.command('import.undo', { batchId: opening.id, version: opening.version, reason: 'Sales history still relies on its item/bin/customer mappings' }, { error: 'IMPORT_DEPENDENCY' });
+  await h.command('import.undo', { batchId: appliedDelta.id, version: appliedDelta.version, reason: 'Withdraw delta in reverse dependency order' });
+  await h.command('import.undo', { batchId: posted.id, version: posted.version, reason: 'Withdraw only approved history' });
+  assert.equal((await forecastAt(caps, 'East')).observedSold, '0');
+  const original = await h.request(`/api/pier/imports/${posted.id}/originals/${posted.source.artifacts.find(a => a.name === sales.name).sha256}`);
+  assert.equal(await original.text(), sales.csv);
+  await noOperationalWrites();
+});

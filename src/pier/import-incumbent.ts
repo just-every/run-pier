@@ -1,18 +1,25 @@
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
-import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
+import { fishbowlPurchase, moveInFields, providerNames, salesHistoryKind, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
+import { historyPeriod, normalizeHistory } from './import-sales-history';
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number } };
 export function incumbentSource(p: any) {
   if (!providerNames[p.provider]) fail('IMPORT_PROVIDER', 'Choose Cin7 Core, inFlow Inventory or Fishbowl Warehouse.');
   if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20) fail('FILES', 'Supply 1–20 original CSV files.');
+  const files: ExportFile[] = p.files;
+  const hasHistory = files.some(file => salesHistoryKind(file.kind));
+  if (hasHistory && p.provider !== 'cin7-core') fail('IMPORT_PROVIDER', 'Shipped sales and credit history currently move in from Cin7 Core.');
+  const period = hasHistory ? historyPeriod(p.exportedAt, p.cutoffTimezone, p.historyCutoffDate) : undefined;
+  const historyOnly = hasHistory && files.every(file => salesHistoryKind(file.kind) || file.kind === 'archive');
   const source: SourceBundle = { records: [], artifacts: [], diagnostics: [] };
   const mapped: Mapped[] = [], coverage: any[] = [], excluded: any[] = [];
   const issue = (code: string, message: string, location?: { artifact: string; row: number }, field?: string) => source.diagnostics.push({ severity: 'error', code, message, ...(location ? { location } : {}), ...(field ? { field } : {}) });
-  for (const file of p.files as ExportFile[]) {
+  for (const file of files) {
+    const history = salesHistoryKind(file.kind);
     const name = text(file.name), bytes = new TextEncoder().encode(file.csv);
     if (typeof file.csv !== 'string' || bytes.length > 1024 * 1024) fail('CSV_SIZE', 'Each original file must be at most 1 MiB.');
     if (source.artifacts.some(a => a.name === name)) fail('FILES', 'Original file names must be unique.');
@@ -68,8 +75,8 @@ export function incumbentSource(p: any) {
           if (p.provider === 'inflow' && row.values.IsCancelled?.trim().toUpperCase() === 'TRUE') fail('OPEN_DOCUMENT', 'A cancelled inFlow line cannot become expected stock. Retain this row without importing it and record the cancellation.');
           if (row.values.PartType && row.values.PartType !== 'Inventory' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only inventory parts are supported in this opening-stock mapping.');
           if (row.values.ItemType && row.values.ItemType !== 'Stockable' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only stockable inFlow products are supported in this opening-stock mapping.');
-          if ((file.kind === 'items' && row.values.TrackSerials?.trim().toUpperCase() === 'TRUE') || Object.entries(row.values).some(([field, value]) => (field.startsWith('Tracking-') || ['Serial', 'ProductSerials'].includes(field)) && value.trim())) fail('UNSUPPORTED_TRACKING', 'Populated lot/serial tracking cannot be opened as untracked stock. Retain and reconcile these rows separately.');
-          for (const field of ['Currency', 'CurrencyCode', 'CurrencyName']) {
+          if (!history && ((file.kind === 'items' && row.values.TrackSerials?.trim().toUpperCase() === 'TRUE') || Object.entries(row.values).some(([field, value]) => (field.startsWith('Tracking-') || ['Serial', 'ProductSerials'].includes(field)) && value.trim()))) fail('UNSUPPORTED_TRACKING', 'Populated lot/serial tracking cannot be opened as untracked stock. Retain and reconcile these rows separately.');
+          for (const field of history ? [] : ['Currency', 'CurrencyCode', 'CurrencyName']) {
             const currency = row.values[field];
             if (currency && !['USD', 'US Dollar', 'US Dollars'].includes(currency)) fail('CURRENCY', `Source ${field} is ${currency}; provide independently reviewed USD values before cutover.`);
           }
@@ -79,9 +86,10 @@ export function incumbentSource(p: any) {
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
           }
           if (['positions', 'controls'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();
-          if ((file.kind === 'positions' || file.kind === 'controls') && !payload.locationKey) {
+          if ((file.kind === 'positions' || file.kind === 'controls' || (file.kind === 'shippedSales' && (payload.warehouse || payload.bin))) && !payload.locationKey) {
             payload.locationKey = JSON.stringify([text(payload.warehouse, 'Warehouse'), text(payload.bin, 'Bin')]);
           }
+          if (history && period) normalizeHistory(file.kind, payload, file.dateFormat, period);
           if (file.kind === 'purchaseOrders' || file.kind === 'orders') {
             text(document, 'Document identity');
             if (file.lineIdentity === 'document-ordinal' && !payload.key) payload.key = `${document}:line:${ordinal}`;
@@ -96,7 +104,10 @@ export function incumbentSource(p: any) {
             payload.promiseDate = sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
           }
           mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location });
-        } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, location); }
+        } catch (error) {
+          if (history) excluded.push({ kind: file.kind, location, reason: (error as Error).message, original: row.values });
+          else issue((error as any).code ?? 'MAPPING', (error as Error).message, location);
+        }
       }
     } catch (error) { issue((error as any).code ?? 'CSV', (error as Error).message, { artifact: name, row: 1 }); }
   }
@@ -137,6 +148,6 @@ export function incumbentSource(p: any) {
       source.records.push({ namespace: text(p.namespace), kind, sourceId: payload.key, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: row.artifactHash, location: row.location });
     } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, row.location); }
   }
-  const controls = reconcileMoveIn(source, mapped.filter(r => r.kind === 'controls'));
-  return { source, review: { provider: p.provider, coverage, excluded, controls, mappings: p.files.map(({ csv, ...file }: ExportFile) => file), sourceRows: mapped.map(row => ({ kind: row.kind, location: row.location, original: row.original, mapped: row.payload })) } };
+  const controls = historyOnly ? [] : reconcileMoveIn(source, mapped.filter(r => r.kind === 'controls'));
+  return { source, review: { provider: p.provider, coverage, excluded, controls, ...(period ? { historyPeriod: period, historyOnly } : {}), mappings: files.map(({ csv, ...file }) => file), sourceRows: mapped.map(row => ({ kind: row.kind, location: row.location, original: row.original, mapped: row.payload })) } };
 }

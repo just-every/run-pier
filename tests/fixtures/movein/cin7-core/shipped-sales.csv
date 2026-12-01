@@ -1,0 +1,11 @@
+Shipped Line ID,Sales Order,Invoice,Customer,Channel,Channel Order ID,Location,Bin,Ship Date,SKU,Shipped Quantity,Unit,Net Unit Price,Currency,Unit Cost,Sales Rep
+S1,SO-10,INV-10,Cedar Workshop,Shopify,shop-10,East,A1,2026-10-02,CAP-B,24,ea,4.25,USD,1.5,Representative A
+S2,SO-11,INV-11,Cedar Workshop,,,East,A1,2026-10-03,CAP-B,4.5,ea,4.25,USD,1.5,
+S3,SO-12,INV-12,Cedar Workshop,,,West,B1,2026-10-04,CAP-B,15,ea,5,CAD,2,
+S4,SO-13,INV-13,Cedar Workshop,,,East,A1,2026-10-05,OIL,4.2,kg,8,USD,4,
+S5,SO-14,INV-14,Cedar Workshop,,,East,A1,2026-08-30,CAP-B,20,ea,4.25,USD,1.5,
+S6,SO-15,INV-15,Cedar Workshop,,,East,A1,2024-10-17,CAP-B,2,ea,4.25,USD,1.5,
+S-before,SO-16,INV-16,Cedar Workshop,,,East,A1,2024-10-16,CAP-B,900,ea,4.25,USD,1.5,
+S-after,SO-17,INV-17,Cedar Workshop,,,East,A1,2026-10-18,CAP-B,900,ea,4.25,USD,1.5,
+S-unknown,SO-18,INV-18,Cedar Workshop,,,East,A1,2026-10-05,UNKNOWN,100,ea,4.25,USD,1.5,
+S-unit,SO-19,INV-19,Cedar Workshop,,,East,A1,2026-10-05,CAP-B,100,case,4.25,USD,1.5,

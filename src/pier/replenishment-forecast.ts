@@ -44,7 +44,7 @@ export function adjustedForecast(c: Context, f: any) {
   const split = through - half * DAY;
   const training = { ...c, now: new Date(split).toISOString() };
   const warehouses: string[] = f.includedWarehousesForDemand ?? [f.warehouse];
-  const history = (context: Context, days: number) => warehouses.reduce((n, warehouse) => n + decimal(sellThrough(context, f.itemId, warehouse, days).find(w => w.days === days)!.sold), 0n);
+  const history = (context: Context, days: number) => decimal(sellThrough(context, f.itemId, warehouses, days).find(w => w.days === days)!.sold);
   const trainingDays = f.windowDays - half;
   const trainingActual = history(training, trainingDays), heldOutActual = half > 0 ? history(c, half) : 0n;
   const predicted = half > 0 ? ceilDivide(trainingActual * BigInt(half), BigInt(trainingDays)) : 0n;

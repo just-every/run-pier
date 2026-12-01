@@ -29,6 +29,7 @@ import {
 import { checkImportCapacity, checkImportRecord } from "./native-capacity";
 import { sha256, canonicalJson, type SourceBundle } from "./import-kit";
 import { conversionRates, currencyCode } from "./import-currency";
+import { salesHistoryKind } from "./import-layouts";
 export const headers: Record<string, string[]> = {
   customFieldDefinitions: ["key", "ownerType", "fieldKey", "label", "type", "options"],
   items: ["key", "sku", "name", "barcode", "unit", "packSize"],
@@ -160,12 +161,12 @@ export function sourceFor(p: any): SourceBundle {
 function preview(c: Context, b: Row) {
   b.errors = [...b.source.diagnostics];
   for (const r of b.source.records)
-    if (r.payload.currency && r.payload.currency !== "USD" && !b.conversionRates?.[r.payload.currency])
+    if (!salesHistoryKind(r.kind) && r.payload.currency && r.payload.currency !== "USD" && !b.conversionRates?.[r.payload.currency])
       b.errors.push({ severity: "error", code: "CONVERSION_RATE", message: `Row ${r.location.row} of ${r.location.artifact} is in ${r.payload.currency}. Enter the USD rate for ${r.payload.currency} you have reviewed, then stage the files again.`, sourceId: r.sourceId, location: r.location });
   const scratch = structuredClone(c.s),
     candidate = scratch.imports.find((x) => x.id === b.id)!;
   try {
-    applyImport({ ...c, s: scratch }, candidate);
+    const salesHistory = applyImport({ ...c, s: scratch }, candidate);
     // Names for the ids this review shows: items, bins and parties staged here
     // exist only in the preview, so the review carries what people read.
     const named = new Map<string, string>([
@@ -202,9 +203,9 @@ function preview(c: Context, b: Row) {
       expectedReceipts: scratch.purchaseOrders,
       costEvidence,
       created: candidate.created,
-      unchangedRows: b.source.records.length - candidate.postedRows.length,
+      unchangedRows: b.source.records.length - candidate.postedRows.length - (salesHistory?.filter(row => row.status === 'retained').length ?? 0),
+      ...(salesHistory ? { salesHistory } : {}),
     };
-    b.materialHash = sha256(materialHash(c));
     checkImportCapacity(c, scratch, b);
   } catch (e) {
     const detail = (e as any).details;
@@ -222,7 +223,7 @@ function preview(c: Context, b: Row) {
       ...(offending ? { sourceId: offending.sourceId, location: offending.location } : detail?.artifact && Number.isInteger(detail.row) ? { location: detail } : {}),
     });
   }
-  b.materialHash = sha256(materialHash(c));
+  b.materialHash = sha256(materialHash(c, b));
   checkImportRecord(c, b);
   return b;
 }
@@ -315,7 +316,7 @@ export function imports(c: Context, type: string, p: any): Row | undefined {
       );
     if (b.errors.length)
       fail("IMPORT_ERRORS", "Resolve source errors before review.", b.errors);
-    if (b.materialHash !== sha256(materialHash(c)))
+    if (b.materialHash !== sha256(materialHash(c, b)))
       fail(
         "STALE_IMPORT",
         "Stock or documents changed after preview. Stage a fresh reconciliation.",
@@ -339,7 +340,7 @@ export function imports(c: Context, type: string, p: any): Row | undefined {
   if (type === "import.commit") {
     if (b.status !== "frozen" || b.errors.length)
       fail("IMPORT_REVIEW", "Freeze a fully reconciled batch first.");
-    if (b.materialHash !== sha256(materialHash(c)))
+    if (b.materialHash !== sha256(materialHash(c, b)))
       fail(
         "STALE_IMPORT",
         "Material input changed after reconciliation. Stage a fresh preview.",

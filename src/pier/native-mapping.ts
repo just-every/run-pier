@@ -16,6 +16,8 @@ import { orders, reserve } from "./orders";
 import { purchasing } from "./purchasing";
 import { applyReservationImport } from "./native-reservations";
 import { inUsd, usdRate } from "./import-currency";
+import { salesHistoryKind } from "./import-layouts";
+import { applySalesHistory, postedSalesHistory } from "./import-sales-history";
 const kinds = [
   "customFieldDefinitions",
   "parties",
@@ -26,7 +28,7 @@ const kinds = [
   "purchaseOrders",
   "reservations",
 ];
-export function materialHash(c: Context) {
+export function materialHash(c: Context, batch: Row) {
   return JSON.stringify({
     customFieldDefinitions: c.s.customFieldDefinitions,
     items: c.s.items,
@@ -39,6 +41,9 @@ export function materialHash(c: Context) {
     purchaseOrders: c.s.purchaseOrders,
     movements: c.s.movements,
     reservations: c.s.reservations,
+    ...(batch.moveIn?.historyPeriod ? { salesHistory: c.s.imports
+      .filter(b => b.provider === batch.provider && b.namespace === batch.namespace && b.status === "committed")
+      .flatMap(postedSalesHistory) } : {}),
   });
 }
 /** A purchase line's USD price; a non-USD source keeps its amount, currency and rate. */
@@ -58,17 +63,19 @@ export function applyImport(c: Context, b: Row) {
     postedRows: any[] = [],
     groups = new Map<string, any>();
   const history = c.s.imports
-    .filter((x) => x.status === "committed" && x.namespace === b.namespace)
+    .filter((x) => x.status === "committed" && x.namespace === b.namespace && (!b.provider || x.provider === b.provider))
     .sort((a, z) => a.committedVersion - z.committedVersion)
     .flatMap((x) => x.postedRows ?? []);
-  const lookup = (kind: string, key: string) =>
+  const findSource = (kind: string, key: string) =>
     links[kind + ":" + key] ??
-    [...history].reverse().find((x) => x.kind === kind && x.key === key)?.id ??
+    history.findLast((x) => x.kind === kind && x.key === key)?.id;
+  const lookup = (kind: string, key: string) =>
+    findSource(kind, key) ??
     fail("ORPHAN", "Unresolved source reference.", { kind, key });
   for (const r of [...b.source.records].sort(
     (a: any, z: any) => kinds.indexOf(a.kind) - kinds.indexOf(z.kind),
   )) {
-    if (r.kind === "reservations") continue;
+    if (r.kind === "reservations" || salesHistoryKind(r.kind)) continue;
     const p = r.payload,
       prev = [...history]
         .reverse()
@@ -367,6 +374,11 @@ export function applyImport(c: Context, b: Row) {
     }
   }
   applyReservationImport(c, b, history, postedRows, links);
+  const salesHistory = b.moveIn?.historyPeriod ? applySalesHistory(c.s, b, findSource) : undefined;
+  if (salesHistory) {
+    postedRows.push(...salesHistory.posted);
+    Object.assign(links, salesHistory.links);
+  }
   b.links = Object.entries(links).map(([key, id]) => ({
     kind: key.split(":")[0],
     key: key.slice(key.indexOf(":") + 1),
@@ -403,5 +415,5 @@ export function applyImport(c: Context, b: Row) {
   b.reservationFrontier = structuredClone(
     c.s.reservations.filter((r) => b.itemIds.includes(r.itemId)),
   );
-  return b;
+  return salesHistory?.review;
 }
