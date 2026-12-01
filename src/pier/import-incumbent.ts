@@ -1,7 +1,7 @@
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
-import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
+import { fishbowlPurchase, moveInFields, moveInFileSize, providerNames, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
 import { applyPreset } from './import-presets';
@@ -22,7 +22,7 @@ export function incumbentSource(p: any) {
       fail('SPREADSHEET', 'Workbook uploads are for original Cin7 Core stock reports only.');
     }
     const bytes = workbook ? moveInWorkbookBytes(name, file.xlsxBase64!) : new TextEncoder().encode(file.csv);
-    if ((!workbook && typeof file.csv !== 'string') || bytes.length > 1024 * 1024) fail('CSV_SIZE', 'Each original file must be at most 1 MiB.');
+    if ((!workbook && typeof file.csv !== 'string') || bytes.length > moveInFileSize) fail(workbook ? 'IMPORT_SIZE' : 'CSV_SIZE', 'Each original file must be at most 1 MiB.');
     if (source.artifacts.some(a => a.name === name)) fail('FILES', 'Original file names must be unique.');
     const artifactHash = sha256(bytes);
     source.artifacts.push({ name, sha256: artifactHash, size: bytes.length, original: { status: 'available', base64: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) } });
@@ -32,7 +32,7 @@ export function incumbentSource(p: any) {
       const all = report?.values ?? parseCSV(file.csv!);
       if (report && file.columns === undefined) {
         const { preset, ...prepared } = applyPreset(file, report.preset, all, providerNames[p.provider]);
-        file = prepared;
+        file = { ...prepared, constants: { ...prepared.constants, ...file.constants }, archivedColumns: { ...prepared.archivedColumns, ...file.archivedColumns } };
       }
       if (all.length > 1002) fail('CSV_ROWS', 'At most 1000 data rows per export file.');
       const mixed = file.layout === 'fishbowl-purchase';
@@ -47,6 +47,9 @@ export function incumbentSource(p: any) {
       const allowed = moveInFields[file.kind];
       if (!allowed) fail('CSV_KIND', 'Choose the export content type.');
       const columns = file.columns ?? {}, constants = file.constants ?? {};
+      if (report && (columns.quantity !== report.onHandColumn || Object.hasOwn(constants, 'quantity'))) {
+        issue('MAPPING_FIELD', `Map opening quantity to the workbook’s “${report.onHandColumn}” column.`, { artifact: name, row: 1 }, 'quantity');
+      }
       for (const field of [...Object.keys(columns), ...Object.keys(constants)]) {
         if (!allowed.includes(field)) issue('MAPPING_FIELD', `Unknown target field ${field}.`, { artifact: name, row: 1 }, field);
         if (field in columns && field in constants) issue('MAPPING_FIELD', `Choose a column or a constant for ${field}, not both.`, { artifact: name, row: 1 }, field);

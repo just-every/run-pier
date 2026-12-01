@@ -165,6 +165,16 @@ test('Cin7 Core Product Availability workbook opens on-hand stock once in the si
   assert.ok(staged.moveIn.sourceRows.some(row => row.location.row === 2 && row.original['Next Delivery'] === '12/7/2026'));
   assert.equal(staged.moveIn.controls.length, 8);
   assert.ok(staged.moveIn.controls.every(row => row.matched));
+  const west = staged.moveIn.controls.find(row => row.locationKey === '["West","B-02"]' && row.unit === 'ea');
+  assert.equal(west.expectedValue, '13.125000000000');
+  assert.equal(west.actualValue, '13.125000000000');
+  assert.equal(west.roundedValue, '13.130000000000');
+  assert.equal(west.roundingDifference, '0.005000000000');
+  const remapped = structuredClone(input);
+  remapped.files[0] = { ...workbook, ...staged.moveIn.mappings[0], columns: { ...staged.moveIn.mappings[0].columns, quantity: 'Available' } };
+  const wrongQuantity = await h.command('import.stage', remapped);
+  assert.ok(wrongQuantity.errors.some(error => error.code === 'MAPPING_FIELD' && error.field === 'quantity' && /On Hand/.test(error.message)));
+  await h.command('import.review', { batchId: wrongQuantity.id, version: wrongQuantity.version, stage: 'mapped', reason: 'Wrong quantity column' }, { error: 'IMPORT_ERRORS' });
   const original = staged.source.artifacts.find(file => file.name === workbook.name);
   const originalPath = `/api/pier/imports/${staged.id}/originals/${original.sha256}`;
   const download = await h.request(originalPath);
@@ -187,6 +197,11 @@ test('Cin7 Core Product Availability workbook opens on-hand stock once in the si
   assert.equal(opened.positions.find(position => position.itemId === cap.id && position.locationId === bin.id).quantity, '4.5');
   assert.equal(opened.movements.length, 12);
   assert.ok(opened.locations.some(location => location.warehouse === 'West' && location.name === 'Main stock'));
+  const report = await h.request('/api/pier/reports');
+  assert.equal(report.status, 200);
+  const { valuation } = await report.json();
+  assert.equal(valuation.total, '100.130000000000');
+  assert.equal(valuation.reconciliation.openings, '100.130000000000');
 
   const replay = await freeze(h, await h.command('import.stage', input));
   await h.command('import.commit', { batchId: replay.id, version: replay.version });
@@ -212,8 +227,10 @@ test('Cin7 Core Products Stock Level uses Quantity On Hand, unit cost and a revi
   const noBin = await h.command('import.stage', input);
   assert.ok(noBin.errors.some(error => error.location?.row === 2 && /Bin/.test(error.message)));
   input.files[0].blankBin = 'Receiving';
+  input.files[0].archivedColumns = { 'Reorder Quantity': 'Compare against the future Pier reorder list.' };
   const batch = await freeze(h, await h.command('import.stage', input));
   assert.equal(batch.moveIn.mappings[0].columns.quantity, 'Quantity On Hand');
+  assert.equal(batch.moveIn.coverage.find(row => row.column === 'Reorder Quantity').reason, 'Compare against the future Pier reorder list.');
   assert.equal(batch.moveIn.controls[0].actualValue, '11.250000000000');
   await h.command('import.commit', { batchId: batch.id, version: batch.version });
   const opened = await h.invariant();

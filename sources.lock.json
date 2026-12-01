@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "5ff15bcd9df8a29e37435d7a8e9251341d6e379e359193855588389d49dfeae1",
+      "sha256": "0c9f876db8214b657c95b6fff011120e460316b7cab4b1a667d3708090480c57",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -3831,7 +3831,7 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "fba7becfda32be3bbb2876df982c9e3fd71bb23154c095b429cddf6b20b6a28e",
+      "sha256": "ae0d5e903d07415c85883cff2c6b2afd86dde127bb977178129a42ceb2c85356",
       "executable": false
     },
     "src/pier/import-kit.ts": {
@@ -3839,7 +3839,7 @@
       "executable": false
     },
     "src/pier/import-layouts.ts": {
-      "sha256": "b974e4b5f8231847e2c9a44a21f92b0b4bcb2facb71507a3315ae9719da16855",
+      "sha256": "1cdc48cf4eaabeedb18d39eceabf7c4cc34b72f0d87a9408d5d89b3d636ab176",
       "executable": false
     },
     "src/pier/import-normalize.ts": {
@@ -3851,11 +3851,11 @@
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
-      "sha256": "e4a5e05b3963a8d7da3846e3e697fd3fa8cc579620d3f4e8b621e62a5c3b7d5a",
+      "sha256": "36890c537577d1c1b4a7da13201b3bdbf39e1dd8f72a5a391838255db7d8fe36",
       "executable": false
     },
     "src/pier/import-workbook.ts": {
-      "sha256": "36f141784b7a24302d292b7f0153bd085213e04fa52d7c66bd250612d3426dff",
+      "sha256": "f5a51f383d674edc80e4a07878cd36b06d469cfc6b05f1d307b29aa1e6c3d3a6",
       "executable": false
     },
     "src/pier/imports.ts": {
@@ -4855,7 +4855,7 @@
       "executable": false
     },
     "src/ui/import-movein.tsx": {
-      "sha256": "76ab529e8a91b34882f6fb2e9cb3c1758c6a972ee0fe378133177b86570b5091",
+      "sha256": "13712468e692f792e7f12f2fef905d1a4bced4ab82e80068513df8860bb4143e",
       "executable": false
     },
     "src/ui/import-revision.tsx": {
@@ -4871,7 +4871,7 @@
       "executable": false
     },
     "src/ui/import-summary.tsx": {
-      "sha256": "19437aa39057aa1afd549d6c0aaf60e0257f9d98487af924f95c5ed27a42fc91",
+      "sha256": "007828445c63f032fd4cbc8c57e1b7ccd1cad9680324be7068496e468e337c26",
       "executable": false
     },
     "src/ui/import-words.ts": {
@@ -5307,7 +5307,7 @@
       "executable": false
     },
     "tests/api/movein.test.mjs": {
-      "sha256": "d95b88cdfa49a5c18e3a4c68b64b578380c76aa79e2100dedf299ffb8587356c",
+      "sha256": "b1b989001bf4560b7b4d22413891fdbde50cb971c5bfe72351ed7eb1f24f3469",
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
@@ -5475,7 +5475,7 @@
       "executable": false
     },
     "tests/browser/movein.spec.ts": {
-      "sha256": "5c5d2b89787783fe29175db6fcb49bc5c160c58f461f632b170ece776fd2bd55",
+      "sha256": "fec4ebccc5293769adc3ea8a3d1767c3be2bc28ba9663c530974c240d06dbbd1",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
