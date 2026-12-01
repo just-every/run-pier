@@ -770,7 +770,9 @@ test('saved filtered analysis schedules private snapshots and downloads retained
   const receipt = await command('receipt.create', { poId: po.id, supplierReference: 'Report source receipt', lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '10', cost: '2' }] })
   const receiptDate = receipt.createdAt.slice(0, 10)
   for (const width of [1440,390]) {
-    await page.setViewportSize({ width, height:1000 }); await page.goto(`${origin}/app#reports`); await page.reload()
+    await page.setViewportSize({ width, height:1000 })
+    await page.goto(`${origin}/app`)
+    await page.getByRole('link', { name: 'Reports', exact: true }).click()
     const dates = section(page, 'Report dates')
     await dates.getByLabel('Report warehouse', {exact:true}).selectOption('Report warehouse')
     await dates.getByLabel('Period from (UTC)', { exact: true }).fill(receiptDate)
@@ -779,6 +781,7 @@ test('saved filtered analysis schedules private snapshots and downloads retained
     const valuation = section(page, 'Stock valuation')
     await expect(valuation).toContainText('20.00')
     const turnover = section(page, 'Inventory turnover')
+    await expect(turnover).toContainText('Report warehouse')
     await expect(turnover).toContainText('Average daily closing inventory value USD')
     await expect(turnover).toContainText('20.00')
     await expect(turnover).toContainText('Unavailable')
