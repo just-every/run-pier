@@ -25,7 +25,7 @@ const controls = (location: boolean): Preset => ({
 export const systemGuides: Record<string, SystemGuide> = {
   'cin7-core': { menu: 'In Cin7 Core, download the original CSV exports and one of the two stock reports below:', exports: [
     { label: 'Products', how: 'Inventory → Products → Export → Inventory list' },
-    { label: 'Stock on hand by bin', how: 'Reports → Product Availability, with SKU, Location, Bin, On Hand, Unit, Unit Cost and tracking columns shown → Export to Excel' },
+    { label: 'Stock on hand by bin', how: 'Inventory → Availability, with SKU, Location, Bin, On Hand, Unit, Unit Cost and tracking columns shown → Export to Excel' },
     { label: 'Stock on hand by warehouse', how: 'Reports → Products Stock Level, with SKU, Location, Unit, Quantity On Hand and Unit Cost shown → Export to Excel without totals. Use this report only for warehouses without bins.' },
     { label: 'Open purchase orders', how: 'Reports → Purchase Order Details, only wholly unreceived lines → Export, then save as CSV UTF-8' },
     { label: 'Suppliers', how: 'Purchases → Suppliers → Export' },

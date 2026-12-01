@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "06ec63efb63cc7a7cb72b211509e7706033016f86bba70957d206fc7a9f1eed8",
+      "sha256": "5ff15bcd9df8a29e37435d7a8e9251341d6e379e359193855588389d49dfeae1",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -703,7 +703,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "965e6eedc9084cd0c2d035e9db38bc5f273d6378f154d6bd62b4aa601ebf92b9",
+      "sha256": "4e0334c4a091bf94779c91614de20bf24a68529ed3a457affe25ec8581a2769e",
       "executable": false
     },
     "packaging.json": {
@@ -3847,7 +3847,7 @@
       "executable": false
     },
     "src/pier/import-presets.ts": {
-      "sha256": "fbfa7560ae7eb2a330572d70d6d9af736611a30fad972b8eda94e39c014e6552",
+      "sha256": "849d5316ba6cd1ca04e2e51db88d2689555f2a6d824f8ec359a55ff52c723255",
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
@@ -5472,6 +5472,10 @@
     },
     "tests/browser/journey.spec.ts": {
       "sha256": "380a080223fe21b4fd1f79b3d5dbd956f9b4f64b53e33313a16985988a16d24a",
+      "executable": false
+    },
+    "tests/browser/movein.spec.ts": {
+      "sha256": "5c5d2b89787783fe29175db6fcb49bc5c160c58f461f632b170ece776fd2bd55",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
