@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "49ec426ab0b65a92eeada5ba77512a9d4f2e108fbbd7788c6be5b9222f85b261",
+      "sha256": "8ea92b5f6251dc448e45db13a47cd28deee251853f88222414532f1609f4bff2",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ef0270b18e1de009b3a2833a2db7153bd88e3aad30683e8a0ad3c66074999269",
+      "sha256": "f59adf8da2af42d3610a20029efc815e21fd4433a20a7f926ed452faf65888b5",
       "executable": false
     },
     "DEMO.md": {
@@ -371,7 +371,7 @@
       "executable": false
     },
     "docs/activity.md": {
-      "sha256": "a7cb68a4864b86c9cfe14aa3583c806cbfd01d559ae35911609a8fb83796e2c3",
+      "sha256": "8fa9b77d50814582b37ac16ec92a15a45daff1c033ea93802bb8b384384d93e3",
       "executable": false
     },
     "docs/agent-access.md": {
@@ -3987,7 +3987,7 @@
       "executable": false
     },
     "src/pier/operational-exceptions.ts": {
-      "sha256": "7c904e2f99dd0ab1a7151b7e1c99bfabd54ff335d06b788650f9f54b30b027f7",
+      "sha256": "6edc078f98e25c72af8d5cb38e3645c52b9e844229220e813464692c2b09a5c7",
       "executable": false
     },
     "src/pier/orders.ts": {
@@ -4319,7 +4319,7 @@
       "executable": false
     },
     "src/pier/storage.ts": {
-      "sha256": "0910989488c57fa170e5aa2ef41e7087a8d05a2715f608aa169421a62833c977",
+      "sha256": "1743fc46009f4b2d5af1c304bd268e13ea2351fb64fc60c59edc893aae847deb",
       "executable": false
     },
     "src/pier/supplier-inspections.ts": {
@@ -4359,7 +4359,7 @@
       "executable": false
     },
     "src/pier/warehouse.ts": {
-      "sha256": "4abe4af2566a60f7904714893896469ae51d118f7d483f70000d471605a0aa57",
+      "sha256": "36e3773484b741e1ee77ad9304739315b94181f4936efc5c579fb7e8643f5c45",
       "executable": false
     },
     "src/pier/workflow-rules.ts": {
@@ -5319,7 +5319,7 @@
       "executable": false
     },
     "tests/api/operational-exceptions.test.mjs": {
-      "sha256": "acc506e9edbd16fd3cc839d9707722acd9ba30cc5b69cb88d11e5b182a13998b",
+      "sha256": "b1b0ba34dba10c3638ac07db39d22d2e1ca33996c8bcb8166693bf0c112d52b7",
       "executable": false
     },
     "tests/api/packing-documents.test.mjs": {
@@ -5475,7 +5475,7 @@
       "executable": false
     },
     "tests/browser/operational-exceptions.spec.ts": {
-      "sha256": "589a8af1e723bbae3843ec018dc9d6cf2e9ec1d00887a94a20cfc5d345437116",
+      "sha256": "47fd9509417137620d7a55094edf13204b18f36138f301b6416c85c76d306bff",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {
@@ -5823,7 +5823,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "f9476dfee993b139da116dae5db8f0d907ca7e498a25ce61d12674066630d15a",
+      "sha256": "1a18c7623be23ccd93c66a3c3be8b3ab66e7b04d9c1f277c0f5dcc5493d0ae69",
       "executable": false
     },
     "tests/runtime.mjs": {

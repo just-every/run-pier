@@ -145,10 +145,9 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
     return t;
   }
   if (type === "count.capture" || type === "count.recount") {
-    const locationId =
-      type === "count.recount"
-        ? get(c.s, "counts", p.countId).locationId
-        : p.locationId;
+    const original = type === "count.recount" ? get(c.s, "counts", p.countId) : null;
+    if (original) requireCurrentCount(c, original);
+    const locationId = original?.locationId ?? p.locationId;
     get(c.s, "locations", locationId);
     const lines = positions(c.s)
       .filter((x) => x.locationId === locationId)
@@ -166,16 +165,18 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
       lines,
       status: "captured",
       reason: "",
-      supersedes: type === 'count.recount' ? p.countId : null,
+      supersedes: original?.id ?? null,
     });
   }
   const count = get(c.s, "counts", p.countId);
   fresh(count, p.version);
-  if (count.status === "posted") fail("COUNT_STATE", "Count already posted.");
+  requireCurrentCount(c, count);
   if (type === "count.record") {
     if (!Array.isArray(p.lines))
       fail("LINES", "Physical count lines are required.");
     const seen = new Set();
+    const capturedIds = new Set(count.movementIds);
+    const captured = { ...c.s, movements: binMovements(c, count.locationId).filter(movement => capturedIds.has(movement.id)) };
     count.lines = p.lines.map((l: any) => {
       get(c.s, "items", l.itemId);
       if (
@@ -195,7 +196,7 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
         expected:
           count.lines.find(
             (old: any) => old.itemId === l.itemId && old.status === l.status,
-          )?.expected ?? "0",
+          )?.expected ?? format(balance(captured, l.itemId, count.locationId, l.status)),
         quantity: format(decimal(l.quantity)),
       };
     });
@@ -242,4 +243,10 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
   count.status = "posted";
   count.version++;
   return count;
+}
+
+function requireCurrentCount(c: Context, count: Row) {
+  if (count.status === "posted") fail("COUNT_STATE", "Count already posted.");
+  if (c.s.counts.some(recount => recount.supersedes === count.id && recount.locationId === count.locationId))
+    fail("COUNT_STATE", "This count was replaced. Open its linked recount.");
 }

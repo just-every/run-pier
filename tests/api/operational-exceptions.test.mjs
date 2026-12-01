@@ -134,9 +134,15 @@ test('scheduled count discrepancy cases deduplicate, escalate once and retain ap
 
   const capture = await h.command('count.recount', { countId: original.id });
   assert.equal((await cases())[0].evidence.recountId, capture.id);
+  await h.command('count.recount', { countId: original.id }, { error: 'COUNT_STATE' });
+  await h.command('count.record', { countId: original.id, version: original.version, reason: 'Replace the original observation.', lines: [] }, { error: 'COUNT_STATE' });
+  await approve(original, { error: 'COUNT_STATE' });
   const incomplete = await h.command('count.record', { countId: capture.id, version: capture.version, reason: 'No physical quantity entered for this item.', lines: [] });
   await approve(incomplete, { error: 'COUNT_RECOUNT' });
-  const recount = await record(incomplete, '3', 'Second physical count found one more half unit.');
+  const reviewed = await record(incomplete, '3', 'Second physical count found one more half unit.');
+  assert.equal(reviewed.lines[0].expected, '4', 'editing a recount does not change the captured expectation');
+  const recount = await record(await h.command('count.recount', { countId: reviewed.id }), '3', 'New recount confirmed three units.');
+  assert.equal((await cases())[0].evidence.recountId, recount.id, 'Activity links the current recount even when captures share a timestamp');
   await schedule('2026-11-02T13:02:00.000Z');
   await schedule('2026-11-02T13:03:00.000Z');
   await h.command('exception.check', {});
@@ -147,6 +153,14 @@ test('scheduled count discrepancy cases deduplicate, escalate once and retain ap
   assert.equal(escalated.status, 'open', 'a recorded recount still needs approval');
   assert.equal(escalated.escalatedTo, owner);
   assert.equal(escalated.history.filter(event => event.kind === 'escalated').length, 1);
+  await h.command('exception.assign', {
+    exceptionId: opened.id, version: escalated.version, assigneeId: owner,
+    dueAt: '2026-11-02T13:05:00.000Z', nextAction: 'Approve the recorded recount.',
+  });
+  await schedule('2026-11-02T13:06:00.000Z');
+  const [reassigned] = await cases();
+  assert.equal(reassigned.escalatedAt, escalated.escalatedAt);
+  assert.equal(reassigned.history.filter(event => event.kind === 'escalated').length, 1);
 
   const entered = await h.request('/auth/dev/enter?as=member', { headers: { 'x-rer-dev-key': h.devKey } });
   const cookie = entered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
@@ -156,14 +170,15 @@ test('scheduled count discrepancy cases deduplicate, escalate once and retain ap
   assert.deepEqual(warehouseState.operationalExceptions, []);
   assert.match(warehouseState.counts.find(row => row.id === original.id).recountProblem, /linked recount/);
   assert.equal(warehouseState.counts.some(row => row.id === matching.id), false);
+  await h.command('count.recount', { countId: matching.id }, { as: cookie, error: 'SCOPE' });
   const approved = await approve(recount, { as: cookie });
-  await schedule('2026-11-02T13:04:00.000Z');
+  await schedule('2026-11-02T13:07:00.000Z');
   await h.restart();
   assert.equal((await cases()).length, 1);
   const [closed] = await cases();
   assert.equal(closed.id, opened.id);
   assert.equal(closed.status, 'closed');
-  assert.deepEqual(closed.history.map(event => event.kind), ['opened', 'escalated', 'closed']);
+  assert.deepEqual(closed.history.map(event => event.kind), ['opened', 'escalated', 'assigned', 'closed']);
   assert.deepEqual(closed.closure.count, opened.count);
   assert.equal(closed.closure.recountId, recount.id);
   assert.equal(closed.closure.recount.reason, recount.reason);
@@ -176,4 +191,33 @@ test('scheduled count discrepancy cases deduplicate, escalate once and retain ap
   assert.deepEqual(closed.closure.recount.movementIds, [movements[0].id]);
   assert.equal(state.positions.find(row => row.locationId === b.source.id).quantity, '3');
   assert.equal(state.movements.some(move => move.documentId === original.id), false);
+});
+
+test('pausing case checks stops count escalation while a human-approved recount still closes the case', async t => {
+  const edge = { now: '2026-11-02T12:00:00.000Z' };
+  const h = await installation(edge);
+  t.after(() => h.close());
+  const b = await basics(h);
+  const owner = (await h.state()).actor.id;
+  const settings = { assigneeId: owner, escalationOwnerId: owner, dueHours: 1 };
+  const policy = await h.command('exception.policy', { ...settings, version: 0, enabled: true });
+  const record = (count, quantity) => h.command('count.record', {
+    countId: count.id, version: count.version, reason: 'Observed stock in the bin.',
+    lines: [{ itemId: b.item.id, status: 'sellable', quantity }],
+  });
+  const original = await record(await h.command('count.capture', { locationId: b.source.id }), '1');
+  await h.command('exception.check', {});
+  const [opened] = (await h.state()).operationalExceptions;
+  await h.command('exception.policy', { ...settings, version: policy.version, enabled: false });
+
+  edge.now = '2026-11-02T14:00:00.000Z';
+  await h.command('exception.check', {});
+  const recount = await record(await h.command('count.recount', { countId: original.id }), '0');
+  const [overdue] = (await h.state()).operationalExceptions;
+  assert.equal(overdue.id, opened.id);
+  assert.deepEqual(overdue.history.map(event => event.kind), ['opened']);
+  await h.command('count.approve', { countId: recount.id, version: recount.version });
+  const [closed] = (await h.state()).operationalExceptions;
+  assert.equal(closed.status, 'closed');
+  assert.deepEqual(closed.history.map(event => event.kind), ['opened', 'closed']);
 });

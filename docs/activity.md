@@ -8,7 +8,7 @@ Decision history includes accepted and refused scans, safe before and after busi
 
 ## Resolve a bin count discrepancy
 
-In **Activity → Settings → Case settings**, choose the default owner, escalation owner and hours before escalation, then enable **Check for cases every minute**. A recorded bin count that differs from the captured stock opens one assigned case with a due date and next action. **Check for cases** runs the same check immediately. An open case escalates once when it reaches its due date.
+In **Activity → Settings → Case settings**, choose the default owner, escalation owner and hours before escalation, then enable **Check for cases every minute**. A recorded bin count that differs from the captured stock opens one assigned case with a due date and next action. **Check for cases** runs the same check immediately. An open count case escalates once when it reaches its due date, even if reassigned. Turning off case checks pauses new count cases and count escalations.
 
 Open the original count from the case and choose **Capture a recount**. Record the physical quantity for every discrepant position, including zero if stock is absent, and approve the recount. Pier checks the bin's movement frontier before posting any adjustment. Approval closes the case and keeps the original discrepancy, approved recount and any adjustment movement IDs in **Closure and case history**.
 

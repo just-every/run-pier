@@ -218,6 +218,18 @@ try {
       name: "Supplier",
       kind: "supplier",
     });
+  const countItem = await running.cmd('item.save', { sku: 'PORTABLE-COUNT', name: 'Counted item', unit: 'each', packSize: '1' });
+  const countBin = await running.cmd('location.save', { name: 'Count review', warehouse: 'North', kind: 'bin' });
+  const owner = (await (await running.request('/api/pier/state')).json()).actor.id;
+  await running.cmd('exception.policy', { version: 0, enabled: true, assigneeId: owner, escalationOwnerId: owner, dueHours: 1 });
+  const recordCount = (count, quantity) => running.cmd('count.record', {
+    countId: count.id, version: count.version, reason: 'Physical stock observed in Count review.',
+    lines: [{ itemId: countItem.id, status: 'sellable', quantity }],
+  });
+  const originalCount = await recordCount(await running.cmd('count.capture', { locationId: countBin.id }), '2');
+  await running.cmd('exception.check', {});
+  const recount = await recordCount(await running.cmd('count.recount', { countId: originalCount.id }), '1');
+  const approvedRecount = await running.cmd('count.approve', { countId: recount.id, version: recount.version });
   const po = await running.cmd("po.draft", {
     supplierId: supplier.id,
     promiseDate: "2026-11-01",
@@ -391,6 +403,12 @@ try {
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
   await running.cmd('order.reserve', { orderId: order.id });
   const before=await(await running.request('/api/pier/export')).json();
+  const countCase = before.operationalExceptions.find(record => record.sourceId === originalCount.id);
+  assert.equal(countCase.status, 'closed');
+  assert.deepEqual(countCase.closure.count.lines, originalCount.lines);
+  assert.deepEqual(countCase.closure.recount.approval, approvedRecount.approval);
+  assert.deepEqual(countCase.closure.recount.movementIds, before.movements.filter(movement => movement.documentId === recount.id).map(movement => movement.id));
+  assert.equal(countCase.closure.recount.movementIds.length, 1);
   const oldSession = running.sessionCookie();
   assert.ok(before.importJournal.jobs.length > 0);
   assert.ok(
@@ -441,6 +459,11 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  assert.equal(after.operationalExceptionPolicies[0].enabled, false, 'restore pauses scheduled case checks');
+  assert.equal(after.operationalExceptionPolicies[0].restorePaused, true);
+  const restoredCase = (await (await running.request('/api/pier/state')).json()).operationalExceptions.find(record => record.id === countCase.id);
+  assert.equal(restoredCase.status, 'closed');
+  assert.deepEqual(restoredCase.evidence, countCase.closure, 'restored Activity keeps the original count, approval and movement links');
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

@@ -2,7 +2,7 @@ import { decimal, fail, fresh, get, movementFrontier, requireRole, row, text, ty
 import { receiptBookViews } from './books/receipt-closure';
 
 const policyId = 'operational-exceptions';
-const countDiscrepancy = 'count-discrepancy';
+export const countDiscrepancy = 'count-discrepancy';
 function currentOwner(c: Context, id: string) {
   const assignedRole = c.s.roles.find(role => role.id === id);
   return c.automationActors?.[id] === 'owner' && (!assignedRole || assignedRole.role === 'owner');
@@ -85,11 +85,13 @@ function countEvidence(c: Context, record: Row) {
   if (record.status === 'closed' && record.closure) return record.closure;
   const recounts = c.s.counts.filter(count => count.locationId === record.count.locationId && countAncestors(c, count).some(parent => parent.id === record.sourceId));
   const approved = recounts.find(count => count.status === 'posted' && count.approval && coversPositions(count, record.count.lines));
+  const replaced = new Set(recounts.map(count => count.supersedes));
+  const current = recounts.findLast(count => !replaced.has(count.id));
   return {
     ready: !!approved,
     reason: approved ? '' : recounts.length ? 'Record and approve a linked recount covering every discrepant position.' : 'Open the original count and capture a recount.',
     count: record.count,
-    recountId: approved?.id ?? recounts.at(-1)?.id ?? null,
+    recountId: approved?.id ?? current?.id ?? null,
     recount: approved ? {
       ...countSnapshot(approved, approved.lines),
       approval: structuredClone(approved.approval),
@@ -137,8 +139,8 @@ export function operationalEvidence(c: Context, record: Row) {
 
 /** No correspondence is created here. Existing exact human message approvals remain separate. */
 export function refreshOperationalExceptions(c: Context, check = false) {
-  const policy = check ? activePolicy(c) : undefined;
-  if (policy) {
+  const policy = activePolicy(c);
+  if (check && policy) {
     const today = c.now.slice(0, 10);
     const bins = new Map(c.s.locations.filter(location => location.kind === 'bin').map(location => [location.id, location]));
     const discrepantCounts = new Map(c.s.counts.filter(count => count.status === 'review' && bins.has(count.locationId))
@@ -189,7 +191,7 @@ export function refreshOperationalExceptions(c: Context, check = false) {
       record.status = 'closed'; record.closedAt = c.now; record.closure = evidence;
       event(c, record, 'closed', { evidence });
     }
-    if (record.status === 'open' && record.dueAt <= c.now && !record.escalatedAt) {
+    if (record.status === 'open' && record.dueAt <= c.now && !record.escalatedAt && (record.kind !== countDiscrepancy || policy)) {
       record.escalatedAt = c.now;
       record.escalatedTo = currentOwner(c, record.escalationOwnerId) ? record.escalationOwnerId : null;
       record.escalationReason = record.escalatedTo ? 'Task unanswered by its due date.' : 'Task unanswered; the escalation owner no longer has authority. Current owner review is required.';
@@ -223,7 +225,8 @@ export function operationalExceptions(c: Context, type: string, p: any): Row | u
   const record = get(c.s, 'operationalExceptions', p.exceptionId); fresh(record, p.version);
   if (record.status !== 'open') fail('EXCEPTION_STATE', 'Only an open case can be changed.');
   if (type === 'exception.assign') {
-    Object.assign(record, { assigneeId: owner(c, p.assigneeId), assigneeProblem: null, dueAt: due(p.dueAt), nextAction: text(p.nextAction, 'Next action'), escalatedAt: null, escalatedTo: null });
+    Object.assign(record, { assigneeId: owner(c, p.assigneeId), assigneeProblem: null, dueAt: due(p.dueAt), nextAction: text(p.nextAction, 'Next action') });
+    if (record.kind !== countDiscrepancy) Object.assign(record, { escalatedAt: null, escalatedTo: null });
     event(c, record, 'assigned', { assigneeId: record.assigneeId, dueAt: record.dueAt, nextAction: record.nextAction }); return record;
   }
   if (type === 'exception.cancel') {

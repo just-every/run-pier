@@ -190,12 +190,14 @@ test('owners follow count discrepancy cases to approved recounts on desktop and 
     await expect(detail.getByRole('link', { name: 'Open recount', exact: true })).toHaveAttribute('href', `#counts/${recount.id}`)
     await detail.getByText('Closure and case history', { exact: true }).click()
     await expect(detail).toContainText(recountReason)
+    if (process.env.PIER_SCREENSHOTS) await detail.screenshot({ path: join(process.env.PIER_SCREENSHOTS, `${width}-count-discrepancy-case.png`) })
     if (adjustsStock) {
       const movement = (await state()).movements.find((row: any) => row.documentId === recount.id)
-      await expect(detail.getByRole('link', { name: 'Open adjustment movement 1', exact: true })).toHaveAttribute('href', `#activity/${movement.id}`)
+      await detail.getByRole('link', { name: 'Open adjustment movement 1', exact: true }).click()
+      await expect(page).toHaveURL(new RegExp(`#activity/${movement.id}$`))
+      await expect(page.locator(`#document-${movement.id}`)).toContainText(recountReason)
     } else {
       await expect(detail).toContainText('The approved recount matched stock.')
     }
-    if (process.env.PIER_SCREENSHOTS) await detail.screenshot({ path: join(process.env.PIER_SCREENSHOTS, `${width}-count-discrepancy-case.png`) })
   }
 })

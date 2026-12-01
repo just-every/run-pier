@@ -1,6 +1,7 @@
 import { assuranceSql } from '../strong-auth/assurance';
 import { stockEvents } from './stock-feed';
 import { auditStatement } from './audit';
+import { countDiscrepancy } from './operational-exceptions';
 import {
   collections,
   fail,
@@ -134,12 +135,27 @@ export async function commit(
     ...a.params,
     before.version,
   ]);
-  if (c.s.operationalExceptions.some(record => record.kind !== 'count-discrepancy' && record.status === 'closed' && before.operationalExceptions.find(old => old.id === record.id)?.status !== 'closed')) {
+  const priorCases = new Map(before.operationalExceptions.map(record => [record.id, record]));
+  if (c.s.operationalExceptions.some(record => record.kind !== countDiscrepancy && record.status === 'closed' && priorCases.get(record.id)?.status !== 'closed')) {
     const connection = c.s.bookConnections.find(connection => connection.enabled && !connection.problem) ?? fail('EXCEPTION_EVIDENCE', 'Current Pantry authority is required.');
     const policy = c.s.operationalExceptionPolicies.find(policy => policy.enabled) ?? fail('EXCEPTION_EVIDENCE', 'Current case policy authority is required.');
     for (const approvedBy of new Set([connection.approvedBy, policy.approvedBy])) {
       guard(`EXISTS(SELECT 1 FROM oa_operators o LEFT JOIN pier_records r ON r.kind='roles' AND r.id=o.id WHERE o.id=? AND o.status='active' AND ${delegationScope} AND ${effectiveRole}='owner')`, [approvedBy]);
     }
+  }
+  const countAuthorities = new Set<string>();
+  for (const record of c.s.operationalExceptions.filter(record => record.kind === countDiscrepancy)) {
+    const previous = priorCases.get(record.id);
+    if (!previous || (record.escalatedAt && !previous.escalatedAt)) {
+      const policy = c.s.operationalExceptionPolicies[0];
+      countAuthorities.add(policy.approvedBy);
+      if (!previous && record.assigneeId) countAuthorities.add(record.assigneeId);
+      if (record.escalatedTo) countAuthorities.add(record.escalatedTo);
+    }
+  }
+  for (const operatorId of countAuthorities) {
+    const owner = currentOwnerAuthority(operatorId);
+    guard(owner.sql, owner.params);
   }
   if (c.approver) {
     guard(
