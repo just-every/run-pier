@@ -176,7 +176,7 @@ Core · published · **done**
 1. Journey 12: investigate a corrected receipt and dispatch, export, restore into fresh local D1, compare business records and journal links, replay an unchanged import and execute a new authorized transaction after fresh sign-in.
 2. Open a SKU's valued stock card as the owner and filter by warehouse. Follow its receipt, shipment, matching count and late landed-cost bill to their source records. After receiving ten units at USD 4, shipping two, approving a matching recount and allocating USD 8 of a late bill to remaining stock, the card shows 10 / USD 40, 8 / USD 32, 8 / USD 32 and 8 / USD 40 in order.
 
-**Evidence.** `src/pier/api.ts`; `src/pier/native-export.ts`; `tests/api/flows.test.mjs` (12); `tests/portable.mjs`; `tests/api/stock-card.test.mjs` proves the four event-time balances, source identities, warehouse and installation isolation, moving-average revaluation, matching stocktakes, legacy approval ordering and owner-only read authority through the Worker and D1. `tests/browser/stock.spec.ts` proves the four displayed balances, warehouse filter and navigation to the exact source records at 1440 and 390 CSS pixels.
+**Evidence.** `src/pier/api.ts`; `src/pier/native-export.ts`; `tests/api/flows.test.mjs` (12); `tests/portable.mjs`; `tests/api/stock-card.test.mjs` proves the four event-time balances, source identities, warehouse and installation isolation, moving-average revaluation, matching stocktakes, legacy approval ordering and owner-only read authority through the Worker and D1. `tests/browser/stock-card.spec.ts` proves the four displayed balances, warehouse filter and navigation to the exact source records at 1440 and 390 CSS pixels.
 **Gap.** None.
 
 ### Stock, catalog and traceability
