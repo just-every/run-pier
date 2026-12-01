@@ -20,14 +20,7 @@ npx -y @runeditrun/rer dev just-every/run-pier
 
 No Node? `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-pier` brings its own Node and does the same.
 
-To start it again later, run `cd run-pier && rer dev`. To choose the owner yourself, run `npx -y @runeditrun/rer install just-every/run-pier`, then from the checkout:
-
-```sh
-rer setup
-rer dev
-```
-
-Open the local URL printed by `rer dev` on this computer and complete the first-owner claim at `/setup`. The start page is at `/`; open `/app` for Pier. Keep the printed local open URL private because it carries the development sign-in key; run `rer dev` again for a fresh one-click link. Local mail is suppressed silently. Stop the server with `rer dev --stop`.
+Already have a Git checkout, or working in Cloud or CI? Follow [Run Pier locally](RUN-LOCALLY.md) to bootstrap the pinned CLI in the checkout, supply the first owner and start the Worker. For a checkout already set up, run `rer dev` again to sign in. The Lobby is at `/` and the inventory workspace is at `/app`. Keep the local sign-in URL private. Stop the server with `rer dev --stop`.
 
 The checkout pins Node 22.20.0 and pnpm 10.12.4. `rer build` builds the production Worker, `rer verify` runs the declared local verification command, `rer check` checks the checkout's declared operations and source selections, and `rer describe` reports command effects. The local verification wall and separate browser evidence are recorded in [ACCEPTANCE.md](ACCEPTANCE.md); they do not establish hosted operation, provider integrations or physical warehouse accuracy.
 
