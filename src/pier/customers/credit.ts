@@ -32,7 +32,8 @@ export function creditHold(c: Context, customer: Row, order: Row) {
   }
 
   const limit = policy.creditLimit === null ? null : amount(policy.creditLimit);
-  const exposure = order.total === null ? null : balance + amount(order.total);
+  const usdTotal = order.currency === 'USD' ? order.total : order.usdTotal;
+  const exposure = usdTotal == null ? null : balance + amount(usdTotal);
   const reasons = [];
   if (limit !== null && (balance > limit || (exposure !== null && exposure > limit))) reasons.push('Credit limit exceeded.');
   if (limit !== null && exposure === null) reasons.push('Order total is unpriced.');

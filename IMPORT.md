@@ -98,6 +98,8 @@ The synthetic CSV fixtures in `tests/api/security-import.test.mjs` are authored 
 
 The full `rer export` archive is the installation backup and restore contract. This CSV path is a reviewed business-data cutover, not a substitute for that archive. Keep the former system read-only after cutover and reconcile post-cutover changes before any separate exit import.
 
+Use the complete archive to retain customer credit policies, order hold snapshots and override history. Native CSV omits these fields and refuses to export an active credit hold because a zero reservation in CSV would restore as an ordinary backorder that staff could allocate.
+
 ## Native exit snapshot
 
 `GET /api/pier/native-export` returns the six established CSV kinds plus `reservations.csv`, optional `customFieldDefinitions.csv` and cutover metadata. Its generated metadata currently uses namespace `pier-exit`, source version `pier-native-v1`, mapping revision `1`, currency `USD` and cutoff timezone `Australia/Brisbane`. The CSV headers are the ones listed above, with the optional final metadata cells on items, parties and orders. Item, location and party keys are record IDs; position keys combine item ID, location ID and status; order and PO row keys are line IDs, grouped by document IDs; reservation rows identify the order line and bin.

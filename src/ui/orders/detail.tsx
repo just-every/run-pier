@@ -47,13 +47,13 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
       <span className="order-channel"><ChannelMark channel={order.channel} named /></span>
     </div>
     <div className="order-customer"><h3>{customer?.name ?? (order.customerId ? 'Removed customer' : 'Private customer')}</h3><p>{customer?.email ? <><span>{customer.email}</span><i aria-hidden="true">|</i></> : null}<span>Created {when(order.createdAt)}</span></p></div>
-    {(order.creditHeld || order.creditOverride) && <section className="panel" aria-label="Order credit review">
+    {(order.creditHeld || credit) && <section className="panel" aria-label="Order credit review">
       {credit && <>
         <p>Open invoice balance at hold <Amount value={credit.balance} dollars /> USD. Overdue <Amount value={credit.overdue} dollars /> USD.</p>
         {credit.creditLimit !== null && <p>Credit limit <Amount value={credit.creditLimit} dollars /> USD. Balance with this order <Amount value={credit.exposure} unknown="Unpriced" dollars />.</p>}
         <p>{credit.reasons.join(' ')}</p>
       </>}
-      {order.creditHeld && <p>Stock remains available until an owner releases this order.</p>}
+      {order.creditHeld && <p>This order has no reserved stock. An owner can release it after reviewing the hold.</p>}
       {order.creditHeld && state.actor.role === 'owner' && <Form key={order.id + ':' + order.version}
         title="Override this credit hold" submit="Override and reserve stock" busy={busy}
         onSubmit={data => run('order.overrideCreditHold', { orderId: order.id, version: order.version, reason: text(data, 'reason') })}>

@@ -57,6 +57,11 @@ test('wholesale credit holds use native receivables and only an owner can overri
   await h.command('order.reserve', { orderId: held.id }, { error: 'CREDIT_HOLD' });
   await h.command('dispatch.create', { orderId: held.id, shipmentReference: 'Held shipment', lines: [{ orderLineId: held.lines[0].id, quantity: '1' }] }, { error: 'CREDIT_HOLD' });
   await h.command('order.repromise', { orderId: held.id, version: held.version }, { error: 'CREDIT_HOLD' });
+  await h.command('order.confirm', { orderId: held.id, version: held.version, recipient: 'buyer@example.test' }, { error: 'CREDIT_HOLD' });
+  await h.command('print.generate', { kind: 'order-confirmation', sourceId: held.id }, { error: 'CREDIT_HOLD' });
+  const nativeExit = await h.request('/api/pier/native-export');
+  assert.equal(nativeExit.status, 409);
+  assert.equal((await nativeExit.json()).error.code, 'NATIVE_CREDIT_HOLD');
   const release = await h.command('backorder.prepare', { receiptId: receipt.id, warehouse: 'North', reason: 'Fill eligible demand' });
   assert.ok(release.orders.every(o => ![held.id, overLimit.id].includes(o.orderId)));
   const proposal = await h.command('proposal.prepare', {
@@ -98,4 +103,54 @@ test('wholesale credit holds use native receivables and only an owner can overri
   const audit = await (await h.request('/api/pier/audit?documentId=' + held.id)).json();
   assert.equal(audit.filter(event => event.commandId === commandId).length, 1);
   assert.equal(audit.find(event => event.commandId === commandId).reason, reason);
+  await h.command('dispatch.create', {
+    orderId: released.id, shipmentReference: 'Partial shipment after credit review',
+    lines: [{ orderLineId: released.lines[0].id, quantity: '0.5' }],
+  });
+  const shipped = (await h.invariant()).orders.find(o => o.id === released.id);
+  assert.equal(shipped.lines[0].dispatched, '0.5');
+  assert.equal(shipped.lines[0].reserved, '0.5');
+});
+
+test('accepting a CAD wholesale quote checks credit in USD before keeping its reservation', async t => {
+  const h = await installation({ now: '2026-10-15T12:00:00Z' });
+  t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b), '10');
+  await h.command('sales.taxTable', { state: 'CA', rate: '0', reason: 'Synthetic no-tax sale' });
+  const policy = await h.command('customer.creditPolicy', {
+    customerId: b.customer.id, version: b.customer.version, creditLimit: '44.99',
+    holdOverdue: false, reason: 'Reviewed USD credit limit',
+  });
+  const input = {
+    customerId: b.customer.id, warehouse: 'North', shipTo: { state: 'CA', country: 'US' },
+    currency: 'CAD', usdRate: '0.75', lines: [{ itemId: b.item.id, quantity: '2', price: '30' }],
+  };
+  const quote = await h.command('quote.create', input);
+  assert.equal(quote.lines[0].reserved, '2', 'an unaccepted quote retains its ordinary provisional reservation');
+  const approved = await h.command('quote.approve', { orderId: quote.id, version: quote.version, reason: 'Reviewed margin' });
+  const held = await h.command('quote.accept', { orderId: quote.id, version: approved.version });
+  assert.ok(held.acceptedAt);
+  assert.equal(held.creditHeld, true);
+  assert.equal(held.creditHold.exposure, '45.000000000000');
+  assert.deepEqual(held.creditHold.reasons, ['Credit limit exceeded.']);
+  assert.equal((await h.invariant()).reservations.filter(r => r.orderId === quote.id).length, 0);
+
+  const reason = 'Reviewed this CAD order';
+  const released = await h.command('order.overrideCreditHold', { orderId: held.id, version: held.version, reason });
+  assert.equal(released.lines[0].reserved, '2');
+  const exit = await (await h.request('/api/pier/native-export')).json();
+  assert.match(exit.filters, /credit policies, hold and override history/);
+  const archiveSource = await (await h.request('/api/pier/export')).json();
+  assert.deepEqual(archiveSource.parties.find(p => p.id === b.customer.id).creditPolicy, policy.creditPolicy);
+  assert.equal(archiveSource.orders.find(o => o.id === quote.id).creditOverride.reason, reason);
+
+  const revised = await h.command('quote.revise', {
+    ...input, orderId: quote.id, version: released.version, reason: 'Two more units requested',
+    lines: [{ itemId: b.item.id, quantity: '4', price: '30' }],
+  });
+  assert.equal(revised.creditOverride, undefined);
+  assert.equal(revised.creditHeld, true);
+  assert.equal(revised.lines[0].reserved, '0');
+  assert.equal(revised.quoteHistory.at(-1).creditOverride.reason, reason);
 });

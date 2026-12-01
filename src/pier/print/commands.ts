@@ -15,6 +15,7 @@ import { otherSource } from './other-sources';
 import { mailSettings } from './mail-settings';
 import { nativeBalance } from '../invoices/index';
 import { amount } from '../money';
+import { isCreditHeld } from '../customers/credit';
 
 export async function generateDocument(c:Context,p:any,recipient?:string,purchaseSend=false):Promise<Row> {
   const kind=documentKind(p.kind);
@@ -22,6 +23,8 @@ export async function generateDocument(c:Context,p:any,recipient?:string,purchas
     requireRole(c, ['buyer', 'agent']);
     if (c.actor.role === 'agent' && c.purchaseSendAuthority?.poId !== p.sourceId) fail('SEND_AUTHORITY', 'An exact delegated purchase send is required.');
   } else requireRole(c, []);
+  if (kind === 'order-confirmation' && isCreditHeld(get(c.s, 'orders', p.sourceId)))
+    fail('CREDIT_HOLD', 'An owner must release this order’s credit hold before confirming it.');
   const template=templateFor(c,kind);
   const profile=c.s.businessProfile.find(b=>b.id==='business')??fail('BUSINESS_PROFILE','Add your business name and address in Purchasing before generating business documents.');
   const company={name:profile.name,address:profile.address,remitTo:template.remitTo};
@@ -63,6 +66,8 @@ export async function printedDocuments(c:Context,type:string,p:any,env:Bindings)
   if(type==='print.generate')return generateDocument(c,p);
   if(type==='print.send'){
     const document=get(c.s,'salesDocuments',p.documentId);fresh(document,p.version);
+    if (document.kind === 'order-confirmation' && isCreditHeld(get(c.s, 'orders', document.recordId)))
+      fail('CREDIT_HOLD', 'An owner must release this order’s credit hold before confirming it.');
     const recipient=text(p.recipient,'Explicitly approved recipient');
     if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(recipient))fail('EMAIL','Enter one valid recipient.');
     if (document.kind === 'purchase-order') {

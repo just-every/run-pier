@@ -179,6 +179,10 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
     for(const wave of c.s.waves.filter(w=>w.lines.some((l:any)=>l.orderId===q.id))){for(const line of wave.lines.filter((l:any)=>l.orderId===q.id&&l.status==='open')){line.status='revised';line.revisedAt=c.now;}if(wave.lines.every((l:any)=>l.status!=='open'))wave.status=wave.lines.some((l:any)=>l.status==='picked')?'picked':'cancelled';wave.version++;}
     routeOrder(c,q,{routingSource:q.routing?.source??'manual',shipTo:q.shipTo,channelLocation:q.channelLocation,warehouse:q.routing?.ruleId?undefined:q.warehouse});
     Object.assign(q,quoteTerms(c,{...terms,warehouse:q.routing?.reserveWarehouses?.length>1?null:q.warehouse},q.lines));
+    if (priorVersion.acceptedAt || priorVersion.creditHold) {
+      delete q.creditOverride;
+      q.creditHold = creditHold(c, get(c.s, 'parties', q.customerId), q);
+    }
     reserve(c,q);return orderView(c,q);
   }
   if (type === 'quote.create') {
@@ -197,6 +201,12 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
     // Acceptance binds the exact human-reviewed commercial version.
     requireQuoteApproval(c, quote);
     if (quote.documentType !== 'quote' || quote.acceptedAt) fail('QUOTE_STATE', 'Choose an open quote.');
+    const hold = quote.creditOverride ? null : creditHold(c, get(c.s, 'parties', quote.customerId), quote);
+    if (hold) {
+      quote.creditHold = hold;
+      c.s.reservations = c.s.reservations.filter(r => r.orderId !== quote.id);
+      c.s.traceReservations = c.s.traceReservations.filter(t => c.s.reservations.some(r => r.id === t.reservationId));
+    }
     quote.acceptedAt = c.now; quote.acceptedBy = c.actor.id;quote.acceptanceHistory=[...(quote.acceptanceHistory??[]),{actorId:c.actor.id,at:c.now,version:quote.version,total:quote.total,currency:quote.currency,usdRate:quote.usdRate??'1',usdTotal:quote.usdTotal??quote.total}]; quote.version++;
     return orderView(c, quote);
   }

@@ -57,7 +57,7 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
   const outcome = await execute(env, actor, commandId, type, admitted, undefined, { collection: 'channels', id: channel.id, version: channel.version });
   if (!outcome) return Response.json({ ok: false, error: { code: 'BUSY', message: 'Retry the same command identity.' } }, { status: 409 });
   if (type === 'order.channelPayment') {
-    const { creditHold, creditOverride, ...result } = outcome.result;
+    const { creditHold, creditOverride, quoteHistory, ...result } = outcome.result;
     return Response.json({ ...outcome, result });
   }
   // Stall records the reservation after this reply; Pier's channel sync links the paid order then.
