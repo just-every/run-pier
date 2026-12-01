@@ -1,8 +1,8 @@
 import { noticePromiseImpact } from './backorders';
 import { codeOwners } from './catalogue-fields';
-import { mapSupplierNotice } from './floor/receiving';
+import { mapSupplierNotice, sameSupplierNotice } from './floor/receiving';
 import { canonicalJson, sha256 } from './import-kit';
-import { decimal, fail, format, fresh, get, id, requireRole, text, type Context, type Row } from './model';
+import { decimal, fail, format, fresh, get, id, Problem, requireRole, text, type Context, type Row } from './model';
 import { purchaseSpend } from './purchase-approval';
 import { purchaseChanges } from './purchase-changes';
 import { purchasing } from './purchasing';
@@ -34,7 +34,7 @@ function reviewDetails(c: Context, po: Row, notice: Notice, promiseDate: string)
     shipped.set(line.poLineId, (shipped.get(line.poLineId) ?? 0n) + decimal(line.quantity));
 
   const receipts = c.s.receipts.filter(receipt => receipt.poId === po.id && receipt.status === 'posted' &&
-    receipt.supplierReference === notice.shipmentReference && sameNotice(receipt.advanceNotice, notice));
+    receipt.supplierReference === notice.shipmentReference && sameSupplierNotice(receipt.advanceNotice, notice));
   const lines = po.lines.filter((line: Row) => shipped.has(line.id)).map((line: Row) => {
     if ((line.destinationWarehouse ?? po.destinationWarehouse) !== po.destinationWarehouse)
       fail('WAREHOUSE', 'The notice must cover purchase lines destined for the selected receiving warehouse.');
@@ -52,22 +52,32 @@ function reviewDetails(c: Context, po: Row, notice: Notice, promiseDate: string)
   const arrivalDate = po.confirmation?.promiseDate ?? po.promiseDate;
   const linesToBuy = affected.map((line: ReviewLine) => ({ itemId: line.itemId, quantity: line.short, price: line.price }));
   const revisedLines = reducedLines(po, lines);
-  const draft = linesToBuy.length ? purchasing({ ...c, s: { ...c.s, purchaseOrders: [...c.s.purchaseOrders] } }, 'po.draft', {
-    supplierId: po.supplierId, destinationWarehouse: po.destinationWarehouse, promiseDate, lines: linesToBuy,
-    reason: 'Short shipment on ' + po.reference,
-  })! : null;
+  let draft: Row | undefined;
+  let purchaseBlock: { code: string; message: string } | null = null;
+  if (linesToBuy.length) {
+    try {
+      draft = purchasing({ ...c, s: { ...c.s, purchaseOrders: [...c.s.purchaseOrders] } }, 'po.draft', {
+        supplierId: po.supplierId, destinationWarehouse: po.destinationWarehouse, promiseDate, lines: linesToBuy,
+        reason: 'Short shipment on ' + po.reference,
+      });
+    } catch (error) {
+      if (!(error instanceof Problem) || !['MINIMUM', 'ARCHIVED'].includes(error.code)) throw error;
+      purchaseBlock = { code: error.code, message: error.message };
+    }
+  }
   return {
     promiseDate, arrivalDate: arrivalDate as string, warehouse: (po.destinationWarehouse ?? null) as string | null,
     lines: lines as ReviewLine[],
     promises: noticePromiseImpact(c, po, arrivalDate, lines),
-    purchase: draft && {
+    purchaseBlock,
+    purchase: draft ? {
       supplierVersion: draft.supplierSnapshot.version as number,
       terms: draft.lines.map((line: Row) => line.terms ? {
         id: line.terms.id as string, version: line.terms.version as number,
       } : null),
       spend: purchaseSpend(draft), revisedSpend: purchaseSpend({ ...po, lines: revisedLines }),
       minimumOrderValueUnmet: draft.minimumOrderValueUnmet as boolean, lines: linesToBuy,
-    },
+    } : null,
   };
 }
 
@@ -78,17 +88,12 @@ function reducedLines(po: Row, lines: ReviewLine[]) {
   return po.lines.map((line: Row) => ({ ...line, quantity: format(decimal(line.quantity) - (shortfalls.get(line.id) ?? 0n)) }));
 }
 
-function sameNotice(candidate: Partial<Notice> | undefined, notice: Notice) {
-  return candidate?.senderId === notice.senderId && candidate.receiverId === notice.receiverId &&
-    candidate.interchangeControl === notice.interchangeControl && candidate.transactionControl === notice.transactionControl;
-}
-
 function reviewedNotice(c: Context, po: Row, p: { x12: string; senderId: string; receiverId: string }) {
   const notice = mapSupplierNotice(c, po, p);
   if (notice.cartons.some(carton => carton.lines.some(line => policyFor(c.s, line.itemId))))
     fail('ASN_TRACE', 'Tracked items require individually reviewed lot or serial details.');
   const registered = c.s.receivings.filter(receiving => receiving.poId === po.id && (receiving.notices ?? []).some((entry: Notice & { x12: string }) => {
-    if (!sameNotice(entry, notice)) return false;
+    if (!sameSupplierNotice(entry, notice)) return false;
     if (entry.x12 !== p.x12) fail('ASN_CONFLICT', 'This notice identity was registered in Receiving with a different original.');
     return true;
   }));
@@ -128,12 +133,13 @@ export function purchaseShortShip(c: Context, type: string, p: any): Row | undef
 
   if (!prior || prior.id !== p.reviewId || prior.poVersion !== po.version)
     return fail('STALE', 'The purchase or its review changed. Prepare the supplier notice again.');
+  if (prior.purchaseBlock) fail(prior.purchaseBlock.code, prior.purchaseBlock.message);
   if (!prior.purchase) return fail('ASN_SHORTFALL', 'The reviewed notice has no shortfall to buy.');
   const notice = reviewedNotice(c, po, { x12: prior.originalX12,
     senderId: prior.notice.senderId, receiverId: prior.notice.receiverId });
   const details = reviewDetails(c, po, notice, prior.promiseDate);
   const atReview = { promiseDate: prior.promiseDate, arrivalDate: prior.arrivalDate, warehouse: prior.warehouse,
-    lines: prior.lines, promises: prior.promises, purchase: prior.purchase };
+    lines: prior.lines, promises: prior.promises, purchase: prior.purchase, purchaseBlock: prior.purchaseBlock };
   if (canonicalJson(atReview) !== canonicalJson(details)) fail('STALE', 'Supply, customer promises or supplier terms changed. Prepare the review again.');
 
   const followOn = purchasing(c, 'po.draft', {

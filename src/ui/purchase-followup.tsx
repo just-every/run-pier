@@ -55,7 +55,8 @@ function SupplierShortShip({ state, po, run, busy }: { state: PierState; po: Rec
           note={`The revised original totals USD ${money(review.purchase.revisedSpend)}. The separate follow-on totals USD ${money(review.purchase.spend)}, with zero freight, duty and tax. Supplier sending requires separate approval.`}
           onSubmit={data => run('po.shortShip.approve', { poId: po.id, version: review.poVersion, reviewId: review.id, confirm: data.get('confirm') === 'on' })}>
           <label className="check"><input name="confirm" type="checkbox" required />Approve this exact purchase and reduce the original PO by the shortfall</label>
-        </Form> : review.purchase ? <p>The purchase changed since this review. Prepare a new review before approving the follow-on.</p> : <p>This notice has no shortfall to buy.</p>}
+        </Form> : review.purchase ? <p>The purchase changed since this review. Prepare a new review before approving the follow-on.</p>
+          : review.purchaseBlock ? <p>Follow-on unavailable. {review.purchaseBlock.message}</p> : <p>This notice has no shortfall to buy.</p>}
     </section>}
   </>
 }

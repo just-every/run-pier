@@ -58,6 +58,13 @@ export function mapSupplierNotice(c: Context, po: Row, p: { x12: string; senderI
   return { ...notice, cartons };
 }
 
+type NoticeControls = Pick<ReturnType<typeof parse856>, 'senderId' | 'receiverId' | 'interchangeControl' | 'transactionControl'>;
+
+export function sameSupplierNotice(candidate: Partial<NoticeControls> | undefined, notice: NoticeControls) {
+  return candidate?.senderId === notice.senderId && candidate.receiverId === notice.receiverId &&
+    candidate.interchangeControl === notice.interchangeControl && candidate.transactionControl === notice.transactionControl;
+}
+
 export function receiving(c: Context, type: string, p: any): Row | undefined {
   if (type === "receiving.start") {
     const po = get(c.s, "purchaseOrders", p.poId);
@@ -80,6 +87,9 @@ export function receiving(c: Context, type: string, p: any): Row | undefined {
   if (type === 'receiving.notice') {
     fresh(r, p.version);
     const notice = mapSupplierNotice(c, po, p);
+    const reviewed = po.shortShipReview;
+    if (sameSupplierNotice(reviewed?.notice, notice) && reviewed.originalX12 !== p.x12)
+      fail('ASN_CONFLICT', 'This notice identity was reviewed in Purchasing with a different original.');
     if (notice.cartons.some(carton => codeOwners(c.s, carton.sscc).length))
       fail('DUPLICATE', 'This SSCC already belongs to another stock code or notice.');
     (r.notices ??= []).push({...notice, x12: p.x12, registeredBy: c.actor.id, registeredAt: c.now, consumedLines: []});

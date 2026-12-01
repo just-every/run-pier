@@ -113,6 +113,32 @@ test('short-shipment reviews isolate installations and require warehouse-bound s
   assert.equal(review.promises.find(line => line.orderId === risk.id).atRisk, '500');
   assert.ok(!review.promises.some(line => line.orderId === foreignOrder.id));
   assert.deepEqual((await other.state()).purchaseOrders, []);
+
+  const privacy = await (await h.request('/api/pier/privacy?kind=supplier&subjectId=' + supplier.id)).json();
+  assert.equal(privacy.allowed, false);
+  assert.equal(privacy.counts.originals, 2);
+  assert.deepEqual(new Set(privacy.blockers.map(blocker => blocker.id)), new Set([po.id, floor.id]));
+  await h.command('privacy.eraseSubject', { kind: 'supplier', subjectId: supplier.id, planHash: privacy.planHash, confirm: true }, { error: 'PRIVACY_DEPENDENCY' });
+  assert.equal((await h.state()).purchaseOrders.find(order => order.id === po.id).shortShipReview.originalX12, upload.x12);
+});
+
+test('the promise comparison stays available when a supplier minimum blocks the exact follow-on', async t => {
+  const h = await installation({ now: '2026-10-21T12:00:00Z' });
+  t.after(() => h.close());
+  const { po, upload, item, bin, supplier, risk } = await shortShipScenario(h, '2026-10-21');
+  await h.command('supplierItem.save', { supplierId: supplier.id, itemId: item.id, code: 'BLUE-MUG',
+    minimum: '25', packSize: '1', price: '4.20', leadDays: 4 });
+  const prepared = await h.command('po.shortShip.prepare', upload);
+  const review = prepared.shortShipReview;
+  assert.equal(review.promises.find(line => line.orderId === risk.id).atRisk, '20');
+  assert.equal(review.purchase, null);
+  assert.equal(review.purchaseBlock.code, 'MINIMUM');
+  const floor = await h.command('receiving.start', { poId: po.id, locationId: bin.id });
+  await h.command('receiving.notice', { ...upload, receivingId: floor.id, version: floor.version,
+    x12: upload.x12.replace('SN1**480', 'SN1**481') }, { error: 'ASN_CONFLICT' });
+  const before = await h.state();
+  await h.command('po.shortShip.approve', { poId: po.id, version: prepared.version, reviewId: review.id, confirm: true }, { error: 'MINIMUM' });
+  assert.deepEqual((await h.state()).purchaseOrders, before.purchaseOrders);
 });
 
 test('a refused short-shipment purchase approval leaves both commitments untouched', async t => {
