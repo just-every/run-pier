@@ -54,10 +54,10 @@ export function savedReports(c: Context, type: string, p: any) {
   }
   fail('COMMAND','Unknown saved report command.');
 }
-export function reportCsv(result: ReturnType<typeof filteredReports>) {
+export function reportCsv(result: ReturnType<typeof filteredReports>, origin: string) {
   const overdue = result.overdueLines; // Snapshots retained before this report was added still export.
   const details = [...result.valuation.rows.map(r=>({report:'valuation',...r})),...result.margin.rows.map(r=>({report:'margin',...r})),...result.deadStock.rows.map(r=>({report:'dead-stock',...r})),
-    ...(overdue?.rows ?? []).map(r => ({ report:'overdue-lines', ...r, basis:overdue.basis }))];
+    ...(overdue?.rows ?? []).map(r => ({ report:'overdue-lines', ...r, sourceUrl:new URL(r.sourceUrl, origin).href, basis:overdue.basis }))];
   const metadata = { currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,...result.filters,basis:result.filterBasis };
   const rows = [{report:'metadata',...metadata},...details.map(row=>({...metadata,...row}))];
   const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))], cell=(v:any)=>{let s=v===null?'Unknown':typeof v==='object'?JSON.stringify(v):String(v??'');if(/^[=+@\-\t\r]/.test(s)&&!/^[-]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};

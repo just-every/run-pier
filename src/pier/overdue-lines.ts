@@ -36,12 +36,19 @@ export function overdueLines(s: State, asOf: string, now: string) {
   const items = new Map(s.items.map(item => [item.id, item]));
   const dropships = new Map(s.dropships.map(drop => [drop.orderId, drop]));
   const rows: OverdueLine[] = [];
-  const reversals = new Map(s.movements.filter(move => move.reversalId).map(move => [move.reversalId, move.createdAt]));
+  const reversals = new Map(live ? [] : s.movements.filter(move => move.reversalId).map(move => [move.reversalId, move.createdAt]));
+  const localDays = new Map<string, Map<string, string>>();
+  const dayIn = (at: string, timeZone: string) => {
+    const days = localDays.get(timeZone) ?? new Map<string, string>();
+    localDays.set(timeZone, days);
+    if (!days.has(at)) days.set(at, localDate(at, timeZone));
+    return days.get(at)!;
+  };
 
   const cutoff = (warehouse: string | null) => {
     const timeZone = zones.get(warehouse ?? '') ?? 'UTC';
-    const cutoffDate = live ? localDate(now, timeZone) : asOf;
-    return { warehouse, timeZone, cutoffDate, includes: (at: string) => at <= now && (live || localDate(at, timeZone) <= cutoffDate) };
+    const cutoffDate = live ? dayIn(now, timeZone) : asOf;
+    return { warehouse, timeZone, cutoffDate, includes: (at: string) => at <= now && (live || dayIn(at, timeZone) <= cutoffDate) };
   };
   const add = (kind: OverdueLine['kind'], doc: Row, line: Row, scope: ReturnType<typeof cutoff>, dueDate: string, dateBasis: DateBasis, outstanding: bigint) => {
     if (outstanding <= 0n) return;
@@ -77,6 +84,7 @@ export function overdueLines(s: State, asOf: string, now: string) {
 
   for (const po of s.purchaseOrders) {
     if (po.status !== 'committed' || po.dropshipId) continue;
+    // The PO holds an expected delivery date in promiseDate until the supplier confirms it.
     const confirmed = recordedDay(po.confirmation?.promiseDate), dueDate = confirmed ?? recordedDay(po.promiseDate);
     if (!dueDate) continue;
     const scope = cutoff(po.destinationWarehouse ?? null);

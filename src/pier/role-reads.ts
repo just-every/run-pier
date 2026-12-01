@@ -77,7 +77,7 @@ export function commandProjection(value: any, actor: Actor): any {
     lines: value.lines.map((line: any) => pickFields(line, ['itemId', 'poLineId', 'locationId', 'quantity', 'received', 'movementId', 'trace'])),
   };
   if ((!pricesVisible(actor) || value.documentType === 'quote' && value.currency === 'CAD') && Array.isArray(value.lines) && value.customerId) value = {
-    ...pickFields(value, ['reference', 'status', 'warehouse', 'promiseDate', 'documentType', 'acceptedAt', 'quoteApproval']),
+    ...pickFields(value, ['reference', 'status', 'warehouse', 'promiseDate', 'requestedDate', 'documentType', 'acceptedAt', 'quoteApproval']),
     lines: value.lines.map((line: any) => pickFields(line, ['itemId', 'quantity', 'dispatched', 'cancelled', 'reserved', 'backorder', 'kit'])),
   };
   if (value.kind === 'item-review' && !costsVisible(actor)) value = { ...value,

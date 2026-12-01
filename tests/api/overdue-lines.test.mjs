@@ -69,13 +69,17 @@ test('REPORT-001: open line quantities and due dates follow each warehouse midni
   const snapshot = await command('report.run', { reportId: saved.id, version: saved.version }, clock(midnight));
   assert.deepEqual(picked(snapshot.result.overdueLines.rows), picked(expected(fixtures[1])));
 
+  const beforeChicagoClose = clock('2026-11-03T05:59:59.999Z');
   const later = '2026-11-03T06:30:00.000Z';
   for (const { order, po, bin } of fixtures) {
-    await dispatch(order, ['2.875'], clock(later));
-    await receive(po, bin, ['4.12'], clock(later));
+    await dispatch(order, ['0.125'], beforeChicagoClose);
+    await receive(po, bin, ['0.12'], beforeChicagoClose);
+    await dispatch(order, ['2.75'], clock(later));
+    await receive(po, bin, ['4'], clock(later));
   }
   assert.deepEqual(await report(later), []);
-  assert.deepEqual(picked(await report(later, { asOf: '2026-11-02' })), picked(fixtures.flatMap(expected)), 'later completion does not erase the earlier outstanding quantity');
+  const historical = [...expected(fixtures[0]), ...expected(fixtures[1]).map(row => ({ ...row, outstandingQuantity: row.kind === 'Sales' ? '2.75' : '4' }))];
+  assert.deepEqual(picked(await report(later, { asOf: '2026-11-02' })), picked(historical), 'the same UTC dispatch and receipt count toward November 2 in Chicago, but not Tokyo');
   const csv = await h.request(`/api/pier/report-snapshots/${snapshot.id}.csv`, clock(later));
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /^text\/csv/);
@@ -83,7 +87,7 @@ test('REPORT-001: open line quantities and due dates follow each warehouse midni
   const lines = contents.split('\r\n').filter(line => line.startsWith('"overdue-lines"'));
   assert.equal(lines.length, 2);
   for (const row of expected(fixtures[1])) {
-    const raw = lines.find(line => line.includes(`"${row.sourceUrl}"`));
+    const raw = lines.find(line => line.includes(`"${h.origin}${row.sourceUrl}"`));
     assert.ok(raw);
     for (const value of [row.outstandingQuantity, row.dateBasis, row.timeZone, row.dueDate]) assert.ok(raw.includes(`"${value}"`));
   }

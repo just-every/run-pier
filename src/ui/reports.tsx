@@ -92,7 +92,7 @@ export function Reports({ state, run, busy }: { state: PierState; run: RunComman
       <section className="panel"><h2>Current low-stock report</h2><p>Current planning scope and position; this list follows the reorder list even when the valuation date is historical.</p><button onClick={() => exportRows('low-stock', report.lowStock)}>Download low-stock CSV</button><Table headings={['SKU', 'Destination', 'Position', 'Reorder point', 'Suggestion']}>{report.lowStock.map(row => <tr key={`${row.itemId}-${row.warehouse}`}><td><ItemName state={state} id={row.itemId} /></td><td>{row.scope === 'company' ? 'Company-wide → ' : ''}{row.warehouse}</td><td>{row.position}</td><td>{row.applied.reorderPoint}</td><td>{row.suggestedQuantity}</td></tr>)}</Table></section>
       <section className="panel"><h2>Overdue sales and purchase lines</h2><p className="muted">{report.overdueLines.basis}</p>
         {report.overdueLines.rows.length ? <>
-          <button onClick={() => downloadCsv(`pier-overdue-lines-${report.asOf}`, report.overdueLines.rows, { ...query, asOf: report.asOf, basis: report.overdueLines.basis })}>Download overdue lines CSV</button>
+          <button onClick={() => downloadCsv(`pier-overdue-lines-${report.asOf}`, report.overdueLines.rows.map(row => ({ ...row, sourceUrl: new URL(row.sourceUrl, window.location.origin).href })), { asOf: report.asOf, filters: query, basis: report.overdueLines.basis })}>Download overdue lines CSV</button>
           <Table numeric={[4]} headings={['Source', 'Item', 'Warehouse', 'Due', 'Outstanding']}>
             {report.overdueLines.rows.map(row => <tr key={row.lineId}>
               <td><a href={row.sourceUrl}>{row.reference}</a><small>{row.kind}</small></td>
