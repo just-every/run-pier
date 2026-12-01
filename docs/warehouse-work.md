@@ -1,5 +1,7 @@
 # Receiving, picking and packing
 
+In **Stock**, open an active item and choose **Print item label**. For a bin, choose **Print bin label** on its row under **Locations and counterparties**. Print the Code 128 label at 100% scale with browser headers and footers off. An item label uses its unit barcode or SKU and represents one base unit. A bin label uses its barcode or an unambiguous bin name. If the label page cannot find a printable scan code, use **Edit item** or **Edit bin barcode** to set a short, unique barcode with printable ASCII characters.
+
 Receive a committed purchase order from **Floor → Receive**. Choose the put-away bin, scan unit or case codes, and post the delivery reference after reviewing the tally. A partial delivery leaves the remaining purchase quantity expected. Tracked goods retain their lot, serial and expiry through the same work; see [Traceability](traceability.md). Transfers and Counts retain their physical handoff and reviewed movement frontier.
 
 On **Floor → Pick**, assign orders to a carrier pickup and dock, then choose a single bin walk or zone picks. Every order has a numbered tote. A batch walk follows bin order while retaining the reservation for each order; a shortage cannot take another order's allocation. Scan the required bin before its item. **Bin empty or short** directs only that line to fitting unreserved overflow stock, opens a count for the reported bin, and leaves an unfilled remainder on its original order.

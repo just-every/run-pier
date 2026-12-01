@@ -45,6 +45,7 @@ import { salesQuotes } from './sales-quotes';
 import { trace, traceState, reconcileTrace, traceReport } from './trace';
 import { kitDocument } from './kit-documents';
 import { packDocument } from './floor/pack-documents';
+import { stockLabelDocument, stockLabelPath } from './floor/stock-labels';
 import { kits, kitState, validateKitReservations } from './kits';
 import { slotting } from './slotting';
 import { validatePlacements } from './location-capacity';
@@ -416,6 +417,8 @@ export async function pierResponse(
           401,
         );
       if (preparationScoped(actor)) return reply({ ...preparationView(full, actor), commands: await commandIdentities(env.DB, actor, url.searchParams.get('commandId')), ...(url.pathname === '/api/pier/scope-export' ? { format: 'pier-preparation-evidence-v1' } : {}) });
+      const stockLabel = stockLabelPath.exec(url.pathname);
+      if (stockLabel) return stockLabelDocument(full, s, stockLabel[1], stockLabel[2]);
       if (url.pathname === '/api/pier/integrations') {
         if (actor.role !== 'owner') throw new Problem('FORBIDDEN', 'Only the current owner can inspect connector recovery.', null, 403);
         return reply(await integrationHealth(env, full));

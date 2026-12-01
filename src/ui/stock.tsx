@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { label, records, unit, type PierState, type RecordData, type RunCommand } from './api'
 import { when, words } from './display'
 import { Badge, Empty, Field, Form, Table, text } from './controls'
@@ -13,6 +13,9 @@ export function Stock({ state, run, busy, history, warehouse = '', itemId = '' }
   const [search, setSearch] = useState(''), [bin, setBin] = useState(''), [status, setStatus] = useState(''), [sort, setSort] = useState('name')
   const [selected, setSelected] = useState<RecordData | null>(null), [edit, setEdit] = useState<RecordData | null>(null), [adding, setAdding] = useState(false)
   const [category, setCategory] = useState(''), [family, setFamily] = useState(''), [archive, setArchive] = useState('')
+  const [labelBin, setLabelBin] = useState<RecordData | null>(null)
+  const labelEditor = useRef<HTMLDivElement>(null)
+  const canEditBin = !state.actor.permissions && ['owner', 'operator', 'buyer', 'warehouse'].includes(state.actor.role)
   const items = records(state, 'items'), locations = records(state, 'locations'), positions = records(state, 'stockPositions')
   // A search result opens its item here (#stock/<item id>).
   useEffect(() => { const item = itemId && items.find(row => row.id === itemId); if (item) { setSelected(item); setEdit(null); setAdding(false) } }, [itemId])
@@ -40,6 +43,29 @@ export function Stock({ state, run, busy, history, warehouse = '', itemId = '' }
     {(adding || edit) && <CatalogueEditor key={edit?.id || 'new'} item={edit} state={state} run={run} busy={busy} done={() => { setSelected(null); setEdit(null); setAdding(false) }} cancel={() => { setEdit(null); setAdding(false) }} />}
     <CatalogueImport run={run} busy={busy} state={state} />
     <div className="split"><Form title="Add warehouse bin or transit location" busy={busy} onSubmit={data => run('location.save', { name: text(data, 'name'), warehouse: text(data, 'warehouse'), kind: text(data, 'kind'), barcode: text(data, 'barcode'), zone: text(data, 'zone') })}><Field label="Bin / location name" name="name" /><Field label="Warehouse" name="warehouse" /><Field label="Picking zone" name="zone" required={false} hint="Optional. Zone waves keep each zone’s picks separate until they merge at pack." /><Field label="Bin label barcode" name="barcode" required={false} hint="Optional. Pickers may also scan or type the bin name." /><label className="field"><span>Location kind</span><select aria-label="Location kind" name="kind"><option value="bin">Warehouse bin</option><option value="transit">In transit (never sellable)</option></select></label></Form><Form title="Add customer or supplier" busy={busy} onSubmit={data => run('party.save', { name: text(data, 'name'), kind: text(data, 'kind'), email: text(data, 'email') })}><Field label="Name" name="name" /><Field label="Email" name="email" type="email" required={false} /><label className="field"><span>Relationship</span><select aria-label="Relationship" name="kind"><option value="customer">Customer</option><option value="supplier">Supplier</option></select></label></Form></div>
-    <section className="panel"><h2>Locations and counterparties</h2>{!locations.length && !records(state, 'parties').length ? <Empty>No locations or counterparties yet.</Empty> : <Table headings={['Name', 'Type', 'Warehouse']}>{locations.map(location => <tr key={location.id}><td>{location.name}</td><td>{location.kind === 'transit' ? 'In transit' : 'Warehouse bin'}</td><td>{location.warehouse}</td></tr>)}{records(state, 'parties').map(party => <tr key={party.id}><td>{party.name}</td><td>{words(party.kind)}</td><td>—</td></tr>)}</Table>}</section>
+    <section className="panel"><h2>Locations and counterparties</h2>
+      {canEditBin && labelBin && <div ref={labelEditor}>
+        <Form key={labelBin.id} title={`Bin barcode for ${labelBin.warehouse} / ${labelBin.name}`} submit="Save bin barcode" busy={busy} onSubmit={async data => {
+          const { id, version, name, warehouse, kind } = labelBin
+          if (await run('location.save', { id, version, name, warehouse, kind, barcode: text(data, 'barcode') })) setLabelBin(null)
+        }}>
+          <Field label="Barcode for this bin" name="barcode" required={false} defaultValue={labelBin.barcode || ''} hint="Use a short, unique code with printable ASCII characters." />
+          <button type="button" className="link" onClick={() => setLabelBin(null)}>Cancel</button>
+        </Form>
+      </div>}
+      {!locations.length && !records(state, 'parties').length ? <Empty>No locations or counterparties yet.</Empty> : <Table headings={['Name', 'Type', 'Warehouse', '']}>
+        {locations.map(location => <tr key={location.id}>
+          <td>{location.name}</td><td>{location.kind === 'transit' ? 'In transit' : 'Warehouse bin'}</td><td>{location.warehouse}</td>
+          <td>{location.kind === 'bin' && <div className="actions">
+            <a href={`/api/pier/stock-labels/bin/${location.id}`} target="_blank" rel="noreferrer">Print bin label</a>
+            {canEditBin && <button className="link" onClick={() => {
+              setLabelBin(location)
+              requestAnimationFrame(() => labelEditor.current?.querySelector('input')?.focus())
+            }}>Edit bin barcode</button>}
+          </div>}</td>
+        </tr>)}
+        {records(state, 'parties').map(party => <tr key={party.id}><td>{party.name}</td><td>{words(party.kind)}</td><td>—</td><td /></tr>)}
+      </Table>}
+    </section>
   </>
 }

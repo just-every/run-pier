@@ -3,6 +3,7 @@ import { TraceFields, emptyTrace } from '../trace'
 import { useState } from 'react'
 import { useFloorTask } from './task-storage'
 import { zoneGroups } from '../../pier/floor/zone-picks'
+import { same } from '../../pier/floor/codes'
 import { label, records, unit, type PierState, type RecordData, type RunCommand } from '../api'
 import { ItemName, person, reference } from '../display'
 import { Badge, Empty, Facts, Field, Table } from '../controls'
@@ -14,7 +15,7 @@ import { Pickups, PickZones, Release } from './waves'
 // bin label and then its item are scanned. A wrong bin is refused at once; a
 // wrong item is refused by Pier with the reason, and nothing is picked.
 
-const binOk = (bin: RecordData | undefined, code: string) => !!bin && [bin.name, bin.barcode].filter(Boolean).some(value => String(value).replace(/\s+/g, '').toLowerCase() === code.replace(/\s+/g, '').toLowerCase())
+const binOk = (bin: RecordData, code: string) => same(code, bin.barcode) || same(code, bin.name)
 export const waveTitle = (wave: RecordData) => `Wave ${wave.number} · ${wave.dock}`
 
 export function Pick({ state, run, busy, error }: { state: PierState; run: RunCommand; busy: boolean; error: string }) {

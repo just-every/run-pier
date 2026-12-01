@@ -5,12 +5,13 @@ import { stockPosition } from './stock-position';
 import { floorState } from './floor';
 import { pickFields } from './physical-documents';
 import { orderView } from './orders';
+import { stockLabelPath } from './floor/stock-labels';
 
 const denied = (actor: Actor) => { throw new Problem(scoped(actor) ? 'SCOPE' : 'FORBIDDEN', 'This private door requires wider current authority.', null, 403); };
 export function admitRead(actor: Actor, url: URL) {
   if (actor.role === 'owner') return;
   const path = url.pathname;
-  if (['/api/pier/state', '/api/pier/scope-export'].includes(path)) return;
+  if (['/api/pier/state', '/api/pier/scope-export'].includes(path) || stockLabelPath.test(path)) return;
   if (path === '/api/pier/questions') {
     const kind = url.searchParams.get('kind') ?? 'stock';
     if (['stock', 'orders', 'shortage'].includes(kind) || ['late', 'supplier'].includes(kind) && costsVisible(actor)) return;
