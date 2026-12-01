@@ -58,7 +58,7 @@ export function enforceStocktakeFreeze(c: Context, before: State, type: string, 
 
 export function stocktakes(c: Context, type: string, p: any): Row | undefined {
   if (!type.startsWith('stocktake.')) return;
-  requireRole(c, ['warehouse']);
+  requireRole(c, type === 'stocktake.valueGain' ? ['owner'] : ['warehouse']);
   if (type === 'stocktake.start') {
     requireRole(c, ['owner']);
     const warehouse = text(p.warehouse, 'Warehouse');
@@ -113,16 +113,14 @@ export function stocktakes(c: Context, type: string, p: any): Row | undefined {
     bin.observations = observations;
     bin.history.push({ at: c.now, actorId: c.actor.id, frontier: bin.frontier, observations: structuredClone(observations), reason: text(p.reason) });
   } else if (type === 'stocktake.valueGain') {
-    requireRole(c, ['owner']);
     const bin = take.bins.find((b: any) => b.locationId === p.locationId);
     if (!bin) fail('STOCKTAKE_SCOPE', 'Choose a bin in this stocktake.');
     if (frontier(c.s, bin.locationId) !== bin.frontier) fail('COUNT_FRONTIER', 'Stock moved after capture. Physically recount the bin before valuing the gain.');
-    const position = key(p);
-    const actual = bin.observations?.find((l: any) => key(l) === position);
-    const original = bin.snapshot.find((l: any) => key(l) === position);
+    const actual = bin.observations?.find((l: any) => l.itemId === p.itemId && l.status === p.status && l.identityId === (p.identityId ?? null));
+    const original = actual && bin.snapshot.find((l: any) => key(l) === key(actual));
     if (!actual || decimal(actual.quantity) <= decimal(original?.expected ?? '0')) fail('COUNT_GAIN', 'Choose a counted position with a stock gain.');
     bin.gainCosts ??= {};
-    bin.gainCosts[position] = { quantity: actual.quantity, unitCost: format(decimal(p.unitCost)), currency: 'USD',
+    bin.gainCosts[key(actual)] = { quantity: actual.quantity, unitCost: format(decimal(p.unitCost)), currency: 'USD',
       reference: text(p.reference, 'Cost source'), reviewedBy: c.actor.id, reviewedAt: c.now };
   } else if (type === 'stocktake.cancel') {
     requireRole(c, ['owner']); take.status = 'cancelled'; take.closedAt = c.now; take.closedBy = c.actor.id; take.closeReason = text(p.reason);

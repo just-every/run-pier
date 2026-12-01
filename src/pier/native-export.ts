@@ -171,7 +171,7 @@ export function nativeExport(s: State) {
     sourceVersion: "pier-native-v1",
     exportedAt: new Date().toISOString(),
     filters:
-      "current positions and remaining documents; receipt-cost history in business export; transit requires completed transfer before cutover",
+      "Current positions and remaining documents only. CSV positions carry zero cost and omit receipt and stocktake valuation history, including reviewed gain costs and their sources. Use the complete installation archive to retain valuation and history. Complete in-transit transfers before CSV cutover.",
     cutoffTimezone: "Australia/Brisbane",
     currency: "USD",
     mappingRevision: "1",

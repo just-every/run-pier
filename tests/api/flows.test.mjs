@@ -1326,6 +1326,8 @@ test('owners value stocktake gains before approval and later shipments consume t
   const member = await (await h.request('/auth/session', { as })).json();
   await h.command('role.set', { operatorId: member.operator.id, role: 'warehouse' });
   await h.command('stocktake.valueGain', cost(), { as, error: 'FORBIDDEN' });
+  await h.command('stocktake.valueGain', { ...cost(), stocktakeId: randomUUID() }, { as, error: 'FORBIDDEN' });
+  await h.command('stocktake.valueGain', { ...cost(), itemId: [item.id] }, { error: 'COUNT_GAIN' });
   await h.command('stocktake.valueGain', { ...cost(), unitCost: '-1' }, { error: 'DECIMAL' });
   await h.command('stocktake.valueGain', { ...cost(), reference: ' ' }, { error: 'INPUT' });
   take = await h.command('stocktake.valueGain', { ...cost(), unitCost: '3.5' });
@@ -1364,6 +1366,7 @@ test('owners value stocktake gains before approval and later shipments consume t
   const exported = await h.request('/api/pier/export');
   assert.equal(exported.status, 200);
   assert.deepEqual((await exported.json()).stocktakes.find(row => row.id === take.id).result, approved.result);
+  assert.equal((await h.request('/api/pier/export', { as })).status, 403);
 
   const report = async () => {
     const response = await h.request('/api/pier/reports');
@@ -1381,6 +1384,23 @@ test('owners value stocktake gains before approval and later shipments consume t
   assert.equal(after.margin.rows.find(row => row.shipmentId === shipment.id).cost, '2.480000000000');
   assert.equal(after.valuation.total, '3.710000000000');
   assert.equal(after.valuation.reconciliation.difference, '0.000000000000');
+
+  const snapshot = await (await h.request('/api/pier/native-export')).json();
+  assert.match(snapshot.filters, /CSV positions carry zero cost.*omit receipt and stocktake valuation history/);
+  const target = await installation(); t.after(() => target.close());
+  await target.command('stocktake.valueGain', cost(), { error: 'NOT_FOUND' });
+  let batch = await target.command('import.stage', snapshot);
+  assert.deepEqual(batch.errors, []);
+  assert.equal(batch.filters, snapshot.filters);
+  for (const stage of ['mapped', 'reconciled', 'shadow', 'frozen']) {
+    batch = await target.command('import.review', { batchId: batch.id, version: batch.version, stage, reason: 'Reconcile CSV cutover quantities and valuation omissions' });
+  }
+  await target.command('import.commit', { batchId: batch.id, version: batch.version });
+  const targetState = await target.state();
+  assert.equal(targetState.positions[0].quantity, '1.5');
+  assert.deepEqual(targetState.stocktakes, []);
+  const targetReports = await (await target.request('/api/pier/reports')).json();
+  assert.equal(targetReports.valuation.total, '0.000000000000');
 });
 
 test('warehouse stocktakes freeze only their scope, retain blind counts and zone decisions, require recounts and reject stale live approval', async t => {
@@ -1422,6 +1442,19 @@ test('warehouse stocktakes freeze only their scope, retain blind counts and zone
   assert.equal(state.movements.filter(m => m.documentId === take.id).length, 2);
   assert.equal(state.stocktakes.find(r => r.id === take.id).result.length, 20);
   assert.equal(state.stocktakes.find(r => r.id === take.id).bins[0].history.length, 2);
+  let liveLoss = await h.command('stocktake.start', { warehouse: 'Count warehouse', zones: ['Keep'], frozen: false, quantityThreshold: '100', valueThreshold: '100', reason: 'Live count of a loss' });
+  const lossVersion = () => ({ stocktakeId: liveLoss.id, version: liveLoss.version });
+  liveLoss = await h.command('stocktake.zone', { ...lossVersion(), zone: 'Keep', uncounted: 'unchanged', assignedTo: state.actor.id });
+  const recordLoss = () => h.command('stocktake.record', { ...lossVersion(), locationId: bins[19].id, binCode: bins[19].name, lines: [{ itemCode: b.item.barcode, status: 'sellable', quantity: '10' }], reason: 'Physical recount of a loss' });
+  liveLoss = await recordLoss();
+  await h.command('receipt.create', { poId: po.id, supplierReference: 'Live loss receipt', lines: [{ poLineId: po.lines[0].id, locationId: bins[19].id, quantity: '1', cost: '0.25' }] });
+  await h.command('stocktake.approve', lossVersion(), { error: 'COUNT_FRONTIER' });
+  liveLoss = await recordLoss();
+  liveLoss = await h.command('stocktake.approve', lossVersion());
+  assert.equal(liveLoss.result[0].expected, '11');
+  assert.equal(liveLoss.result[0].delta, '-1');
+  assert.equal(liveLoss.result[0].valueCents, '-25');
+
   await h.command('receipt.create', { poId: po.id, supplierReference: 'synthetic-pier-22', lines: [{ poLineId: po.lines[0].id, locationId: bins[0].id, quantity: '1', cost: '0.25' }] });
   take = await h.command('stocktake.start', { warehouse: 'Count warehouse', zones: ['Keep'], frozen: false, quantityThreshold: '100', valueThreshold: '100', reason: 'Live frontier count' });
   take = await h.command('stocktake.zone', { stocktakeId: take.id, version: take.version, zone: 'Keep', uncounted: 'unchanged', assignedTo: state.actor.id });

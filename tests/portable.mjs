@@ -250,6 +250,15 @@ try {
   });
   assert.equal(order.lines[0].reserved, "0.1");
   assert.equal(order.lines[0].backorder, "0.1");
+  const gainItem = await running.cmd('item.save', { sku: 'PORTABLE-GAIN', name: 'Found stock', barcode: 'portable-gain-code', unit: 'each', packSize: '1' });
+  const gainBin = await running.cmd('location.save', { name: 'Count bin', warehouse: 'Counts warehouse', kind: 'bin' });
+  const { actor } = await (await running.request('/api/pier/state')).json();
+  let stocktake = await running.cmd('stocktake.start', { warehouse: gainBin.warehouse, frozen: true, quantityThreshold: '2', valueThreshold: '10', reason: 'Restore stocktake cost evidence' });
+  const stocktakeVersion = () => ({ stocktakeId: stocktake.id, version: stocktake.version });
+  stocktake = await running.cmd('stocktake.zone', { ...stocktakeVersion(), zone: 'Unzoned', assignedTo: actor.id, uncounted: 'unchanged' });
+  stocktake = await running.cmd('stocktake.record', { ...stocktakeVersion(), locationId: gainBin.id, binCode: gainBin.name, lines: [{ itemCode: gainItem.barcode, status: 'sellable', quantity: '2' }], reason: 'Found two units' });
+  stocktake = await running.cmd('stocktake.valueGain', { ...stocktakeVersion(), locationId: gainBin.id, itemId: gainItem.id, status: 'sellable', unitCost: '1.235', reference: 'Reviewed invoice portable-gain' });
+  stocktake = await running.cmd('stocktake.approve', stocktakeVersion());
   const importInput = {
     namespace: "portable-csv",
     sourceVersion: "1",
@@ -441,6 +450,9 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  assert.deepEqual(after.stocktakes.find(take => take.id === stocktake.id).result, stocktake.result, 'stocktake source, cost and approval survive archive restore');
+  const restoredReports = await (await running.request('/api/pier/reports')).json();
+  assert.equal(restoredReports.valuation.rows.find(row => row.itemId === gainItem.id).layers[0].value, '2.470000000000');
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

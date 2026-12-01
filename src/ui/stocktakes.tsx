@@ -22,7 +22,7 @@ function StocktakeReview({ state, take, run, busy }: { state: PierState; take: R
     line.delta !== '0' && !line.delta.startsWith('-') && !take.bins.find((bin: any) => bin.locationId === line.locationId)?.stale
   const selected = editing?.version === take.version && lines.find((line: any) => reviewKey(line) === editing.position && canValue(line))
   const locations = records(state, 'locations')
-  return <details><summary>Review counted and uncounted positions</summary>
+  return <><details><summary>Review counted and uncounted positions</summary>
     <Table headings={['Bin', 'Item', 'Status', 'Captured', 'Physical or rule', 'Variance', 'USD variance', 'Review']} numeric={[3, 4, 5, 6]}>
       {lines.map((line: any) => <tr key={reviewKey(line)}>
         <td>{label(locations, line.locationId)}</td><td><ItemName state={state} id={line.itemId} /></td>
@@ -32,7 +32,7 @@ function StocktakeReview({ state, take, run, busy }: { state: PierState; take: R
           {line.gainCost && <small>{usdText(line.gainCost.unitCost)} per base unit · {line.gainCost.reference}</small>}
         </td>
         <td>{line.recountRequired ? 'Recount required' : 'Ready'}
-          {canValue(line) && <button type="button" disabled={busy} onClick={() => edit({ position: reviewKey(line), version: take.version })}>{line.gainCost ? 'Edit gain cost' : 'Enter gain cost'}</button>}
+          {canValue(line) && <button type="button" disabled={busy || !!selected} onClick={() => edit({ position: reviewKey(line), version: take.version })}>{line.gainCost ? 'Edit gain cost' : 'Enter gain cost'}</button>}
         </td>
       </tr>)}
     </Table>
@@ -48,6 +48,10 @@ function StocktakeReview({ state, take, run, busy }: { state: PierState; take: R
       <button type="button" disabled={busy} onClick={() => edit(undefined)}>Cancel cost entry</button>
     </Form>}
   </details>
+  {state.actor.role === 'owner' && take.status === 'open' && <div className="actions">
+    <button disabled={busy || !!selected} onClick={() => run('stocktake.approve', { stocktakeId: take.id, version: take.version })}>Approve stocktake adjustments</button>
+    <button disabled={busy} onClick={() => run('stocktake.cancel', { stocktakeId: take.id, version: take.version, reason: 'Owner cancelled stocktake from Counts' })}>Cancel stocktake and lift freeze</button>
+  </div>}</>
 }
 
 export function Stocktakes({ state, run, busy }: { state: PierState; run: RunCommand; busy: boolean }) {
@@ -61,7 +65,6 @@ export function Stocktakes({ state, run, busy }: { state: PierState; run: RunCom
       {take.bins.filter((bin: any) => owner || take.zones.find((z: any) => z.zone === bin.zone)?.assignedTo === state.actor.id).map((bin: any) => <details key={bin.locationId}><summary>{label(records(state, 'locations'), bin.locationId)} · {bin.zone} · {bin.stale ? 'Stale; recount' : bin.observations ? 'Count saved' : 'Uncounted'}</summary><BinTask state={state} take={take} bin={bin} run={run} busy={busy} /></details>)}
     </>}
     {(owner || take.status !== 'open') && <StocktakeReview state={state} take={take} run={run} busy={busy} />}
-    {owner && take.status === 'open' && <div className="actions"><button disabled={busy} onClick={() => run('stocktake.approve', { stocktakeId: take.id, version: take.version })}>Approve stocktake adjustments</button><button disabled={busy} onClick={() => run('stocktake.cancel', { stocktakeId: take.id, version: take.version, reason: 'Owner cancelled stocktake from Counts' })}>Cancel stocktake and lift freeze</button></div>}
   </section>)}
   </>
 }
