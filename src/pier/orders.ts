@@ -2,9 +2,10 @@ import { repDefaults } from './customers';
 import { route, sourceKey, routingFrontier } from './routing';
 import { quoteLines, quoteTerms, currentQuote } from './sales-quotes';
 import { requireQuoteApproval } from './quote-approval';
-import { reserveTracked } from './trace';
+import { reconcileTrace, reserveTracked } from './trace';
 import { policyFor, sortTraceReservations } from './trace-core';
 import { kitDefinition, reserveKit, reservedKits, dispatchKit } from './kits';
+import { canonicalJson, sha256 } from './import-kit';
 import {
   decimal,
   format,
@@ -20,6 +21,7 @@ import {
   min,
   available,
   move,
+  Problem,
   type Context,
   type Row,
 } from "./model";
@@ -277,76 +279,7 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
     o.version++;
     return orderView(c, o);
   }
-  if (type === "dispatch.create") {
-    const o = get(c.s, "orders", p.orderId);
-    if(o.fulfilment==='dropship')fail('DROPSHIP','Record a direct supplier shipment on the linked dropship.');
-    if (o.documentType === 'quote' && !o.acceptedAt) fail('QUOTE_STATE', 'Accept this quote before dispatching it.');
-    const reservationWarehouses=[...new Set(c.s.reservations.filter(r=>r.orderId===o.id).map(r=>get(c.s,'locations',r.locationId).warehouse))];
-    if(o.routing && reservationWarehouses.length>1 && !p.warehouse) fail('SHIPMENT_WAREHOUSE','Choose one reserved warehouse per shipment.');
-    const shipmentWarehouse=p.warehouse??(reservationWarehouses.length===1?reservationWarehouses[0]:null);
-    if(p.warehouse && !reservationWarehouses.includes(p.warehouse))fail('SHIPMENT_WAREHOUSE','This warehouse has no reservation for the order.');
-    const shipmentCode = text(p.shipmentReference);
-    const owners = codeOwners(c.s, shipmentCode);
-    const shipment = row(c, "shipments", {
-      orderId: o.id,
-      barcode: `PIER-SHIP-${id()}`,
-      warehouse:shipmentWarehouse,
-      reference: text(p.shipmentReference),
-      lines: [],
-    });
-    if (codeOwners(c.s, shipment.barcode).some(owner => owner.id !== shipment.id)) fail('DUPLICATE', 'The allocated shipment barcode conflicts with an existing stock code. Retry this dispatch.');
-    if (!Array.isArray(p.lines) || !p.lines.length)
-      fail("LINES", "Add dispatch lines.");
-    for (const x of p.lines) {
-      const l = o.lines.find((l: any) => l.id === x.orderLineId);
-      if (!l) fail("LINE", "Dispatch line must belong to this order.");
-      let q = decimal(x.quantity, true);
-      if (l.kit) {
-        shipment.lines.push(dispatchKit(c, o, l, shipment, q,shipmentWarehouse??undefined));
-        l.dispatched = format(decimal(l.dispatched) + q);
-        continue;
-      }
-      const own = sortTraceReservations(c.s,c.s.reservations.filter((r) => r.orderLineId === l.id && (!shipmentWarehouse || get(c.s,'locations',r.locationId).warehouse===shipmentWarehouse)));
-      if (own.reduce((n, r) => n + BigInt(r.quantity), 0n) < q)
-        fail(
-          "RESERVATION",
-          "Dispatch requires this order’s active reservation.",
-        );
-      const links = [];
-      for (const r of own) {
-        const take = min(q, BigInt(r.quantity));
-        if (take === 0n) continue;
-        r.quantity = (BigInt(r.quantity) - take).toString();
-        const movement=move(c, {
-          itemId: l.itemId,
-          locationId: r.locationId,
-          status: "sellable",
-          quantity: (-take).toString(),
-          reason: "Dispatch " + shipment.reference,
-          documentId: shipment.id,
-        });
-        links.push({
-          movementId: movement.id,
-          reservationId: r.id,
-          locationId: r.locationId,
-          quantity: format(take),
-        });
-        q -= take;
-      }
-      shipment.lines.push({
-        id: id(),
-        orderLineId: l.id,
-        itemId: l.itemId,
-        quantity: format(decimal(x.quantity)),
-        reservations: links,
-      });
-      l.dispatched = format(decimal(l.dispatched) + decimal(x.quantity));
-    }
-    if (owners.some(owner => owner.kind !== 'shipment')) fail('DUPLICATE', `Shipment code ${shipmentCode} already belongs to ${owners.map(o => `${o.kind} ${o.name}`).join(', ')}.`, { owners });
-    c.s.reservations = c.s.reservations.filter((r) => BigInt(r.quantity) > 0n);
-    o.version++;
-    return shipment;
-  }
+  if (type === "dispatch.create") return dispatchOrder(c, p);
   if (type === "return.create") {
     return createReturn(c, p);
   }
@@ -394,6 +327,179 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
 }
 
 /** Physical intake shared by legacy returns and the scan bench; callers enforce authority. */
+export function ownsStallOrder(channel: Row, order: Row | undefined) {
+  if (!order || order.customerId !== channel.stallLink?.customerId) return false;
+  const source = order.routing?.source;
+  return source?.startsWith('channel:') ? source === `channel:${channel.id}` : order.channelId === channel.id;
+}
+
+type ShipmentDetails = {
+  shipmentReference: string;
+  warehouse?: string;
+  lines: { orderLineId: string; quantity: string }[];
+  trace?: Record<string, string>[];
+};
+
+export type StallShipmentReport = Row & ShipmentDetails & {
+  reportDigest: string;
+  status: 'awaiting-review' | 'dispatched';
+  shipmentId?: string;
+};
+
+function shipmentLines(lines: unknown): ShipmentDetails['lines'] {
+  if (!Array.isArray(lines) || !lines.length) return fail('LINES', 'Add dispatch lines.');
+  return lines.map(line => ({
+    orderLineId: text(line?.orderLineId, 'Order line'),
+    quantity: format(decimal(line?.quantity, true)),
+  })).sort((a, b) => a.orderLineId.localeCompare(b.orderLineId));
+}
+
+function shipmentDetails(p: any): ShipmentDetails {
+  const inputs: unknown[] | undefined = p.trace == null ? undefined : Array.isArray(p.trace) ? p.trace : [p.trace];
+  const trace = inputs?.map(input => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return fail('INPUT', 'Supply explicit trace identity objects.');
+    const values = input as Record<string, unknown>;
+    return Object.fromEntries(['itemId', 'locationId', 'identityId', 'lot', 'serial', 'quantity']
+      .filter(key => Object.hasOwn(values, key)).map(key => [key, key === 'quantity' ? format(decimal(values[key], true)) : text(values[key], key)]));
+  });
+  return {
+    shipmentReference: text(p.shipmentReference, 'Shipment reference'),
+    lines: shipmentLines(p.lines),
+    ...(p.warehouse == null ? {} : { warehouse: text(p.warehouse, 'Warehouse') }),
+    ...(trace === undefined ? {} : { trace }),
+  };
+}
+
+function dispatchOrder(c: Context, p: any): Row {
+  const order = get(c.s, 'orders', p.orderId);
+  const reports: StallShipmentReport[] = order.stallShipmentReports ?? [];
+  const policy = c.backgroundPolicy;
+  if (policy?.collection === 'channels') {
+    const channel = get(c.s, 'channels', policy.id);
+    if (channel.provider !== 'stall' || !ownsStallOrder(channel, order)) {
+      throw new Problem('STALL_KEY', 'Stall reports shipments only for orders from this connection.', null, 403);
+    }
+    const details = shipmentDetails(p);
+    const reportDigest = sha256(canonicalJson(details));
+    const prior = reports.find(report => report.shipmentReference === details.shipmentReference);
+    if (prior) {
+      if (prior.reportDigest !== reportDigest) {
+        fail('SHIPMENT_REPORT', 'The shipment reference already has different reported details.');
+      }
+      return prior.shipmentId ? get(c.s, 'shipments', prior.shipmentId) : prior;
+    }
+    // Reports from before fulfillment mode was added may already have posted a shipment.
+    const existing = c.s.shipments.filter(shipment => shipment.orderId === order.id && shipment.reference === details.shipmentReference);
+    if (existing.length) {
+      return existing.find(shipment => (!details.warehouse || shipment.warehouse === details.warehouse) &&
+        canonicalJson(shipmentLines(shipment.lines)) === canonicalJson(details.lines)) ??
+        fail('SHIPMENT_REPORT', 'The shipment reference already has different dispatched details.');
+    }
+    const report: StallShipmentReport = { ...details, id: id(), version: 1, createdAt: c.now, reportDigest, status: 'awaiting-review' };
+    if (channel.fulfillmentMode === 'automatic') {
+      const shipment = postStallShipment(c, order, report);
+      order.stallShipmentReports = [...reports, report];
+      return shipment;
+    }
+    // Exercise native admission against a disposable snapshot to validate the reported allocation.
+    const trial = { ...c, s: structuredClone(c.s) };
+    const preview = dispatch(trial, get(trial.s, 'orders', order.id), report);
+    reconcileTrace(trial, c.s, report);
+    if (preview.warehouse) report.warehouse = preview.warehouse;
+    order.stallShipmentReports = [...reports, report];
+    order.version++;
+    return report;
+  }
+  if (p.stallShipmentReportId !== undefined) {
+    const report = reports.find(report => report.id === p.stallShipmentReportId) ??
+      fail('SHIPMENT_REPORT', 'Choose a shipment report on this order.');
+    return report.shipmentId ? get(c.s, 'shipments', report.shipmentId) : postStallShipment(c, order, report);
+  }
+  if (reports.some(report => report.shipmentReference === text(p.shipmentReference, 'Shipment reference'))) {
+    fail('SHIPMENT_REPORT', 'Use the retained Stall shipment report for this reference.');
+  }
+  return dispatch(c, order, p);
+}
+
+function postStallShipment(c: Context, order: Row, report: StallShipmentReport) {
+  const shipment = dispatch(c, order, report);
+  c.dispatchTrace = report.trace ?? [];
+  if (shipment.warehouse) report.warehouse = shipment.warehouse;
+  report.shipmentId = shipment.id;
+  report.status = 'dispatched';
+  return shipment;
+}
+
+function dispatch(c: Context, o: Row, p: any): Row {
+  if(o.fulfilment==='dropship')fail('DROPSHIP','Record a direct supplier shipment on the linked dropship.');
+  if (o.documentType === 'quote' && !o.acceptedAt) fail('QUOTE_STATE', 'Accept this quote before dispatching it.');
+  const reservationWarehouses=[...new Set(c.s.reservations.filter(r=>r.orderId===o.id).map(r=>get(c.s,'locations',r.locationId).warehouse))];
+  if(o.routing && reservationWarehouses.length>1 && !p.warehouse) fail('SHIPMENT_WAREHOUSE','Choose one reserved warehouse per shipment.');
+  const shipmentWarehouse=p.warehouse??(reservationWarehouses.length===1?reservationWarehouses[0]:null);
+  if(p.warehouse && !reservationWarehouses.includes(p.warehouse))fail('SHIPMENT_WAREHOUSE','This warehouse has no reservation for the order.');
+  const shipmentCode = text(p.shipmentReference);
+  const owners = codeOwners(c.s, shipmentCode);
+  const shipment = row(c, "shipments", {
+    orderId: o.id,
+    barcode: `PIER-SHIP-${id()}`,
+    warehouse:shipmentWarehouse,
+    reference: text(p.shipmentReference),
+    lines: [],
+  });
+  if (codeOwners(c.s, shipment.barcode).some(owner => owner.id !== shipment.id)) fail('DUPLICATE', 'The allocated shipment barcode conflicts with an existing stock code. Retry this dispatch.');
+  if (!Array.isArray(p.lines) || !p.lines.length)
+    fail("LINES", "Add dispatch lines.");
+  for (const x of p.lines) {
+    const l = o.lines.find((l: any) => l.id === x.orderLineId);
+    if (!l) fail("LINE", "Dispatch line must belong to this order.");
+    let q = decimal(x.quantity, true);
+    if (l.kit) {
+      shipment.lines.push(dispatchKit(c, o, l, shipment, q,shipmentWarehouse??undefined));
+      l.dispatched = format(decimal(l.dispatched) + q);
+      continue;
+    }
+    const own = sortTraceReservations(c.s,c.s.reservations.filter((r) => r.orderId === o.id && r.orderLineId === l.id && (!shipmentWarehouse || get(c.s,'locations',r.locationId).warehouse===shipmentWarehouse)));
+    if (own.reduce((n, r) => n + BigInt(r.quantity), 0n) < q)
+      fail(
+        "RESERVATION",
+        "Dispatch requires this order’s active reservation.",
+      );
+    const links = [];
+    for (const r of own) {
+      const take = min(q, BigInt(r.quantity));
+      if (take === 0n) continue;
+      r.quantity = (BigInt(r.quantity) - take).toString();
+      const movement=move(c, {
+        itemId: l.itemId,
+        locationId: r.locationId,
+        status: "sellable",
+        quantity: (-take).toString(),
+        reason: "Dispatch " + shipment.reference,
+        documentId: shipment.id,
+      });
+      links.push({
+        movementId: movement.id,
+        reservationId: r.id,
+        locationId: r.locationId,
+        quantity: format(take),
+      });
+      q -= take;
+    }
+    shipment.lines.push({
+      id: id(),
+      orderLineId: l.id,
+      itemId: l.itemId,
+      quantity: format(decimal(x.quantity)),
+      reservations: links,
+    });
+    l.dispatched = format(decimal(l.dispatched) + decimal(x.quantity));
+  }
+  if (owners.some(owner => owner.kind !== 'shipment')) fail('DUPLICATE', `Shipment code ${shipmentCode} already belongs to ${owners.map(o => `${o.kind} ${o.name}`).join(', ')}.`, { owners });
+  c.s.reservations = c.s.reservations.filter((r) => BigInt(r.quantity) > 0n);
+  o.version++;
+  return shipment;
+}
+
 export function createReturn(c: Context, p: any): Row {
     const sh = get(c.s, "shipments", p.shipmentId),
       line = sh.lines.find((l: any) => l.id === p.shipmentLineId);

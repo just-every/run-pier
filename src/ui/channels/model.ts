@@ -4,6 +4,7 @@ export type ChannelProps = { state: PierState; run: RunCommand; busy: boolean }
 export type Provider = 'stall' | 'woocommerce' | 'shopify' | 'amazon'
 export type Connection = RecordData & {
   name: string; provider: Provider; baseUrl: string; warehouse: string; buffer: string
+  fulfillmentMode?: 'manual' | 'automatic'
   enabled: boolean; approvedBy: string; lastReceivedAt?: string; problem?: string | null
 }
 export type Publication = { id: string; locationId: string | null; warehouses: string[]; quantity: string; status: string; acceptedAt?: string | null; attemptedAt: string; problem?: string | null; invalidated?: boolean }

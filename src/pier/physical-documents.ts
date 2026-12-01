@@ -17,6 +17,10 @@ export function physicalDocuments(s: State, actor: Actor, locations: Row[]) {
       (allocations.length + shipped.length > 0 || completeWarehouse(order.warehouse));
   };
   const orders = s.orders.filter(orderAllowed).map(order => ({ ...pickFields(order, ['reference', 'warehouse', 'documentType', 'acceptedAt', 'promiseDate', 'carrierId', 'shipByDate']),
+    ...(actor.role === 'warehouse' && order.stallShipmentReports ? {
+      stallShipmentReports: order.stallShipmentReports.filter((report: Row) => !report.warehouse || warehouseAllowed(report.warehouse))
+        .map((report: Row) => pickFields(report, ['shipmentReference', 'warehouse', 'lines', 'status', 'shipmentId'])),
+    } : {}),
     lines: order.lines.map((line: Row) => pickFields(line, ['itemId', 'quantity', 'dispatched', 'cancelled', 'kit'])) }));
   const orderIds = new Set(orders.map(order => order.id));
   const purchaseOrders = s.purchaseOrders.filter(po => po.status === 'committed' && !po.dropshipId &&

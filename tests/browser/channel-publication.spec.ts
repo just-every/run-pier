@@ -6,6 +6,75 @@ import { ownerEntry } from './session'
 // @ts-expect-error Shopify protocol fixture runs only at the external network edge.
 import { locationEdge } from '../api/channel-edge.mjs'
 
+test('owners set Stall shipment fulfillment and confirm reported dispatches on desktop and phone', async ({ page, context }) => {
+  const origin = await ownerEntry(page);
+  const edge = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ products: [], orders: [] }));
+  });
+  await new Promise<void>(resolve => edge.listen(0, '127.0.0.1', resolve));
+  const command = async (type: string, payload: object, as?: string) => {
+    const response = await context.request.post(origin + '/api/pier/commands', {
+      headers: { origin, ...(as ? { cookie: as } : {}) },
+      data: { commandId: crypto.randomUUID(), type, payload },
+    });
+    const body = await response.json();
+    expect(body.ok, body.error?.message).toBe(true);
+    return body.result;
+  };
+  const state = async () => (await context.request.get(origin + '/api/pier/state')).json();
+  async function submit(name: string) {
+    const reply = page.waitForResponse(response => response.url() === origin + '/api/pier/commands' && response.request().method() === 'POST');
+    await page.getByRole('button', { name, exact: true }).click();
+    expect((await (await reply).json()).ok).toBe(true);
+    await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  }
+  try {
+    const item = await command('item.save', { sku: 'STALL-SHIP', name: 'Brass washer', unit: 'each', packSize: '1' });
+    const bin = await command('location.save', { name: 'Pick bin', warehouse: 'North', kind: 'bin' });
+    const customer = await command('party.save', { name: 'Shop customer', kind: 'customer' });
+    const supplier = await command('party.save', { name: 'Parts supplier', kind: 'supplier' });
+    const po = await command('po.draft', { supplierId: supplier.id, destinationWarehouse: 'North', promiseDate: '2099-01-01', reason: 'Stock shipment fixture', lines: [{ itemId: item.id, quantity: '4', price: '1' }] });
+    await command('po.approve', { poId: po.id, version: po.version });
+    await command('po.commit', { poId: po.id, version: po.version });
+    await command('receipt.create', { poId: po.id, supplierReference: 'SHOP-DELIVERY', lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '4', cost: '1' }] });
+
+    const port = (edge.address() as { port: number }).port;
+    const connection = await command('channel.save', { name: 'Parts shop', provider: 'stall', baseUrl: `http://127.0.0.1:${port}`, warehouse: 'North', credentials: { accessToken: 'synthetic-channel-fixture' } });
+    const issued = await command('channel.stallKey', { channelId: connection.id, version: connection.version, customerId: customer.id });
+    const shop = `pier_channel=${issued.key}`;
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(origin + '/app#channels');
+      const manage = page.getByRole('button', { name: 'Manage Parts shop' });
+      const mode = page.getByLabel('Shipment fulfillment');
+      await manage.click();
+      await expect(mode).toHaveValue('manual');
+      await mode.selectOption('automatic');
+      await submit('Save connection');
+      await manage.click();
+      await expect(mode).toHaveValue('automatic');
+      await mode.selectOption('manual');
+      await submit('Save connection');
+
+      const order = await command('order.create', { customerId: customer.id, lines: [{ itemId: item.id, quantity: '2', price: '3' }] }, shop);
+      const report = await command('dispatch.create', { orderId: order.id, shipmentReference: `STALL-REPORT-${width}`, lines: [{ orderLineId: order.lines[0].id, quantity: '1.25' }] }, shop);
+      expect(report.status).toBe('awaiting-review');
+      await page.goto(origin + '/app#sales/' + order.id);
+      const review = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Stall shipments awaiting warehouse review' }) });
+      await expect(review.getByRole('heading', { name: report.shipmentReference })).toBeVisible();
+      await expect(review.getByText(/Brass washer.*1.25 each/)).toBeVisible();
+      expect((await state()).shipments.some((row: { orderId: string }) => row.orderId === order.id)).toBe(false);
+      await submit('Confirm reported dispatch');
+      await expect(review).toHaveCount(0);
+      expect((await state()).shipments.find((row: { orderId: string }) => row.orderId === order.id).lines[0].quantity).toBe('1.25');
+    }
+  } finally {
+    edge.closeAllConnections();
+    await new Promise<void>(resolve => edge.close(() => resolve()));
+  }
+});
+
 test('owners map Shopify locations, preview affected orders and recover distinct publication outcomes', async ({ page, context }) => {
   const origin = await ownerEntry(page), edge = locationEdge('synthetic-pier-location');
   const server = createServer(async (request, response) => {

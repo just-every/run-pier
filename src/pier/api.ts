@@ -291,7 +291,7 @@ export async function execute(
       }
     }
     enforceStocktakeFreeze(c, before, type, payload);
-    reconcileTrace(c, before, payload);
+    reconcileTrace(c, before, c.dispatchTrace === undefined ? payload : { trace: c.dispatchTrace });
     validateKitReservations(s);
     validatePlacements(s, before);
     if (type === "import.commit" || type === "import.undo") {

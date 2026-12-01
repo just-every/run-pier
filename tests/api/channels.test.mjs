@@ -5,6 +5,96 @@ import { createHmac } from 'node:crypto';
 import { installation, basics, buy, receive, parse } from './harness.mjs';
 import { channelEdge, locationEdge } from './channel-edge.mjs';
 
+test('CHANNEL-001: Stall shipment reports dispatch once or wait for warehouse review', async t => {
+  const h = await installation({ outboundService: () => Response.json({ products: [], orders: [] }) });
+  t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '9'), '9');
+  const connect = async (name, fulfillmentMode) => {
+    const settings = { name, provider: 'stall', baseUrl: `https://${name}.example.test`, warehouse: 'North' };
+    const connection = await h.command('channel.save', { ...settings, fulfillmentMode, credentials: { accessToken: 'synthetic-channel-fixture' } });
+    const issued = await h.command('channel.stallKey', { channelId: connection.id, version: connection.version, customerId: b.customer.id });
+    return { connection, settings, as: `pier_channel=${issued.key}` };
+  };
+  const automatic = await connect('automatic-shop', 'automatic'), manual = await connect('manual-shop');
+  assert.equal(manual.connection.fulfillmentMode, 'manual');
+  assert.equal(automatic.connection.fulfillmentMode, 'automatic');
+  const orderInput = quantity => ({ customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity, price: '2' }] });
+  const autoOrder = await h.command('order.create', orderInput('3'), { as: automatic.as });
+  const manualOrder = await h.command('order.create', orderInput('2'), { as: manual.as });
+  const unrelated = await h.command('order.create', orderInput('4'));
+  const report = (order, shipmentReference, quantity) => ({
+    orderId: order.id, shipmentReference, lines: [{ orderLineId: order.lines[0].id, quantity }],
+  });
+  const allocations = (state, order) => state.reservations.filter(row => row.orderId === order.id);
+  const stock = state => state.positions.find(row => row.itemId === b.item.id && row.locationId === b.source.id && row.status === 'sellable');
+  const assertPhysicalUnchanged = (before, after) => {
+    for (const field of ['movements', 'reservations', 'shipments', 'positions']) assert.deepEqual(after[field], before[field], field);
+  };
+  const before = await h.state();
+  const partial = report(autoOrder, 'STALL-PARTIAL', '1.25');
+  const automaticOptions = { as: automatic.as, commandId: 'stall-automatic-report' };
+  const [first, concurrent] = await Promise.all([
+    h.command('dispatch.create', partial, automaticOptions),
+    h.command('dispatch.create', partial, { as: automatic.as }),
+  ]);
+  assert.deepEqual(concurrent, first);
+  assert.deepEqual(await h.command('dispatch.create', partial, automaticOptions), first);
+  assert.deepEqual(first.lines[0].reservations.map(row => [row.reservationId, row.quantity]), [[allocations(before, autoOrder)[0].id, '1.25']]);
+  const after = await h.state();
+  assert.equal(after.shipments.length, before.shipments.length + 1);
+  assert.equal(after.movements.length, before.movements.length + 1);
+  assert.equal(stock(after).quantity, '7.75');
+  assert.deepEqual(allocations(after, autoOrder).map(row => row.quantity), ['1750000']);
+  assert.deepEqual(allocations(after, manualOrder), allocations(before, manualOrder));
+  assert.deepEqual(allocations(after, unrelated), allocations(before, unrelated));
+  assert.equal(after.orders.find(row => row.id === autoOrder.id).lines[0].dispatched, '1.25');
+
+  await h.command('dispatch.create', report(autoOrder, 'STALL-PARTIAL', '1.5'), { as: automatic.as, error: 'SHIPMENT_REPORT' });
+  await h.command('dispatch.create', report(autoOrder, 'STALL-EXCESS', '1.750001'), { as: automatic.as, error: 'RESERVATION' });
+  const foreignLine = { ...report(manualOrder, 'STALL-FOREIGN-LINE', '1'), orderId: autoOrder.id };
+  await h.command('dispatch.create', foreignLine, { as: automatic.as, error: 'LINE' });
+  for (const order of [manualOrder, unrelated]) {
+    await h.command('dispatch.create', report(order, 'STALL-FOREIGN-ORDER', '1'), { as: automatic.as, error: 'STALL_KEY' });
+  }
+  assertPhysicalUnchanged(after, await h.state());
+
+  const manualReport = report(manualOrder, 'STALL-MANUAL', '0.5');
+  await h.command('dispatch.create', report(manualOrder, 'STALL-MANUAL-EXCESS', '2.000001'), { as: manual.as, error: 'RESERVATION' });
+  const pending = await h.command('dispatch.create', manualReport, { as: manual.as });
+  assert.equal(pending.status, 'awaiting-review');
+  assert.deepEqual(await h.command('dispatch.create', manualReport, { as: manual.as }), pending);
+  const waiting = await h.state();
+  assertPhysicalUnchanged(after, waiting);
+  assert.deepEqual(waiting.orders.find(row => row.id === manualOrder.id).stallShipmentReports, [pending]);
+
+  const memberEntry = await h.request('/auth/dev/enter?as=member', { headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(memberEntry.status, 303);
+  const member = memberEntry.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const { operator } = await (await h.request('/auth/session', { as: member })).json();
+  const review = { orderId: manualOrder.id, stallShipmentReportId: pending.id };
+  await h.command('dispatch.create', review, { as: member, error: 'FORBIDDEN' });
+  const connection = waiting.channels.find(row => row.id === manual.connection.id);
+  await h.command('channel.save', { ...manual.settings, id: connection.id, version: connection.version, fulfillmentMode: 'automatic' }, { as: member, error: 'FORBIDDEN' });
+  await h.command('channel.save', { ...manual.settings, id: connection.id, version: connection.version, fulfillmentMode: 'automatic' });
+  assert.deepEqual(await h.command('dispatch.create', manualReport, { as: manual.as }), pending);
+  assertPhysicalUnchanged(waiting, await h.state());
+
+  await h.command('role.set', { operatorId: operator.id, role: 'warehouse', permissions: { warehouses: ['North'], locationIds: [b.source.id] } });
+  const warehouseState = await (await h.request('/api/pier/state', { as: member })).json();
+  assert.equal(warehouseState.orders.find(row => row.id === manualOrder.id).stallShipmentReports[0].id, pending.id);
+  const reviewed = await h.command('dispatch.create', review, { as: member });
+  assert.equal(reviewed.reference, pending.shipmentReference);
+  assert.equal(reviewed.lines[0].quantity, '0.5');
+  assert.equal(await h.command('dispatch.create', review, { as: member }).then(row => row.id), reviewed.id);
+  assert.equal((await h.command('dispatch.create', manualReport, { as: manual.as })).id, reviewed.id);
+  const final = await h.invariant();
+  assert.equal(stock(final).quantity, '7.25');
+  assert.equal(final.shipments.length, after.shipments.length + 1);
+  assert.equal(final.movements.length, after.movements.length + 1);
+  assert.deepEqual(allocations(final, unrelated), allocations(before, unrelated));
+});
+
 test('channel order reserves once and publishes net stock to every channel within a minute', async t => {
   const edge = channelEdge(), lostProviders = new Set();
   const h = await installation({ outboundService: async request => {

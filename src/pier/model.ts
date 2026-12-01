@@ -199,6 +199,7 @@ export type Context = {
   substituteAuthorities?: { actorId: string; operatorVersion: number; permissionVersion: number; role: string }[];
   privacyStatements?: D1PreparedStatement[];
   channelSecrets?: { channelId: string; secret: string }[];
+  dispatchTrace?: Record<string, string>[];
   booksCredentialPresent?: boolean;
   automationActors?: Record<string, string>;
   installationScope?: string;

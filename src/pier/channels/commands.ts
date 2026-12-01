@@ -54,7 +54,11 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
     if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) || url.username || url.password || url.search || url.hash) fail('CHANNEL_URL', 'Use HTTPS, or HTTP on localhost, without credentials in the URL.');
     if (old && (old.provider !== p.provider || old.baseUrl !== url.href.replace(/\/$/, ''))) fail('CHANNEL', 'Create another connection to change the provider or store address.');
     if (!c.s.locations.some(l => l.kind === 'bin' && l.warehouse === p.warehouse)) fail('WAREHOUSE', 'Choose the warehouse to publish and reserve.');
-    const data = { name: text(p.name), provider: p.provider, baseUrl: url.href.replace(/\/$/, ''), warehouse: text(p.warehouse), buffer: format(decimal(p.buffer ?? '0')), enabled: p.enabled !== false, approvedBy: c.actor.id };
+    const fulfillmentMode = p.fulfillmentMode === undefined ? old?.fulfillmentMode ?? 'manual' : p.fulfillmentMode;
+    if (!['manual', 'automatic'].includes(fulfillmentMode) || (p.provider !== 'stall' && fulfillmentMode !== 'manual')) {
+      fail('FULFILLMENT_MODE', 'Choose manual review or automatic dispatch for a Stall connection.');
+    }
+    const data = { name: text(p.name), provider: p.provider, baseUrl: url.href.replace(/\/$/, ''), warehouse: text(p.warehouse), buffer: format(decimal(p.buffer ?? '0')), enabled: p.enabled !== false, approvedBy: c.actor.id, ...(p.provider === 'stall' ? { fulfillmentMode } : {}) };
     const channel = old ? Object.assign(old, data, { version: old.version + 1 }) : row(c, 'channels', data);
     if (p.credentials && Object.keys(p.credentials).length) c.channelSecrets = [{ channelId: channel.id, secret: await seal(env, channel.id, p.credentials) }];
     else if (!old) fail('CREDENTIALS', 'Enter the credentials for this connection.');

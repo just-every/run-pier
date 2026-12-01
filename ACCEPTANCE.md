@@ -851,8 +851,8 @@ Core · target · **partial** · Rules D-4
 3. Duplicate and reordered webhooks and a missed event yield one business effect; disconnect and reconnect catches up and reconciles published availability.
 4. An auto-fulfill channel dispatches once on its shipment report.
 
-**Evidence.** `src/pier/channels/`; `src/ui/channels/`; `tests/api/channels.test.mjs`; [Sales channels](docs/channels.md)
-**Gap.** Live Stall links paid checkout reservations and reads Pier stock with a Pier-issued scoped key, which the owner pastes with Pier's address into Stall's own Settings page; Stall orders carry each line's unit price and USD, and any unpriced order is priced once from its order page. WooCommerce REST orders, signed webhooks and stock writes; Shopify GraphQL/Amazon SP-API adapters exercised with synthetic recorded network fixtures pending owner accounts. Exact SKU/manual listing matching and fixed and versioned source routing. Full lifecycle/refunds and the other channels remain.
+**Evidence.** `src/pier/channels/`; `src/ui/channels/`; `tests/api/channels.test.mjs` — the authenticated Stall shipment report journey proves the Stall subset of point 4, including concurrent retries, exact partial consumption, excess and foreign allocation refusal, and a stock-free report pending warehouse confirmation; [Sales channels](docs/channels.md)
+**Gap.** Live Stall links paid checkout reservations and reads Pier stock with a Pier-issued scoped key, which the owner pastes with Pier's address into Stall's own Settings page; Stall orders carry each line's unit price and USD, and any unpriced order is priced once from its order page. WooCommerce REST orders, signed webhooks and stock writes; Shopify GraphQL/Amazon SP-API adapters exercised with synthetic recorded network fixtures pending owner accounts. Exact SKU/manual listing matching and fixed and versioned source routing. Stall connections support owner-selected automatic dispatch or manual warehouse review of shipment reports. A live Stall shipment journey, other providers’ shipment intake, full lifecycle/refunds and the other channels remain.
 
 #### CHANNEL-003 — Channel stock publication and protected holds
 
