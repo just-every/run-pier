@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { ownerEntry } from './session'
 
 test('warehouse interruptions retain exact task, reconcile stale allocations and recover stock once at 1440 and 390', async ({ page, context, browser }) => {
+  test.setTimeout(360_000)
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {
     const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })

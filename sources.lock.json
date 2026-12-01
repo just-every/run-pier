@@ -5703,7 +5703,7 @@
       "executable": false
     },
     "tests/browser/warehouse-offline.spec.ts": {
-      "sha256": "5188dafe1b6b7e67848d1a6a9b3facdc8f2495717a400f420a05bfa7b8dea9ee",
+      "sha256": "f9d0cfda90928dd20ce0090ee3a8a92a6b11a8885a8fb6ec6905f36a3e076134",
       "executable": false
     },
     "tests/browser/warehouse-returns.spec.ts": {
