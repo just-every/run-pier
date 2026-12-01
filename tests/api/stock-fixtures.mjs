@@ -1,31 +1,36 @@
 import { basics } from './harness.mjs';
 
 export async function valuedStockJourney(h) {
-  const b = await basics(h);
-  const receive = async (warehouse, location, quantity, cost, supplierReference) => {
-    const po = await h.command('po.draft', { supplierId: b.supplier.id, destinationWarehouse: warehouse, promiseDate: '2026-12-07', reason: 'Stock card receipt', lines: [{ itemId: b.item.id, quantity, price: cost }] });
+  const item = await h.command('item.save', { sku: 'MUG-VALUED', name: 'Glazed mug', barcode: '10473', unit: 'each', packSize: '1' });
+  const source = await h.command('location.save', { name: 'V1', warehouse: 'Harbor', kind: 'bin' });
+  const destination = await h.command('location.save', { name: 'V2', warehouse: 'Riverside', kind: 'bin' });
+  const transit = await h.command('location.save', { name: 'Valuation van', warehouse: 'Valuation transit', kind: 'transit' });
+  const supplier = await h.command('party.save', { name: 'Pottery supplier', kind: 'supplier' });
+  const customer = await h.command('party.save', { name: 'Cafe buyer', kind: 'customer' });
+  const receive = async (location, quantity, cost, supplierReference) => {
+    const po = await h.command('po.draft', { supplierId: supplier.id, destinationWarehouse: location.warehouse, promiseDate: '2026-12-07', reason: 'Stock card receipt', lines: [{ itemId: item.id, quantity, price: cost }] });
     await h.command('po.approve', { poId: po.id, version: po.version });
     await h.command('po.commit', { poId: po.id, version: po.version });
     return h.command('receipt.create', { poId: po.id, supplierReference, lines: [{ poLineId: po.lines[0].id, locationId: location.id, quantity, cost }] });
   };
-  const receipt = await receive('North', b.source, '10', '4', 'North delivery');
-  const order = await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '2', price: '7' }] });
-  const shipment = await h.command('dispatch.create', { orderId: order.id, shipmentReference: 'North pickup', lines: [{ orderLineId: order.lines[0].id, quantity: '2' }] });
-  const capture = await h.command('count.capture', { locationId: b.source.id });
+  const receipt = await receive(source, '10', '4', 'Harbor delivery');
+  const order = await h.command('order.create', { customerId: customer.id, warehouse: source.warehouse, lines: [{ itemId: item.id, quantity: '2', price: '7' }] });
+  const shipment = await h.command('dispatch.create', { orderId: order.id, shipmentReference: 'Harbor pickup', lines: [{ orderLineId: order.lines[0].id, quantity: '2' }] });
+  const capture = await h.command('count.capture', { locationId: source.id });
   const recount = await h.command('count.recount', { countId: capture.id });
-  const recorded = await h.command('count.record', { countId: recount.id, version: recount.version, lines: [{ itemId: b.item.id, status: 'sellable', quantity: '8' }], reason: 'Physical recount matched' });
+  const recorded = await h.command('count.record', { countId: recount.id, version: recount.version, lines: [{ itemId: item.id, status: 'sellable', quantity: '8' }], reason: 'Physical recount matched' });
   const count = await h.command('count.approve', { countId: recorded.id, version: recorded.version });
   // Use an unavailable loopback connection. The approved allocation is retained locally.
   await h.command('book.connect', { baseUrl: 'http://127.0.0.1:1', integrationToken: 'pantry_integration_' + crypto.randomUUID(), inventoryAccountId: 'inventory', cogsAccountId: 'cogs', revenueAccountId: 'revenue', landedCostAccountId: 'freight', taxCode: 'exempt' });
   // A $10 bill allocates $8 to remaining stock and $2 to the shipped units.
-  const bill = await h.command('receipt.landed', { receiptId: receipt.id, version: receipt.version, reference: 'North freight', reason: 'Approved carrier bill', landedCost: { freight: '10', allocation: 'quantity' } });
+  const bill = await h.command('receipt.landed', { receiptId: receipt.id, version: receipt.version, reference: 'Harbor freight', reason: 'Approved carrier bill', landedCost: { freight: '10', allocation: 'quantity' } });
   await h.command('book.disconnect', {});
-  const south = await receive('South', b.destination, '2', '7', 'South delivery');
-  return { ...b, receipt, shipment, count, bill, south };
+  const destinationReceipt = await receive(destination, '2', '7', 'Riverside delivery');
+  return { item, source, destination, transit, receipt, shipment, count, bill, destinationReceipt };
 }
 
 export async function matchingStocktake(h, { item, source }) {
-  let take = await h.command('stocktake.start', { warehouse: 'North', quantityThreshold: '1', valueThreshold: '10', reason: 'Warehouse review' });
+  let take = await h.command('stocktake.start', { warehouse: source.warehouse, quantityThreshold: '1', valueThreshold: '10', reason: 'Warehouse review' });
   take = await h.command('stocktake.zone', { stocktakeId: take.id, version: take.version, zone: 'Unzoned', uncounted: 'unchanged', assignedTo: take.zones[0].assignedTo });
   take = await h.command('stocktake.record', { stocktakeId: take.id, version: take.version, locationId: source.id, binCode: source.name, lines: [{ itemCode: item.barcode, status: 'sellable', quantity: '8' }], reason: 'Measured eight units' });
   return h.command('stocktake.approve', { stocktakeId: take.id, version: take.version });

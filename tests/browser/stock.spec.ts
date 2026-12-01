@@ -18,17 +18,17 @@ test('PIER-012: the valued stock card opens sources and filters at 1440 and 390'
   const card = page.getByRole('region', { name: 'Valued stock card' })
   const warehouse = card.getByLabel('Stock card warehouse')
   const sources = [
-    ['Receipt North delivery', `#purchasing/${b.receipt.id}`, b.receipt.id, '10 each', '10 each', '$40.00'],
-    ['Shipment North pickup', `#sales/${b.shipment.id}`, b.shipment.id, '-2 each', '8 each', '$32.00'],
-    ['Count A1', `#counts/${b.count.id}`, b.count.id, '0 each', '8 each', '$32.00'],
-    ['Landed-cost bill North freight', `#purchasing/${b.bill.id}`, b.bill.id, '0 each', '8 each', '$40.00'],
+    [`Receipt ${b.receipt.supplierReference}`, `#purchasing/${b.receipt.id}`, b.receipt.id, '10 each', '10 each', '$40.00'],
+    [`Shipment ${b.shipment.shipmentReference}`, `#sales/${b.shipment.id}`, b.shipment.id, '-2 each', '8 each', '$32.00'],
+    [`Count ${b.source.name}`, `#counts/${b.count.id}`, b.count.id, '0 each', '8 each', '$32.00'],
+    [`Landed-cost bill ${b.bill.reference}`, `#purchasing/${b.bill.id}`, b.bill.id, '0 each', '8 each', '$40.00'],
     [`Stocktake ${stocktake.reference}`, `#counts/${stocktake.id}`, stocktake.id, '0 each', '8 each', '$40.00'],
   ]
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(`${origin}/app#stock/${b.item.id}`)
     await page.reload()
-    await warehouse.selectOption('North')
+    await warehouse.selectOption(b.source.warehouse)
     const rows = card.getByRole('rowgroup').last().getByRole('row')
     await expect(rows).toHaveCount(sources.length)
     for (const [index, [name, href, , change, quantity, value]] of sources.entries()) {
@@ -40,12 +40,12 @@ test('PIER-012: the valued stock card opens sources and filters at 1440 and 390'
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
     if (process.env.PIER_SCREENSHOTS) await card.screenshot({ path: join(process.env.PIER_SCREENSHOTS, `${width}-valued-stock-card.png`) })
-    await warehouse.selectOption('South')
+    await warehouse.selectOption(b.destination.warehouse)
     await expect(rows).toHaveCount(1)
-    await expect(rows.first().getByRole('link', { name: 'Receipt South delivery' })).toBeVisible()
+    await expect(rows.first().getByRole('link', { name: `Receipt ${b.destinationReceipt.supplierReference}` })).toBeVisible()
     await expect(rows.first().getByRole('cell').nth(4)).toHaveText('$14.00')
     for (const [name, href, id] of sources) {
-      await warehouse.selectOption('North')
+      await warehouse.selectOption(b.source.warehouse)
       await card.getByRole('link', { name, exact: true }).click()
       await expect(page).toHaveURL(origin + '/app' + href)
       await expect(page.locator(`[id="document-${id}"]`)).toBeVisible()

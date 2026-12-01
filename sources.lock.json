@@ -5395,11 +5395,11 @@
       "executable": false
     },
     "tests/api/stock-card.test.mjs": {
-      "sha256": "3d4145691911a3b8a121b3246df17f850f12dadb9ff9cb631da0a28c490fee52",
+      "sha256": "01d4b393521d6b0035eb3c299217295775309bece28004bde8a3d3d4e5be5d27",
       "executable": false
     },
     "tests/api/stock-fixtures.mjs": {
-      "sha256": "cfcecedb2185f75b9b646425bd2f4d54c92900af92d98ddcb0b631ccda977a13",
+      "sha256": "ae36edfa08c905440cac269bf3ba654cda72cbf387c8cf3da42d73411eaa16a3",
       "executable": false
     },
     "tests/api/stock.test.mjs": {
@@ -5519,7 +5519,7 @@
       "executable": false
     },
     "tests/browser/stock.spec.ts": {
-      "sha256": "bddd54a7e02cfcc4975cf80e0797c823cac6cf3e4dcea2a78ba0d21a5dd39a68",
+      "sha256": "f5630fd593f612bd81d4b0610b74b84816ed79c0b2643600f064848250dafbfc",
       "executable": false
     },
     "tests/browser/supplier-bills.spec.ts": {
