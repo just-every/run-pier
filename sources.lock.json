@@ -535,7 +535,7 @@
       "executable": false
     },
     "docs/warehouse-work.md": {
-      "sha256": "e857205a99623ea395dc4beba31d812a871b60afa626434997163cf5c66c53c1",
+      "sha256": "7a785648c086f1c50a43b01edd7bebf3748f8930f5d1b7e95095427faf45b6ff",
       "executable": false
     },
     "docs/warehouse.md": {
@@ -3807,7 +3807,7 @@
       "executable": false
     },
     "src/pier/floor/stock-labels.ts": {
-      "sha256": "d1b258c956e8e8d67bcacbd108c8eed02b30f1fb689eb1a6a3e6b69e58179928",
+      "sha256": "cff5fdeb6864f575c04fcca05d13466252631f1eefd99e475e348026101de44c",
       "executable": false
     },
     "src/pier/floor/summary.ts": {
@@ -4611,7 +4611,7 @@
       "executable": false
     },
     "src/ui/api.ts": {
-      "sha256": "58f54f65b4b1a0c31de9f677d50ef8454045573a738e5b3eb59cc0ae73a318fe",
+      "sha256": "d71fb6d21a4bdd3fef2bc2dcfa472e2c8090c59f3a36c2d268e0d7978a354819",
       "executable": false
     },
     "src/ui/app.tsx": {
@@ -4831,7 +4831,7 @@
       "executable": false
     },
     "src/ui/floor/pick.tsx": {
-      "sha256": "a7307ccfbe912a265b317f69da4ea8a74aaca253bdd7640a241a2ab2e5dcc1ef",
+      "sha256": "f48e55d7c8b195519ba79f27d9b7ea6699d9dbca8594f0d9fce86054342e2f4e",
       "executable": false
     },
     "src/ui/floor/receive.tsx": {
@@ -5135,7 +5135,7 @@
       "executable": false
     },
     "src/ui/stock.tsx": {
-      "sha256": "8a904ef7ea2d067493263dba54d9bb76421f8f1e1d6c0be88487f47dfa809596",
+      "sha256": "5b9894d73c9640e2cfa129e98fdd592c3035fc2e468253b3853bd598ce39f1eb",
       "executable": false
     },
     "src/ui/stocktakes.tsx": {
@@ -5515,7 +5515,7 @@
       "executable": false
     },
     "tests/browser/stock-labels.spec.ts": {
-      "sha256": "33cd7acc09fdef34e1a157af958a994d964409419caef0a4521b50fec2d2a29e",
+      "sha256": "1a9d3a2e71ed831d919025453264a9db0395567568707d88b2bd4869e55e1e60",
       "executable": false
     },
     "tests/browser/stock.spec.ts": {

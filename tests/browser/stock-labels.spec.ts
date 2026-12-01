@@ -54,12 +54,13 @@ for (const width of [1440, 390]) test(`SCAN-001: print, decode, receive and pick
     await field.press('Enter')
   }
   const tag = `Labels-${width}`, warehouse = `${tag} North`
+  const wedge = (code: string) => width === 390 ? `]C0${code}` : code
   const item = await command('item.save', {
     sku: `${tag}-a`, name: `Bolts <blue> & steel ${width}`, barcode: width === 1440 ? '036000291452' : '',
     caseBarcode: `${tag}-case`, unit: 'each', packSize: '4',
   })
   const bin = await command('location.save', { name: `A-${width}`, warehouse, kind: 'bin', barcode: `LOC-${width}-North` })
-  const otherWarehouse = await command('location.save', { name: bin.name, warehouse: `${tag} South`, kind: 'bin' })
+  const otherWarehouse = await command('location.save', { name: bin.name, warehouse: `${tag} South`, kind: 'bin', zone: 'Overflow' })
   const staging = await command('location.save', { name: `Staging ${width}`, warehouse, kind: 'bin' })
   const transit = await command('location.save', { name: `Transit ${width}`, warehouse, kind: 'transit' })
   const supplier = await command('party.save', { name: `${tag} supplier`, kind: 'supplier' })
@@ -72,18 +73,28 @@ for (const width of [1440, 390]) test(`SCAN-001: print, decode, receive and pick
   expect(await ambiguous.text()).toContain('Set a short, unique barcode')
   expect(await ambiguous.text()).not.toContain('<svg')
 
-  const before = await state()
   await page.goto(`${origin}/app#stock/${item.id}`)
   await page.reload()
+  const binRow = (name: string, warehouseName: string) => page.getByRole('row').filter({
+    has: page.getByText(name, { exact: true }),
+  }).filter({ has: page.getByText(warehouseName, { exact: true }) })
+  const ambiguousRow = binRow(otherWarehouse.name, otherWarehouse.warehouse)
+  await ambiguousRow.getByRole('button', { name: 'Edit bin barcode' }).click()
+  const replacementCode = `LOC-${width}-South`
+  await page.getByRole('textbox', { name: 'Barcode for this bin' }).fill(replacementCode)
+  const savedBin = await uiCommand('location.save', () => page.getByRole('button', { name: 'Save bin barcode' }).click())
+  expect(savedBin).toMatchObject({ id: otherWarehouse.id, name: otherWarehouse.name, warehouse: otherWarehouse.warehouse, zone: otherWarehouse.zone, barcode: replacementCode })
+
+  const before = await state()
   const itemCode = await printCode(page, page.getByRole('link', { name: 'Print item label', exact: true }), width, item.name, `SKU ${item.sku}`)
-  const binLink = (name: string) => page.locator('tr').filter({
-    has: page.locator('td').filter({ hasText: name }),
-  }).filter({ has: page.locator('td').filter({ hasText: warehouse }) }).getByRole('link', { name: 'Print bin label' })
+  const binLink = (name: string) => binRow(name, warehouse).getByRole('link', { name: 'Print bin label' })
   const binCode = await printCode(page, binLink(bin.name), width, bin.name, warehouse)
   const stagingCode = await printCode(page, binLink(staging.name), width, staging.name, warehouse)
+  const otherCode = await printCode(page, ambiguousRow.getByRole('link', { name: 'Print bin label' }), width, otherWarehouse.name, otherWarehouse.warehouse)
   expect(itemCode).toBe(item.barcode || item.sku)
   expect(binCode).toBe(bin.barcode)
   expect(stagingCode).toBe(staging.name.replace(/\s/g, ''))
+  expect(otherCode).toBe(replacementCode)
   expect((await state()).version).toBe(before.version)
 
   const po = await command('po.draft', { supplierId: supplier.id, destinationWarehouse: warehouse, promiseDate: '2026-12-07', reason: 'Label receive and pick', lines: [{ itemId: item.id, quantity: '2', price: '3' }] })
@@ -95,9 +106,9 @@ for (const width of [1440, 390]) test(`SCAN-001: print, decode, receive and pick
   await page.getByLabel('Put away to bin', { exact: true }).selectOption(staging.id)
   const receiving = await uiCommand('receiving.start', () => page.getByRole('button', { name: 'Start receiving', exact: true }).click())
   expect(receiving.locationId).toBe(staging.id)
-  const retargeted = await uiCommand('receiving.scan', () => scan('Scan item or bin', binCode))
+  const retargeted = await uiCommand('receiving.scan', () => scan('Scan item or bin', wedge(binCode)))
   expect(retargeted.locationId).toBe(bin.id)
-  const tally = await uiCommand('receiving.scan', () => scan('Scan item or bin', itemCode))
+  const tally = await uiCommand('receiving.scan', () => scan('Scan item or bin', wedge(itemCode)))
   expect(tally.scans).toMatchObject([{ itemId: item.id, locationId: bin.id, quantity: '1' }])
   await page.getByLabel('Supplier delivery reference', { exact: true }).fill(`${tag}-receipt`)
   const receipt = await uiCommand('receiving.post', () => page.getByRole('button', { name: 'Post receipt into bins', exact: true }).click())
@@ -112,11 +123,11 @@ for (const width of [1440, 390]) test(`SCAN-001: print, decode, receive and pick
   await page.goto(`${origin}/app#floor/pick`)
   await page.reload()
   await page.getByRole('row').filter({ hasText: `Wave ${wave.number} · Dock ${width}` }).getByRole('button', { name: 'Open pick list' }).click()
-  await scan('Scan bin label', stagingCode)
+  await scan('Scan bin label', wedge(otherCode))
   await expect(page.getByRole('alert')).toContainText('Wrong bin')
   await expect(page.getByRole('textbox', { name: 'Scan item', exact: true })).toHaveCount(0)
-  await scan('Scan bin label', binCode)
-  const picked = await uiCommand('pick.scan', () => scan('Scan item', itemCode))
+  await scan('Scan bin label', wedge(binCode))
+  const picked = await uiCommand('pick.scan', () => scan('Scan item', wedge(itemCode)))
   expect(picked.status).toBe('picked')
   expect(picked.lines).toMatchObject([{ itemId: item.id, locationId: bin.id, picked: '1', status: 'picked' }])
   await expect(page.getByRole('status').filter({ hasText: 'Pack them at the pack station' })).toContainText('Picked 1 order')

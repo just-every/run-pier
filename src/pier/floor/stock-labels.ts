@@ -42,7 +42,7 @@ export function stockLabelDocument(full: State, visible: State, kind: string, id
   const image = label ? `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Code 128 barcode" width="${label.widthMm}mm" height="14mm" viewBox="0 0 ${label.width} 14" preserveAspectRatio="none"><rect width="${label.width}" height="14" fill="white"/><g fill="black" shape-rendering="crispEdges">${label.bars.map(bar => `<rect x="${bar.x}" width="${bar.width}" height="14"/>`).join('')}</g></svg><p class="code">${escape(label.code)}</p>` : '';
   const hint = label
     ? '<p>Print at actual size (100%). Turn off browser headers and footers.</p>'
-    : `<p>Set a short, unique barcode using printable ASCII characters for this ${kind}, then open its label again.</p>`;
+    : `<p>Set a short, unique barcode using printable ASCII characters for this ${kind}, then open its label again. In Stock, choose ${isItem ? 'Edit item' : 'Edit bin barcode'}.</p>`;
   return new Response(`<!doctype html>
 <html lang="en">
 <head>
