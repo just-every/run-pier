@@ -20,13 +20,39 @@ export type ExportFile = { name: string; kind: string; csv?: string; xlsxBase64?
 export const salesHistoryKind = (kind: string) => kind === 'shippedSales' || kind === 'salesCredits';
 export type ExportRow = { values: Record<string, string>; row: number; headers: string[] };
 
+// The native report can carry both the order date and the line date under
+// FulfillmentDate. Keep the established line mapping and identify the PO copy.
+export const fishbowlOrderDate = 'PO.FulfillmentDate';
+export function fishbowlHeaders(rows: string[][]) {
+  const purchase = rows.find(row => row[0] === 'PO' && row[1] === 'PONum') ?? [];
+  const item = rows.find(row => row[0] === 'Item' && row[1] === 'POItemTypeID') ?? [];
+  return {
+    purchase: purchase.map(column => column === 'FulfillmentDate' && item.includes(column) ? fishbowlOrderDate : column),
+    item,
+  };
+}
+
 /** Fishbowl's native PO file has two header/record shapes, not a flat table. */
 export function fishbowlPurchase(rows: string[][]): ExportRow[] {
   const out: ExportRow[] = [];
   let poHeader: string[] = [], itemHeader: string[] = [], po: Record<string, string> = {}, line = 0;
+  const sections = fishbowlHeaders(rows);
+  const shared = sections.purchase.find(column => sections.item.includes(column));
+  if (shared) fail('CSV_HEADERS', `Fishbowl PO and Item sections both contain “${shared}”. Give the fields distinct names before mapping.`);
   for (const [index, cells] of rows.entries()) {
-    if (cells[0] === 'PO' && cells[1] === 'PONum') { poHeader = cells; continue; }
-    if (cells[0] === 'Item' && cells[1] === 'POItemTypeID') { itemHeader = cells; continue; }
+    const purchaseHeader = cells[0] === 'PO' && cells[1] === 'PONum';
+    if (purchaseHeader || (cells[0] === 'Item' && cells[1] === 'POItemTypeID')) {
+      const header = purchaseHeader ? sections.purchase : sections.item;
+      if (cells.some(column => !column.trim() || column.startsWith('@') || column === fishbowlOrderDate)
+          || new Set(cells).size !== cells.length)
+        fail('CSV_HEADERS', `Fishbowl header row ${index + 1} needs distinct, non-empty source columns without reserved names.`);
+      const original = rows.find(row => row[0] === cells[0] && row[1] === cells[1])!;
+      if (cells.length !== original.length || cells.some((column, n) => column !== original[n]))
+        fail('CSV_HEADERS', `Fishbowl header row ${index + 1} changes the section layout.`);
+      if (purchaseHeader) poHeader = header;
+      else itemHeader = header;
+      continue;
+    }
     if (cells[0] === 'PO' && poHeader.length) {
       if (cells.length !== poHeader.length) fail('CSV_COLUMNS', `Fishbowl PO row ${index + 1} has a different number of cells from its header.`);
       po = Object.fromEntries(poHeader.map((h, n) => [h, cells[n] ?? ''])); line = 0;

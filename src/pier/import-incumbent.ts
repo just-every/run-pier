@@ -3,7 +3,7 @@ import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
-import { fishbowlPurchase, moveInFields, moveInFileSize, providerNames, salesHistoryKind, type ExportFile, type ExportRow } from './import-layouts';
+import { fishbowlOrderDate, fishbowlPurchase, moveInFields, moveInFileSize, providerNames, salesHistoryKind, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
 import { applyPreset } from './import-presets';
@@ -88,7 +88,9 @@ export function incumbentSource(p: any) {
       for (const column of headers) {
         if (mixed && ['PO', 'Item'].includes(column)) continue;
         const fields = Object.entries(columns).filter(([, c]) => c === column).map(([f]) => f);
-        const reason = file.archivedColumns?.[column];
+        const reason = file.archivedColumns?.[column] ?? (mixed && column === fishbowlOrderDate
+          ? 'The order-level fulfillment date stays in the original. The line has its own fulfillment date.'
+          : undefined);
         const archived = file.kind === 'archive' ? file.archiveReason : reason;
         coverage.push({ artifact: name, column, fields, reason: archived ?? '', disposition: fields.length ? 'mapped' : archived?.trim() ? 'retained only' : 'unmapped' });
         if (!fields.length && !archived?.trim()) issue('UNMAPPED_COLUMN', `Unmapped column “${column}”. Map it or record why it stays in the retained archive.`, { artifact: name, row: 1 }, column);
