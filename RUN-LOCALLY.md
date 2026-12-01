@@ -12,11 +12,11 @@ To deploy without email, use `MAIL_PROVIDER=none` and sign in as the owner with 
 
 ## Run an existing checkout
 
-Open a shell at the checkout root. Use Node 22.20.0 and the published CLI version pinned in `package.json`. The first command installs dependencies in the checkout and makes the `rer` shim available in `~/.local/bin`.
+Open a shell at the checkout root. Use Node 22.20.0 and the published CLI version pinned in `package.json`. The first command installs the locked dependencies, including the pinned `rer` executable in the checkout's `node_modules/.bin`.
 
 ```sh
 npx -y @runeditrun/rer@0.2.134 install
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$PWD/node_modules/.bin:$PATH"
 rer setup --owner-email owner@example.test --non-interactive
 rer dev --detach --non-interactive
 ```

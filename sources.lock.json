@@ -1031,7 +1031,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "40b9879a5eac1b99f61201e9b8f396e471f1a6acd2b94af1ef839bdcc6aa9b4e",
+      "sha256": "f666b7700efe9b895bffc48bb1c670cc82931f7ed380a2743fe83b32b19c81ab",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
