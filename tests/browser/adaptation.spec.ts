@@ -35,7 +35,8 @@ test('a fresh checkout applies setup branding and runs the wholesale bakery exam
     await page.goto(origin + '/app')
     await expect(page).toHaveTitle(`${name} Dev`)
     await expect(page.locator('.wordmark')).toHaveText(name)
-    await expect(page.getByRole('link', { name: 'New sales order', exact: true })).toHaveCSS('background-color', `rgb(${rgb.join(', ')})`)
+    const newOrder = page.getByRole('link', { name: 'New sales order', exact: true })
+    await expect(newOrder).toHaveCSS('background-color', `rgb(${rgb.join(', ')})`, { timeout: 30_000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   }
 

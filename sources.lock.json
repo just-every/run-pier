@@ -5583,7 +5583,7 @@
       "executable": false
     },
     "tests/browser/adaptation.spec.ts": {
-      "sha256": "18206dab736843315d5f580e04a6c0dd74258376cefebc199e599954d98acd08",
+      "sha256": "100e570e25cc43c1ee7f84f88d3723b096f666551dd4fc3e990ed07f13ce4723",
       "executable": false
     },
     "tests/browser/catalogue-custody.ts": {
