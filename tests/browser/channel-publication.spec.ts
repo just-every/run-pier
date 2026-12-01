@@ -61,6 +61,7 @@ test('owners set Stall shipment fulfillment and confirm reported dispatches on d
       const report = await command('dispatch.create', { orderId: order.id, shipmentReference: `STALL-REPORT-${width}`, lines: [{ orderLineId: order.lines[0].id, quantity: '1.25' }] }, shop);
       expect(report.status).toBe('awaiting-review');
       await page.goto(origin + '/app#sales/' + order.id);
+      await page.reload();
       const review = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Stall shipments awaiting warehouse review' }) });
       await expect(review.getByRole('heading', { name: report.shipmentReference })).toBeVisible();
       await expect(review.getByText(/Brass washer.*1.25 each/)).toBeVisible();
