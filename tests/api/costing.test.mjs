@@ -679,8 +679,8 @@ test('inventory turnover reconciles dated FIFO receipts, dispatch and return thr
   assert.equal(cogs, 48n);
 
   const parameters = { from: '2026-11-10', to: '2026-11-13', asOf: '2026-11-14', warehouse: 'North' };
-  const report = async filters => {
-    const response = await h.request('/api/pier/reports?' + new URLSearchParams({ ...parameters, ...filters }), dated(14));
+  const report = async (filters, day = 14) => {
+    const response = await h.request('/api/pier/reports?' + new URLSearchParams({ ...parameters, ...filters }), dated(day));
     assert.equal(response.status, 200);
     return response.json();
   };
@@ -716,6 +716,76 @@ test('inventory turnover reconciles dated FIFO receipts, dispatch and return thr
   assert.equal(columns.from, parameters.from);
   assert.equal(columns.to, parameters.to);
   assert.equal(columns.warehouse, 'North');
+
+  const defaults = await h.command('report.save', {
+    name: 'Default turnover dates', parameters: { asOf: '', from: '', to: '' },
+  }, dated(14));
+  const defaultSnapshot = await h.command('report.run', { reportId: defaults.id, version: defaults.version }, dated(14));
+  const defaultCsv = await h.request(`/api/pier/report-snapshots/${defaultSnapshot.id}.csv`, dated(14));
+  assert.equal(defaultCsv.status, 200);
+  for (const row of (await defaultCsv.text()).split('\r\n').slice(1)) {
+    assert.match(row, /"USD","2026-11-14","2026-11-01","2026-11-14","UTC"/);
+  }
+
+  await receipt(b.item, b.destination, '10', '3', 15);
+  await h.command('costing.method', { method: 'average', confirm: true, reason: 'Average the two warehouses' }, dated(15));
+  const averaged = await report({ asOf: '2026-11-16', from: '2026-11-14', to: '2026-11-16' }, 16);
+  // North closes at $82 before the decision, then shares the $112 pool
+  // equally with South for both the decision day and the following idle day.
+  assert.equal(averaged.turnover.averageDailyClosingInventoryValue, decimal12(194n, 3n));
+  assert.equal(averaged.turnover.cogs, decimal12(0n));
+  await h.invariant();
+});
+
+test('inventory turnover recognizes supplemental landed COGS on the approval date', async t => {
+  const at = day => ({ headers: { 'x-pier-test-now': `2026-11-${day}T12:00:00.000Z` } });
+  const h = await installation({
+    now: at(10).headers['x-pier-test-now'],
+    outboundService: () => new Response('The test accounting service is offline', { status: 503 }),
+  });
+  t.after(() => h.close());
+  const b = await basics(h);
+  const po = await buy(h, b, '10');
+  const receipt = await h.command('receipt.create', {
+    poId: po.id, supplierReference: 'Dated turnover receipt',
+    lines: [{ poLineId: po.lines[0].id, locationId: b.source.id, quantity: '10', cost: '4' }],
+  });
+  const order = await h.command('order.create', {
+    customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '4', price: '10' }],
+  }, at(11));
+  const shipment = await h.command('dispatch.create', {
+    orderId: order.id, shipmentReference: 'Dated turnover shipment',
+    lines: [{ orderLineId: order.lines[0].id, quantity: '4' }],
+  }, at(11));
+  await h.command('book.connect', {
+    baseUrl: 'https://books.example.test', integrationToken: `pantry_integration_${randomUUID()}`,
+    inventoryAccountId: 'inventory', cogsAccountId: 'cogs', revenueAccountId: 'revenue',
+    landedCostAccountId: 'freight', taxCode: 'exempt',
+  }, at(12));
+  const bill = await h.command('receipt.landed', {
+    receiptId: receipt.id, version: receipt.version, reference: 'Dated turnover freight',
+    reason: 'Reviewed carrier bill', landedCost: { freight: '10', allocation: 'quantity' },
+  }, at(12));
+  assert.equal(bill.impacts.cogs, '4.000000000000');
+  await h.command('return.create', {
+    shipmentId: shipment.id, shipmentLineId: shipment.lines[0].id, locationId: b.source.id,
+    quantity: '1', reason: 'Return after the freight bill',
+  }, at(13));
+
+  const turnover = async (from, to, warehouse = 'North') => {
+    const params = new URLSearchParams({ asOf: '2026-11-13', from: `2026-11-${from}`, to: `2026-11-${to}`, warehouse });
+    const response = await h.request('/api/pier/reports?' + params, at(13));
+    assert.equal(response.status, 200);
+    const { turnover } = await response.json();
+    return [turnover.cogs, turnover.averageDailyClosingInventoryValue, turnover.turnover, turnover.daysOfInventory];
+  };
+  // Four units leave at $4. The $10 freight bill adds $1 per unit:
+  // $4 to prior COGS and $6 to stock. The later return reverses $5.
+  assert.deepEqual(await turnover(11, 11), ['16.000000000000', '24.000000000000', '0.666666666666', '1.500000000000']);
+  assert.deepEqual(await turnover(12, 12), ['4.000000000000', '30.000000000000', '0.133333333333', '7.500000000000']);
+  assert.deepEqual(await turnover(13, 13), ['-5.000000000000', '35.000000000000', '-0.142857142857', '-7.000000000000']);
+  assert.deepEqual(await turnover(10, 13), ['15.000000000000', '32.250000000000', '0.465116279069', '8.600000000000']);
+  assert.deepEqual(await turnover(12, 12, 'South'), ['0.000000000000', '0.000000000000', null, null]);
   await h.invariant();
 });
 
@@ -736,6 +806,7 @@ test('saved warehouse reports retain exact as-of snapshots and scheduled exports
   await h.command('report.schedule', { reportId: saved.id, version: saved.version, cadenceMinutes: 15, confirm: true, enabled: true });
   const worker = await h.mf.getWorker(); await worker.scheduled({ scheduledTime: new Date(), cron: '* * * * *' });
   let state = await h.state(); assert.equal(state.reportSnapshots.length, 2); assert.equal(state.workflowJobs.filter(j=>j.status==='resolved').length, 1);
+  assert.deepEqual(state.reportSnapshots.find(retained => retained.jobId).result.turnover, snapshot.result.turnover);
   await worker.scheduled({ scheduledTime: new Date(), cron: '* * * * *' }); assert.equal((await h.state()).reportSnapshots.length, 2, 'same scheduled window never repeats the snapshot');
   await h.command('report.schedule', { reportId: saved.id, version: saved.version, cadenceMinutes: 15, confirm: true, enabled: false });
   await worker.scheduled({ scheduledTime: new Date(Date.now()+900000), cron: '* * * * *' }); assert.equal((await h.state()).reportSnapshots.length, 2, 'paused schedule produces no snapshot');

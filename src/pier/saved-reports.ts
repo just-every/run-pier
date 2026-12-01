@@ -58,9 +58,10 @@ export function reportCsv(result: Omit<ReturnType<typeof filteredReports>, 'turn
     ...result.valuation.rows.map(r => ({report:'valuation',...r})),
     ...result.margin.rows.map(r => ({report:'margin',...r})),
     ...result.deadStock.rows.map(r => ({report:'dead-stock',...r})),
-    ...(result.turnover ? [{report:'inventory-turnover', ...result.turnover, from:result.from, to:result.to}] : []),
+    ...(result.turnover ? [{report:'inventory-turnover', ...result.turnover}] : []),
   ];
-  const metadata = { currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,...result.filters,basis:result.filterBasis };
+  const metadata = { currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,basis:result.filterBasis };
+  Object.assign(metadata, result.filters, { asOf: result.asOf, from: result.from, to: result.to });
   const rows = [{report:'metadata',...metadata},...details.map(row=>({...metadata,...row}))];
   const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))], cell=(v:any)=>{let s=v===null?'Unknown':typeof v==='object'?JSON.stringify(v):String(v??'');if(/^[=+@\-\t\r]/.test(s)&&!/^[-]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
   return [keys.map(cell).join(','),...rows.map(r=>keys.map(k=>cell((r as any)[k])).join(','))].join('\r\n');

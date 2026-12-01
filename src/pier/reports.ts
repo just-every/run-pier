@@ -15,50 +15,97 @@ const valueOf = (layers: Layer[]) => layers.some(l => l.value === null) ? null :
 const display = (n: bigint | null) => n === null ? null : money(n);
 const endOfDay = (day: string) => day + 'T23:59:59.999Z';
 const dayMs = 86_400_000;
+const previousDay = (day: string) => new Date(Date.parse(day) - dayMs).toISOString().slice(0, 10);
 
 export function inventoryTurnover(s: State, from: string, to: string, inScope: (position: Pick<Position, 'itemId' | 'locationId'>) => boolean) {
-  const closingValue = (positions: Position[]) => valueOf(positions.filter(inScope).flatMap(p => p.layers.filter(l => l.quantity > 0n)));
-  let cost = 0n, costKnown = true;
-  const ending = valuationLedger(s, endOfDay(to), (movement, layers, sign) => {
-    if (movement.createdAt.slice(0, 10) < from || !inScope(movement)) return;
-    const value = valueOf(layers);
-    if (value === null) costKnown = false;
-    else cost += value * sign;
-  });
-
-  // Closing values stay constant between stock movements, cost method
-  // decisions and late landed-cost bills. Weight each close by that span.
   const changeDays = new Set([from]);
-  const addDay = (createdAt: string) => {
-    const day = createdAt.slice(0, 10);
+  const billDays = new Set<string>();
+  for (const receipt of s.receipts) for (const bill of receipt.lateBills ?? []) {
+    const day = bill.createdAt.slice(0, 10);
+    if (day >= from && day <= to) billDays.add(day);
+  }
+  for (const record of [...s.movements, ...s.costingMethods]) {
+    const day = record.createdAt.slice(0, 10);
     if (day > from && day <= to) changeDays.add(day);
-  };
-  for (const movement of s.movements) addDay(movement.createdAt);
-  for (const method of s.costingMethods) addDay(method.createdAt);
-  for (const receipt of s.receipts) for (const bill of receipt.lateBills ?? []) addDay(bill.createdAt);
-  const closes = [...changeDays].sort();
+  }
+  for (const day of billDays) changeDays.add(day);
+  const days = [...changeDays].sort();
   const afterPeriod = Date.parse(to) + dayMs;
   const periodDays = (afterPeriod - Date.parse(from)) / dayMs;
-  let closingSum = 0n, closingKnown = true;
-  for (const [index, day] of closes.entries()) {
-    const next = index + 1 < closes.length ? Date.parse(closes[index + 1]) : afterPeriod;
-    const span = BigInt((next - Date.parse(day)) / dayMs);
-    const value = closingValue(day === to ? ending.positions : valuationLedger(s, endOfDay(day)).positions);
-    if (value === null) {
-      closingKnown = false;
-      break;
-    }
-    closingSum += span * value;
+  let closingSum: bigint | null = 0n;
+  const closes = days.map((day, index) => {
+    const next = index + 1 < days.length ? Date.parse(days[index + 1]) : afterPeriod;
+    // A close also covers the following days with no valuation changes.
+    const weight = BigInt((next - Date.parse(day)) / dayMs);
+    return {
+      end: endOfDay(day),
+      read(positions: Iterable<Position>) {
+        if (closingSum === null) return;
+        for (const position of positions) {
+          if (!inScope(position)) continue;
+          const value = valueOf(position.layers.filter(layer => layer.quantity > 0n));
+          if (value === null) {
+            closingSum = null;
+            return;
+          }
+          closingSum += value * weight;
+        }
+      },
+    };
+  });
+
+  // Each bill revises the cost basis from its approval day. Replay once per
+  // basis so a later bill cannot change the values of earlier daily closes.
+  let first = 0;
+  for (const day of [...billDays].sort()) {
+    if (day === from || closingSum === null) continue;
+    const end = endOfDay(previousDay(day));
+    let next = first;
+    while (next < closes.length && closes[next].end <= end) next++;
+    valuationLedger(s, end, { closes: closes.slice(first, next) });
+    first = next;
   }
 
-  const ratioKnown = costKnown && closingKnown && closingSum !== 0n;
+  let cost: bigint | null = 0n;
+  let priorCost: bigint | null | undefined;
+  valuationLedger(s, endOfDay(to), {
+    closes: closingSum === null ? [] : closes.slice(first),
+    onSaleCost(movement, layers, sign) {
+      if (!inScope(movement)) return;
+      const value = valueOf(layers);
+      if (movement.createdAt.slice(0, 10) >= from) {
+        cost = cost === null || value === null ? null : cost + value * sign;
+      } else if (billDays.size) {
+        priorCost = priorCost === null || value === null ? null : (priorCost ?? 0n) + value * sign;
+      }
+    },
+  });
+  if (priorCost !== undefined && cost !== null) {
+    // The change in earlier shipment and return costs is COGS on the bill
+    // date. Subtract their original close to count that change exactly once.
+    cost = priorCost === null ? null : cost + priorCost;
+    if (cost !== null) {
+      valuationLedger(s, endOfDay(previousDay(from)), {
+        onSaleCost(movement, layers, sign) {
+          if (!inScope(movement)) return;
+          const value = valueOf(layers);
+          cost = cost === null || value === null ? null : cost - value * sign;
+        },
+      });
+    }
+  }
+
+  const ratios = cost === null || closingSum === null || closingSum === 0n ? null : {
+    turnover: money(cost * BigInt(periodDays) * MONEY_SCALE / closingSum),
+    daysOfInventory: cost === 0n ? null : money(closingSum * MONEY_SCALE / cost),
+  };
   return {
     periodDays,
-    cogs: costKnown ? money(cost) : null,
-    averageDailyClosingInventoryValue: closingKnown ? money(closingSum / BigInt(periodDays)) : null,
-    turnover: ratioKnown ? money(cost * BigInt(periodDays) * MONEY_SCALE / closingSum) : null,
-    daysOfInventory: ratioKnown && cost !== 0n ? money(closingSum * MONEY_SCALE / cost) : null,
-    definition: 'Native USD stock costs through the period end. COGS is shipment cost less physical return cost, scoped by movement bin and stock item. Average inventory uses every UTC daily close in the inclusive period, including days without movements. Turnover divides COGS by average inventory. Days of inventory divides period days by turnover.',
+    cogs: display(cost),
+    averageDailyClosingInventoryValue: closingSum === null ? null : money(closingSum / BigInt(periodDays)),
+    turnover: ratios?.turnover ?? null,
+    daysOfInventory: ratios?.daysOfInventory ?? null,
+    definition: 'Native USD stock costs. COGS is shipment cost less physical return cost plus late landed-cost changes recognized on the bill approval date, scoped by movement bin and stock item. Average inventory uses every UTC daily close in the inclusive period, including days without movements. Turnover divides COGS by average inventory. Days of inventory divides period days by turnover.',
   };
 }
 

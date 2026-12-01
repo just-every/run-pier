@@ -71,9 +71,13 @@ export function shipmentLayers(consumed: Map<string, Layer[]>, shipment: any, li
   return [];
 }
 
-type SaleCost = (movement: Movement, layers: Layer[], sign: 1n | -1n) => void;
+type LedgerObservation = {
+  onSaleCost?: (movement: Movement, layers: Layer[], sign: 1n | -1n) => void;
+  // Ascending UTC day-end cutoffs within the same late-bill cost basis.
+  closes?: { end: string; read: (positions: Iterable<Position>) => void }[];
+};
 
-export function valuationLedger(s: State, end: string, onSaleCost?: SaleCost) {
+export function valuationLedger(s: State, end: string, { onSaleCost, closes = [] }: LedgerObservation = {}) {
   const positions = new Map<string, Position>();
   const consumed = new Map<string, Layer[]>();
   const adjustmentLayers = new Map<string, Layer[]>();
@@ -93,6 +97,13 @@ export function valuationLedger(s: State, end: string, onSaleCost?: SaleCost) {
     receiptLines.set(line.movementId, { ...line, currency: receipt.currency, ...(extra ? { landedTotal: money(toCents(line.landedTotal ? amount(line.landedTotal) : extended(line.quantity, line.cost)) + extra) } : {}) });
   }
   const history = s.costingMethods.filter(row => row.createdAt <= end).sort((a, b) => a.frontier - b.frontier || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const movements = s.movements.filter(m => m.createdAt <= end);
+  if (closes.length && !canReadClosesInOrder(movements, history)) {
+    // Older records can have timestamps out of sequence. Reconstruct each
+    // cutoff separately to preserve the ledger's movement-frontier semantics.
+    for (const close of closes) close.read(valuationLedger(s, close.end).positions);
+    closes = [];
+  }
   const totals = { receipts: 0n, openings: 0n, returns: 0n, adjustments: 0n, cogs: 0n };
   const incomplete = new Set<keyof typeof totals>();
   const record = (key: keyof typeof totals, layers: Layer[], sign = 1n) => {
@@ -112,13 +123,22 @@ export function valuationLedger(s: State, end: string, onSaleCost?: SaleCost) {
     const values = allocate(sumValue(layers), layers.map(l => l.quantity));
     layers.forEach((layer, i) => { revalueLayer(layer,values[i]); });
   };
-  const applyMethods = (frontier: number) => {
-    while (methodIndex < history.length && history[methodIndex].frontier <= frontier) {
+  const applyMethods = (frontier: number, cutoff = end) => {
+    while (methodIndex < history.length && history[methodIndex].frontier <= frontier && history[methodIndex].createdAt <= cutoff) {
       method = history[methodIndex++].method;
       if (method === 'average') for (const itemId of new Set([...positions.values()].map(p => p.itemId))) average(itemId);
     }
   };
-  for (const m of s.movements.filter(m => m.createdAt <= end)) {
+  let closeIndex = 0;
+  const readClosesBefore = (next?: string) => {
+    while (closeIndex < closes.length && (next === undefined || closes[closeIndex].end < next)) {
+      const close = closes[closeIndex++];
+      applyMethods(Number.MAX_SAFE_INTEGER, close.end);
+      close.read(positions.values());
+    }
+  };
+  for (const m of movements) {
+    readClosesBefore(m.createdAt);
     applyMethods(m.sequence - 1);
     const p = position(m), q = BigInt(m.quantity), key = `${m.documentId}:${m.itemId}`;
     const isInternal = (s.traceQuarantines??[]).some(record=>record.id===m.documentId) || (s.slottingPlans ?? []).some(p => p.id === m.documentId) || transfers.has(m.documentId) || (s.supplierReturns.some(r => r.id === m.documentId) && m.reason === 'Supplier return quarantine') || (returns.has(m.documentId) && m.reason === 'Reviewed restock');
@@ -216,6 +236,19 @@ export function valuationLedger(s: State, end: string, onSaleCost?: SaleCost) {
       if (method === 'average') average(m.itemId);
     }
   }
+  readClosesBefore();
   applyMethods(Number.MAX_SAFE_INTEGER);
   return { positions: [...positions.values()], consumed, supplierReturnLayers, adjustmentLayers, totals, incomplete, method, history, kittingIssues: kitIssues, returnedLayers };
+}
+
+function canReadClosesInOrder(movements: Movement[], methods: State['costingMethods']) {
+  const day = (timestamp: string) => timestamp.slice(0, 10);
+  if (movements.some((move, i) => i > 0 && day(move.createdAt) < day(movements[i - 1].createdAt))) return false;
+  let index = 0;
+  for (const [i, method] of methods.entries()) {
+    if (i > 0 && day(method.createdAt) < day(methods[i - 1].createdAt)) return false;
+    while (index < movements.length && movements[index].sequence <= method.frontier) index++;
+    if (index < movements.length && day(movements[index].createdAt) < day(method.createdAt)) return false;
+  }
+  return true;
 }

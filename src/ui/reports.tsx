@@ -14,6 +14,8 @@ type Report = {
   overdueOrders: { rows: any[]; closedDays: any[] };
   currency: 'USD'; asOf: string; from: string; to: string; method: 'fifo' | 'average'
   filters: Record<string, string>
+  generatedAt: string
+  sourceVersion: number
   turnover: ReturnType<typeof inventoryTurnover>
   methodHistory: { id: string; method: string; createdAt: string; reason: string; actorId: string }[]
   valuation: {
@@ -94,6 +96,7 @@ export function Reports({ state, run, busy }: { state: PierState; run: RunComman
       <section className="panel">
         <h2>Inventory turnover</h2>
         <p className="muted">{report.turnover.definition}</p>
+        <p className="muted">{report.filters.warehouse || 'All warehouses'} · {report.filters.variantFamily || 'All variant families'}</p>
         <Facts values={[
           { label: 'Period days (UTC)', value: report.turnover.periodDays },
           { label: 'Period COGS USD', value: <Amount value={report.turnover.cogs} unknown="Incomplete" /> },
@@ -104,6 +107,7 @@ export function Reports({ state, run, busy }: { state: PierState; run: RunComman
         <button onClick={() => downloadCsv(`pier-inventory-turnover-${report.to}`, [report.turnover], {
           currency: report.currency, asOf: report.asOf, from: report.from, to: report.to, timezone: 'UTC',
           warehouse: report.filters.warehouse, variantFamily: report.filters.variantFamily,
+          generatedAt: report.generatedAt, sourceVersion: report.sourceVersion,
         })}>Download inventory turnover CSV</button>
       </section>
       <section className="panel"><h2>Current low-stock report</h2><p>Current planning scope and position; this list follows the reorder list even when the valuation date is historical.</p><button onClick={() => exportRows('low-stock', report.lowStock)}>Download low-stock CSV</button><Table headings={['SKU', 'Destination', 'Position', 'Reorder point', 'Suggestion']}>{report.lowStock.map(row => <tr key={`${row.itemId}-${row.warehouse}`}><td><ItemName state={state} id={row.itemId} /></td><td>{row.scope === 'company' ? 'Company-wide → ' : ''}{row.warehouse}</td><td>{row.position}</td><td>{row.applied.reorderPoint}</td><td>{row.suggestedQuantity}</td></tr>)}</Table></section>

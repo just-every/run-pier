@@ -373,6 +373,14 @@ try {
   assert.equal((await (await running.request('/api/pier/export')).json()).customFieldDefinitions.length,4);
   assert.equal(typedDocument.typedFieldCustody,true);
 
+  const savedTurnover = await running.cmd('report.save', { name: 'Portable turnover', parameters: {} });
+  const turnoverSnapshot = await running.cmd('report.run', { reportId: savedTurnover.id, version: savedTurnover.version });
+  const turnoverCsvPath = `/api/pier/report-snapshots/${turnoverSnapshot.id}.csv`;
+  const turnoverCsv = await running.request(turnoverCsvPath);
+  assert.equal(turnoverCsv.status, 200);
+  const originalTurnoverCsv = await turnoverCsv.text();
+  assert.match(originalTurnoverCsv, /"inventory-turnover"/);
+
   const nativeSecret=await verifyNative(running);
   assert.equal((await running.request('/auth/strong-auth/require','POST',{})).status,200);
   const nativePersona=async name=>{
@@ -441,6 +449,9 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  const restoredTurnoverCsv = await running.request(turnoverCsvPath);
+  assert.equal(restoredTurnoverCsv.status, 200);
+  assert.equal(await restoredTurnoverCsv.text(), originalTurnoverCsv, 'restored turnover CSV preserves all snapshot fields');
   assert.deepEqual(
     after.importJournal,
     before.importJournal,
