@@ -4,7 +4,7 @@ import { Amount, Empty, Table } from './controls'
 import { sourceDocument, when } from './display'
 import type { stockCard } from '../pier/stock-card'
 
-type Card = ReturnType<typeof stockCard>
+type Card = Awaited<ReturnType<typeof stockCard>>
 type Source = Card['rows'][number]['source']
 
 function StockSource({ state, source }: { state: PierState; source: Source }) {

@@ -24,6 +24,13 @@ export async function valuedStockJourney(h) {
   return { ...b, receipt, shipment, count, bill, south };
 }
 
+export async function matchingStocktake(h, { item, source }) {
+  let take = await h.command('stocktake.start', { warehouse: 'North', quantityThreshold: '1', valueThreshold: '10', reason: 'Warehouse review' });
+  take = await h.command('stocktake.zone', { stocktakeId: take.id, version: take.version, zone: 'Unzoned', uncounted: 'unchanged', assignedTo: take.zones[0].assignedTo });
+  take = await h.command('stocktake.record', { stocktakeId: take.id, version: take.version, locationId: source.id, binCode: source.name, lines: [{ itemCode: item.barcode, status: 'sellable', quantity: '8' }], reason: 'Measured eight units' });
+  return h.command('stocktake.approve', { stocktakeId: take.id, version: take.version });
+}
+
 export async function stockJourney(h) {
   const b = await basics(h);
   const north2 = await h.command('location.save', { name: 'A2', warehouse: 'North', kind: 'bin' });

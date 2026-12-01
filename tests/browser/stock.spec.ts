@@ -3,16 +3,18 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ownerEntry } from './session'
 // @ts-expect-error Worker/D1 fixture uses only authenticated public commands.
-import { stockJourney, valuedStockJourney } from '../api/stock-fixtures.mjs'
+import { matchingStocktake, stockJourney, valuedStockJourney } from '../api/stock-fixtures.mjs'
 
 test('PIER-012: the valued stock card opens sources and filters at 1440 and 390', async ({ page, context }) => {
   const origin = await ownerEntry(page)
-  const b = await valuedStockJourney({ command: async (type: string, payload: object) => {
+  const h = { command: async (type: string, payload: object) => {
     const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
     const body = await response.json()
     expect(body.ok, JSON.stringify(body)).toBe(true)
     return body.result
-  } })
+  } }
+  const b = await valuedStockJourney(h)
+  const stocktake = await matchingStocktake(h, b)
   const card = page.getByRole('region', { name: 'Valued stock card' })
   const warehouse = card.getByLabel('Stock card warehouse')
   const sources = [
@@ -20,6 +22,7 @@ test('PIER-012: the valued stock card opens sources and filters at 1440 and 390'
     ['Shipment North pickup', `#sales/${b.shipment.id}`, b.shipment.id, '-2 each', '8 each', '$32.00'],
     ['Count A1', `#counts/${b.count.id}`, b.count.id, '0 each', '8 each', '$32.00'],
     ['Landed-cost bill North freight', `#purchasing/${b.bill.id}`, b.bill.id, '0 each', '8 each', '$40.00'],
+    [`Stocktake ${stocktake.reference}`, `#counts/${stocktake.id}`, stocktake.id, '0 each', '8 each', '$40.00'],
   ]
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
@@ -27,7 +30,7 @@ test('PIER-012: the valued stock card opens sources and filters at 1440 and 390'
     await page.reload()
     await warehouse.selectOption('North')
     const rows = card.getByRole('rowgroup').last().getByRole('row')
-    await expect(rows).toHaveCount(4)
+    await expect(rows).toHaveCount(sources.length)
     for (const [index, [name, href, , change, quantity, value]] of sources.entries()) {
       const row = rows.nth(index)
       await expect(row.getByRole('link', { name, exact: true })).toHaveAttribute('href', href)

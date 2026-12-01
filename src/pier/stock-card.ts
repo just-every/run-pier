@@ -1,3 +1,4 @@
+import { auditRows } from './audit';
 import { fail, format, get, movementFrontier, type Movement, type Row, type State } from './model';
 import { money } from './money';
 import { valuationLedger, type Position } from './valuation-ledger';
@@ -11,7 +12,31 @@ type StockEvent = EventTime & (
 type Balance = { quantity: bigint; value: bigint | null };
 type Source = { kind: 'movement' | 'count' | 'bill' | 'method'; id: string; movementId?: string; reference?: string };
 
-function timeline(s: State, counts: Row[]) {
+async function legacyTimes(s: State, db: D1Database, ids: Set<string>) {
+  const approvals = new Map<string, number>();
+  const commands = new Map<string, number>();
+  if (ids.size) for (const event of await auditRows(db)) {
+    if (event.outcome !== 'accepted' || !Number.isSafeInteger(event.version)) continue;
+    commands.set(event.commandId, event.version);
+    if (event.type === 'receipt.landed') {
+      for (const id of event.documentIds) if (ids.has(id)) approvals.set(id, event.version);
+    } else for (const change of event.changes ?? []) {
+      if (ids.has(change.id) && change.before?.status !== 'posted' && change.after?.status === 'posted') {
+        approvals.set(change.id, event.version);
+      }
+    }
+  }
+  return (id: string, at: string): EventTime => {
+    const version = approvals.get(id);
+    const movement = s.movements.findLast(m => {
+      const posted = commands.get(m.commandId);
+      return version !== undefined && posted !== undefined ? posted <= version : m.createdAt <= at;
+    });
+    return { at, frontier: movement?.sequence ?? 0, version: version === undefined ? undefined : version - 1 };
+  };
+}
+
+async function timeline(s: State, counts: { row: Row; at: string }[], db: D1Database) {
   const events: StockEvent[] = [];
   const movementDocuments = new Set<string>();
   let group: Extract<StockEvent, { kind: 'movement' }> | undefined;
@@ -25,19 +50,21 @@ function timeline(s: State, counts: Row[]) {
     group.frontier = movement.sequence;
     movementDocuments.add(movement.documentId);
   }
-  // Older approvals have a timestamp but no installation-wide movement frontier.
-  const legacyFrontier = (at: string) => s.movements.findLast(m => m.createdAt <= at)?.sequence ?? 0;
-  for (const count of counts) {
-    if (movementDocuments.has(count.id)) continue;
-    const at = count.approval?.at ?? count.createdAt;
-    events.push({ kind: 'count', id: count.id, at, frontier: count.ledgerFrontier ?? legacyFrontier(at), version: count.ledgerVersion });
+  const matchingCounts = counts.filter(({ row }) => !movementDocuments.has(row.id));
+  const bills = s.receipts.flatMap(receipt => ((receipt.lateBills ?? []) as Row[]).map(bill => ({ receipt, bill })));
+  const older = [...matchingCounts.map(({ row }) => row), ...bills.map(({ bill }) => bill)].filter(row => row.ledgerFrontier === undefined);
+  const recoverTime = await legacyTimes(s, db, new Set(older.map(row => row.id)));
+  const time = (row: Row, at: string): EventTime => row.ledgerFrontier === undefined
+    ? recoverTime(row.id, at)
+    : { at, frontier: row.ledgerFrontier, version: row.ledgerVersion };
+  for (const { row, at } of matchingCounts) {
+    events.push({ kind: 'count', id: row.id, ...time(row, at) });
   }
   for (const method of s.costingMethods) {
     events.push({ kind: 'method', id: method.id, at: method.createdAt, frontier: method.frontier, version: method.ledgerVersion });
   }
-  for (const receipt of s.receipts) for (const bill of receipt.lateBills ?? []) {
-    const at = bill.createdAt;
-    events.push({ kind: 'bill', id: bill.id, at, frontier: bill.ledgerFrontier ?? legacyFrontier(at), version: bill.ledgerVersion, receipt, bill });
+  for (const { receipt, bill } of bills) {
+    events.push({ kind: 'bill', id: bill.id, ...time(bill, bill.createdAt), receipt, bill });
   }
   // A non-movement event at a frontier follows the movement that established it.
   return events.sort((a, b) => a.frontier - b.frontier
@@ -45,13 +72,19 @@ function timeline(s: State, counts: Row[]) {
     || a.at.localeCompare(b.at) || (a.version ?? 0) - (b.version ?? 0) || a.id.localeCompare(b.id));
 }
 
-export function stockCard(s: State, itemId: string, warehouse: string | null) {
+export async function stockCard(s: State, itemId: string, warehouse: string | null, db: D1Database) {
   get(s, 'items', itemId);
   if (warehouse !== null && !s.locations.some(location => location.warehouse === warehouse)) fail('WAREHOUSE', 'Choose a known warehouse.');
   const bins = new Set(s.locations.filter(location => location.kind === 'bin' && (warehouse === null || location.warehouse === warehouse)).map(location => location.id));
-  const counts = s.counts.filter(count => count.status === 'posted' && bins.has(count.locationId) && count.lines.some((line: Row) => line.itemId === itemId));
-  const countIds = new Set(counts.map(count => count.id));
-  const events = timeline(s, counts);
+  const counts = s.counts.filter(count => count.status === 'posted' && bins.has(count.locationId) && count.lines.some((line: Row) => line.itemId === itemId))
+    .map(row => ({ row, at: row.approval?.at ?? row.createdAt }));
+  for (const row of s.stocktakes) {
+    if (row.status === 'posted' && row.result?.some((line: Row) => line.itemId === itemId && bins.has(line.locationId) && (line.counted || line.delta !== '0'))) {
+      counts.push({ row, at: row.closedAt });
+    }
+  }
+  const countIds = new Set(counts.map(({ row }) => row.id));
+  const events = await timeline(s, counts, db);
   const methodById = new Map(s.costingMethods.map(method => [method.id, method]));
   const approvedBills = new Set<string>();
   const methods: Row[] = [];
@@ -102,8 +135,9 @@ export function stockCard(s: State, itemId: string, warehouse: string | null) {
       const after = snapshots.get(event.id) ?? previous;
       if (event.kind === 'movement') {
         const local = event.movements.find(m => m.itemId === itemId && bins.has(m.locationId) && m.status !== 'transit');
-        const movement = local ?? event.movements[0];
-        record(event, { kind: 'movement', id: movement.documentId, movementId: movement.id }, after, !!local || countIds.has(movement.documentId));
+        const movement = local ?? event.movements.find(m => m.itemId === itemId) ?? event.movements[0];
+        const isCount = countIds.has(movement.documentId);
+        record(event, { kind: isCount ? 'count' : 'movement', id: movement.documentId, movementId: movement.id }, after, !!local || isCount);
       } else {
         record(event, { kind: event.kind, id: event.id }, after, event.kind === 'count');
       }

@@ -1,6 +1,6 @@
 import { tracePositions, policyFor } from './trace-core';
 import { CENT } from './money';
-import { decimal, format, fresh, get, row, text, fail, requireRole, move, positions, type Context, type Row, type State } from './model';
+import { decimal, format, fresh, get, row, text, fail, requireRole, move, movementFrontier, positions, type Context, type Row, type State } from './model';
 import { sha256, canonicalJson } from '../modules/import-kit/src/provenance/identity';
 import { binMatches, itemScan } from './floor/codes';
 import { valuationLedger, takeLayers } from './valuation-ledger';
@@ -116,6 +116,8 @@ export function stocktakes(c: Context, type: string, p: any): Row | undefined {
       line.movementId = movement.id;
     }
     take.result = review.preview; take.status = 'posted'; take.closedAt = c.now; take.closedBy = c.actor.id;
+    take.ledgerFrontier = movementFrontier(c.s);
+    take.ledgerVersion = c.s.version;
     take.ledgerStatus = 'not-posted';
   } else fail('COMMAND', 'Unknown stocktake command.');
   take.version++; return stocktakeView(c, take);
