@@ -34,7 +34,6 @@ test('SCAN-001: print, decode, receive and pick item and bin labels at 1440 and 
       const context = await browser.newContext({ deviceScaleFactor: 3 })
       try {
         const page = await context.newPage()
-        const request = context.request
         await page.setViewportSize({ width, height: 900 })
         const origin = await ownerEntry(page)
         const command = async (type: string, payload: object) => {
@@ -70,7 +69,12 @@ test('SCAN-001: print, decode, receive and pick item and bin labels at 1440 and 
         const supplier = await command('party.save', { name: `${tag} supplier`, kind: 'supplier' })
         const customer = await command('party.save', { name: `${tag} customer`, kind: 'customer' })
         const labelUrl = (kind: string, id: string) => `${origin}/api/pier/stock-labels/${kind}/${id}`
-        expect((await request.get(labelUrl('item', item.id))).status()).toBe(401)
+        const anonymous = await browser.newContext()
+        try {
+          expect((await anonymous.request.get(labelUrl('item', item.id))).status()).toBe(401)
+        } finally {
+          await anonymous.close()
+        }
         expect((await context.request.get(labelUrl('bin', transit.id))).status()).toBe(404)
         const ambiguous = await context.request.get(labelUrl('bin', otherWarehouse.id))
         expect(ambiguous.status()).toBe(422)

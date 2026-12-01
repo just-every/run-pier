@@ -5619,7 +5619,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "c2ca794cc045b8da4bce0cde54df4bb2328a8272905a39eadc2b9d0d15dea627",
+      "sha256": "da51d397edf488a3bd7e19b473b32b83d752bdaa1379f0c141bea8e968973db1",
       "executable": false
     },
     "tests/browser/movein-history.spec.ts": {
@@ -5683,7 +5683,7 @@
       "executable": false
     },
     "tests/browser/stock-labels.spec.ts": {
-      "sha256": "b02610756365b3bf68e7202c797bf25bd31ec1ef32085cb671872882bf736c43",
+      "sha256": "80323a235247f6ee12824535f7b4376201813171b2b23a121515642e785539d3",
       "executable": false
     },
     "tests/browser/stock.spec.ts": {

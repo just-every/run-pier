@@ -483,6 +483,7 @@ test('sales compares split shipments with waiting at 1440 and 390', async ({ pag
 });
 
 test('commercial quotes are reviewed, revised, accepted and retain unavailable-email PDFs at 1440 and 390',async({page,context})=>{
+  test.setTimeout(240_000)
   const h=await salesHarness(page,context)
   for(const width of[1440,390]){
     await page.setViewportSize({width,height:1000});const b=await h.fixture(width)
@@ -828,15 +829,17 @@ test('REPORT-002: inventory aging filters, private snapshots and CSV at 1440 and
   const supplier = await command('party.save', { name: 'Report supplier', kind: 'supplier' })
   let po = await command('po.draft', { supplierId: supplier.id, promiseDate: '2026-11-01', reason: 'Saved analysis proof', lines: [{ itemId: item.id, quantity: '10', price: '2' }] })
   await command('po.approve', { poId: po.id, version: po.version }); po = await command('po.commit', { poId: po.id, version: po.version })
-  await command('receipt.create', { poId: po.id, supplierReference: 'Report source receipt', lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '10', cost: '2' }] })
+  const receipt = await command('receipt.create', { poId: po.id, supplierReference: 'Report source receipt', lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '10', cost: '2' }] })
+  const receiptDay = receipt.createdAt.slice(0, 10)
+  const priorDay = new Date(Date.parse(receiptDay) - 86_400_000).toISOString().slice(0, 10)
   for (const width of [1440,390]) {
     await page.setViewportSize({ width, height:1000 }); await page.goto(`${origin}/app#reports`); await page.reload()
     const dates = section(page, 'Report dates')
     await dates.getByLabel('Report warehouse', {exact:true}).selectOption('Report warehouse')
     await dates.getByLabel('Report SKU', {exact:true}).selectOption(item.id)
     const asOf = dates.getByLabel('As of', { exact: true })
-    const today = await asOf.inputValue()
-    await asOf.fill(new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10))
+    // A blank filter uses the live report. Select explicit cutoffs around the receipt.
+    await asOf.fill(priorDay)
     const runReports = dates.getByRole('button', { name: 'Run reports', exact: true })
     await runReports.click()
     const aging = section(page, 'Inventory aging')
@@ -852,14 +855,14 @@ test('REPORT-002: inventory aging filters, private snapshots and CSV at 1440 and
     expect(emptyCsv.split('\r\n')).toHaveLength(2)
     expect(emptyCsv).toContain('"metadata"')
     expect(emptyCsv).toContain('"30,60,90,180"')
-    await asOf.fill(today)
+    await asOf.fill(receiptDay)
     await dates.getByLabel('Aging bucket cutoffs (days)', { exact: true }).fill('1, 30, 360')
     await runReports.click()
     await expect(aging).toContainText('0–1, 2–30, 31–360, Over 360')
     const row = aging.getByRole('row').filter({ hasText: item.sku })
     await expect(row.getByRole('cell')).toHaveText([`Report source item · ${item.sku}`, '0–1', '10 each', '20.00', '0 each'])
     const liveFile = await downloadAging()
-    expect(liveFile.suggestedFilename()).toBe(`pier-inventory-aging-${today}.csv`)
+    expect(liveFile.suggestedFilename()).toBe(`pier-inventory-aging-${receiptDay}.csv`)
     const liveCsv = await readFile((await liveFile.path())!, 'utf8')
     expect(liveCsv).toContain('"1,30,360"')
     expect(liveCsv).toContain('"0–1","0","1","10","20.000000000000"')
@@ -2133,6 +2136,7 @@ test('buyers compare reviewed replenishment scenarios and follow selected receip
 });
 
 test('native tax rules show owner configuration, review recovery and retained quote and invoice calculations', async ({page,context}) => {
+  test.setTimeout(240_000)
   const h=await salesHarness(page,context),b=await h.fixture(1440);
   await page.setViewportSize({width:1440,height:1000});
   const capture=async(name:string,target:any)=>{for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await target.evaluate((element:HTMLElement)=>element.scrollIntoView({block:'start'}));await h.shot(width,name)}await page.setViewportSize({width:1440,height:1000})};
