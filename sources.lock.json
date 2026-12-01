@@ -6055,7 +6055,7 @@
       "executable": false
     },
     "tests/server-admission.mjs": {
-      "sha256": "86777f699b161adfcd8676a517364245159b913df407e7398d09935509b90e40",
+      "sha256": "1397d4f452a1fca33099e65a30abfd44421be6aa03906299935e58800f3b123c",
       "executable": false
     },
     "tests/site/site.test.mjs": {
