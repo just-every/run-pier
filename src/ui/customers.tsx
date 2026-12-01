@@ -18,10 +18,10 @@ export function Customers({ state, run, busy }: { state: PierState; run: RunComm
         {customer?.contacts?.map((contact: string) => <p key={contact}>{contact}</p>)}
         {customer?.addresses?.map((address: string) => <p key={address}>{address}</p>)}
         <Table headings={['Currency', 'Current', '1–30 days', '31–60 days', '61–90 days', 'Over 90 days', 'Balance']} numeric={[1, 2, 3, 4, 5, 6]}>
-          {Object.entries(profile.aging).map(([currency, buckets]: [string, any]) => <tr key={currency}><td>{currency}</td>{['current', '1-30', '31-60', '61-90', 'over90'].map(bucket => <td key={bucket}><Amount value={buckets[bucket]} /></td>)}<td><Amount value={profile.balance[currency]} /></td></tr>)}
+          {Object.entries(profile.aging).map(([currency, buckets]: [string, any]) => <tr key={currency}><td>{currency}</td>{['current', '1-30', '31-60', '61-90', 'over90'].map(bucket => <td key={bucket}><Amount value={buckets[bucket]} currency={currency} /></td>)}<td><Amount value={profile.balance[currency]} currency={currency} /></td></tr>)}
         </Table>
         <Table headings={['Invoice', 'Due date', 'Representative', 'Open balance']} numeric={[3]}>
-          {profile.invoices.map((i: any) => <tr key={i.invoiceId}><td>{i.reference}</td><td>{i.dueDate}</td><td>{i.salesRep?.name || 'Unassigned'}</td><td>{i.currency} <Amount value={i.balance} /></td></tr>)}
+          {profile.invoices.map((i: any) => <tr key={i.invoiceId}><td>{i.reference}</td><td>{i.dueDate}</td><td>{i.salesRep?.name || 'Unassigned'}</td><td>{i.currency} <Amount value={i.balance} currency={i.currency} /></td></tr>)}
         </Table>
         <p>{profile.orderIds.length} native orders · {profile.shipmentIds.length} native shipments</p>
         {hasBusinessProfile

@@ -195,6 +195,13 @@ test('itemized customer statements match receivables and retain their bytes afte
   const member = entry.headers.getSetCookie().map(cookie => cookie.split(';')[0]).join('; ');
   assert.equal((await h.request(pdfPath(statement), { as: member })).status, 403);
   await h.command('print.generate', statementPayload, { as: member, error: 'FORBIDDEN' });
+  const separateInstallation = await installation();
+  try {
+    const foreignCopy = await separateInstallation.request(pdfPath(statement));
+    assert.equal((await foreignCopy.json()).error.code, 'NOT_FOUND');
+  } finally {
+    await separateInstallation.close();
+  }
 
   const laterPayment = await pay('2.00');
   const updated = await h.command('print.generate', statementPayload);
@@ -205,6 +212,21 @@ test('itemized customer statements match receivables and retain their bytes afte
   assert.ok(!text.includes(laterPayment));
   await h.restart();
   assert.deepEqual(await read(statement), before);
+
+  await pay('9.75');
+  let postPaymentCredit = await h.command('invoice.credit.draft', creditInput);
+  postPaymentCredit = await h.command('invoice.credit.review', { creditId: postPaymentCredit.id, version: postPaymentCredit.version });
+  await h.command('invoice.credit.authorize', { creditId: postPaymentCredit.id, version: postPaymentCredit.version });
+  const creditedStatement = await h.command('print.generate', statementPayload);
+  assert.ok((await pdfText(await read(creditedStatement))).includes('USD Current: -3.000000000000'));
+  const send = { documentId: creditedStatement.id, version: creditedStatement.version, recipient: 'buyer@example.test' };
+  await h.command('print.send', send, { error: 'PAY_LINK' });
+  const cadLink = await h.command('invoice.payLink', { invoiceId: cad.id, version: cad.version });
+  const readyStatement = await h.command('print.generate', statementPayload);
+  const sent = await h.command('print.send', { ...send, documentId: readyStatement.id, version: readyStatement.version });
+  assert.equal(sent.pdf, readyStatement.pdf);
+  assert.ok(sent.body.includes(cadLink.url));
+  assert.equal(sent.rendered.lines.find(line => line.invoiceId === invoice.id).payNowUrl, undefined);
 });
 
 test('explicit quote and invoice PDF sends retain recipients and signed bounces become failed without resending',async t=>{

@@ -4067,7 +4067,7 @@
       "executable": false
     },
     "src/pier/print/commands.ts": {
-      "sha256": "dbad11e1dcb8115b17b9e40575150437745537792ca275e5dcc221f71fc7a4d9",
+      "sha256": "0ddbd023ead05c54e9e569f5e44fa4184e601bc818c272374f07179ebdf62901",
       "executable": false
     },
     "src/pier/print/delivery-events.ts": {
@@ -4775,7 +4775,7 @@
       "executable": false
     },
     "src/ui/customers.tsx": {
-      "sha256": "f08b7c74ce8a62ddd0c50fdec098e3dbebb8ab196978021158d49daad7bd1ad8",
+      "sha256": "8eba00c09a548e57c80a7a4b8222c5a0f2e872cc349cf7606a395a69ffa640aa",
       "executable": false
     },
     "src/ui/display.tsx": {
@@ -5323,7 +5323,7 @@
       "executable": false
     },
     "tests/api/packing-documents.test.mjs": {
-      "sha256": "ab3b6f812bad2823a3b907ca5af5b7e5b8df41800ffc6f80e2c05c4028f516cf",
+      "sha256": "27a8e9d2d457d4883ff2b5d05273c3ba62d9404801591a739bd4b69b26cfbbee",
       "executable": false
     },
     "tests/api/pantry-installation.mjs": {
@@ -5467,7 +5467,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "79a5411d231976a28b28a54a5930eed0783f4744122eb20534733c5c65613a1e",
+      "sha256": "886683e1ecf8fc755e0e7a836f6be536253c8640e8aba06da38de12d2e3303be",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
@@ -5823,7 +5823,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "f9476dfee993b139da116dae5db8f0d907ca7e498a25ce61d12674066630d15a",
+      "sha256": "ee4999f9a8fc486405e2093c4e0923280ef8c66ce2cae2ee78354316900c4dbf",
       "executable": false
     },
     "tests/runtime.mjs": {

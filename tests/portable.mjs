@@ -373,6 +373,18 @@ try {
   assert.equal((await (await running.request('/api/pier/export')).json()).customFieldDefinitions.length,4);
   assert.equal(typedDocument.typedFieldCustody,true);
 
+  await running.cmd('sales.taxTable', { state: 'CA', rate: '0', reason: 'Reviewed archive fixture tax rate' });
+  const statementOrder = await running.cmd('order.create', {
+    customerId: customer.id, warehouse: 'Main', shipTo: { country: 'US', state: 'CA' },
+    lines: [{ itemId: item.id, quantity: '0.2', price: '2.5' }],
+  });
+  await running.cmd('invoice.policy', { orderId: statementOrder.id, mode: 'prepay', reason: 'Archive statement proof' });
+  let statementInvoice = await running.cmd('invoice.draft', { orderId: statementOrder.id });
+  statementInvoice = await running.cmd('invoice.review', { invoiceId: statementInvoice.id, version: statementInvoice.version });
+  await running.cmd('invoice.authorize', { invoiceId: statementInvoice.id, version: statementInvoice.version });
+  const statement = await running.cmd('print.generate', { kind: 'customer-statement', sourceId: customer.id });
+  assert.ok(statement.snapshot.invoices.some(invoice => invoice.id === statementInvoice.id));
+
   const nativeSecret=await verifyNative(running);
   assert.equal((await running.request('/auth/strong-auth/require','POST',{})).status,200);
   const nativePersona=async name=>{
@@ -492,6 +504,9 @@ try {
   }
   assert.equal(after.evidenceDocuments[0].original, original.toString('base64'));
   assert.equal(after.salesDocuments.find(d=>d.id===typedDocument.id).pdf,typedDocument.pdf);
+  const restoredStatement = await running.request(`/api/pier/sales-documents/${statement.id}.pdf`);
+  assert.equal(restoredStatement.status, 200);
+  assert.deepEqual(Buffer.from(await restoredStatement.arrayBuffer()), Buffer.from(statement.pdf, 'base64'));
   const typedPlan=await(await running.request('/api/pier/privacy?kind=customer&subjectId='+customer.id)).json();
   assert.match(typedPlan.refusal,/Erasure refused: subject attribution/);
   const typedRefusal=await running.request('/api/pier/commands','POST',{commandId:randomUUID(),type:'privacy.eraseSubject',payload:{kind:'customer',subjectId:customer.id,planHash:typedPlan.planHash,confirm:true}});
