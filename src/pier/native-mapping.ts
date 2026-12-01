@@ -14,6 +14,7 @@ import {
 import { catalogue } from "./catalogue";
 import { orders, reserve } from "./orders";
 import { purchasing } from "./purchasing";
+import { isoDay } from "./sales-quotes";
 import { applyReservationImport } from "./native-reservations";
 import { inUsd, usdRate } from "./import-currency";
 const kinds = [
@@ -350,7 +351,11 @@ export function applyImport(c: Context, b: Row) {
     }
     if (group.kind === 'orders') {
       const metadata=group.rows.map((x:any)=>nativeMetadata('orders',x.p.metadata));
-      if(metadata.some((m:any)=>JSON.stringify(m)!==JSON.stringify(metadata[0])))fail('DOCUMENT_CONFLICT','Grouped order lines must agree on custom metadata.');
+      if(metadata.some((m:any)=>JSON.stringify(m)!==JSON.stringify(metadata[0])))fail('DOCUMENT_CONFLICT','Grouped order lines must agree on order metadata.');
+      if (metadata[0].requestedDate !== undefined) {
+        result.requestedDate = isoDay(metadata[0].requestedDate, 'Requested date');
+        get(c.s, 'orders', result.id).requestedDate = result.requestedDate;
+      }
       if(metadata[0].customFields!==undefined){const values=typedFields(c.s,'order',metadata[0].customFields);get(c.s,'orders',result.id).customFields=values;result.customFields=values;}
     }
     for (const x of group.rows) {

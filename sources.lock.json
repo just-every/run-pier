@@ -559,7 +559,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "078d6d7ed09eba6c12514b36a4719f0b6a96531663eab3f7c82df9bbd156c7b5",
+      "sha256": "3a4edab8929eb31b1523463052006a639dd09fc309abb941450534b130bd4045",
       "executable": false
     },
     "LICENSE": {
@@ -3963,7 +3963,7 @@
       "executable": false
     },
     "src/pier/native-catalogue.ts": {
-      "sha256": "2b02119860a9736f1fe3515ce3bdf68e053e98ea0d62a7d28fd0e21b7b05af44",
+      "sha256": "e611c9427c3d3d07b888a256130cc69671abdd5051f6c6593b883c23165a1645",
       "executable": false
     },
     "src/pier/native-dependencies.ts": {
@@ -3979,7 +3979,7 @@
       "executable": false
     },
     "src/pier/native-mapping.ts": {
-      "sha256": "381716f23733c85b9ffb2fb3140fd2d5cc0a5848d00a8f0efbff9dede5f194c1",
+      "sha256": "065649962b33edd6667f1fceaea0c42cd5e1e92ae19c8c5078101dc749410492",
       "executable": false
     },
     "src/pier/native-reservations.ts": {
@@ -5079,7 +5079,7 @@
       "executable": false
     },
     "src/ui/reports.tsx": {
-      "sha256": "91b0024834e6a600a4223e8d30903a204b6258d7f114821f3bb55a8a069db429",
+      "sha256": "84a1da2e53a034d5cee2e9461589c09ac1e949960551857b53b960b449b5bc4d",
       "executable": false
     },
     "src/ui/shell.tsx": {
@@ -5311,7 +5311,7 @@
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {
-      "sha256": "dbbd0dca7ddcf36b60acc011920224fecca4d545c3da4e8924cb87626c6e53fe",
+      "sha256": "e67e9a008594c29b63f53e3ac591709b699e94e171e8a817aa8ad60e4799a3ae",
       "executable": false
     },
     "tests/api/open-fixtures.mjs": {
@@ -5487,7 +5487,7 @@
       "executable": false
     },
     "tests/browser/overdue-lines.spec.ts": {
-      "sha256": "7f7585fe4d3d78b93b80c742d952e64be0c8e5ed4beda52bf301b3c8556ceae7",
+      "sha256": "527cec5bdda902a0e9d5e5877891f93ee9c85be8ac449f36545707c2ffb55f18",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {

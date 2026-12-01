@@ -1,7 +1,7 @@
 import { fail } from './model';
 const fields: Record<string,string[]> = {
   items:['caseBarcode','barcodes','references','variantFamily','category','imageUrl','weight','dimensions','archived','customFields'],
-  parties:['customFields'], orders:['customFields'],
+  parties:['customFields'], orders:['customFields','requestedDate'],
 };
 export function nativeMetadata(kind:string, raw:unknown): Record<string,any> {
   if(raw === undefined || raw === '')return {};

@@ -50,7 +50,7 @@ test("native exit preserves approved allocation and explicit backorders across a
     });
     const firstOrder = await h.command("order.create", {
       customerId: b.customer.id,
-      promiseDate: "2026-11-01",
+      requestedDate: "2026-11-01",
       lines: [{ itemId: b.item.id, quantity: "1" }],
     });
     const secondOrder = await h.command("order.create", {
@@ -111,6 +111,9 @@ test("native exit preserves approved allocation and explicit backorders across a
     assert.equal(download.headers.get('cache-control'), 'no-store');
     assert.deepEqual(Buffer.from(await download.arrayBuffer()), exactOriginal);
     const cutoverState=await h.state();assert.equal(cutoverState.customFieldDefinitions.length,4);
+    const requestedOrder = cutoverState.orders.find(order => order.requestedDate === '2026-11-01');
+    assert.equal(requestedOrder?.customFields.cutover_value, 'order retained');
+    assert.ok(!requestedOrder.promiseDate, 'the requested date remains distinct from the promise');
     for(const [ownerType] of typedOwners){const record=(ownerType==='item'?cutoverState.items:ownerType==='order'?cutoverState.orders:cutoverState.parties.filter(p=>p.kind===ownerType)).find(r=>r.customFields?.cutover_value===ownerType+' retained');assert.ok(record,ownerType+' field survived cutover');}
     const mappedItem=cutoverState.items.find(i=>i.variantFamily==='Cutover family');assert.deepEqual(mappedItem.dimensions,catalogueItem.dimensions??{length:'2',width:'3',height:'4',unit:'in'});assert.equal(mappedItem.caseBarcode,'synthetic-pier-case');assert.equal(mappedItem.weight,'1.25');assert.equal(mappedItem.category,'Fasteners');assert.deepEqual(mappedItem.barcodes,[{code:'synthetic-pier-inner',quantity:'0.25',label:'Inner'}]);assert.equal(mappedItem.imageUrl,'https://catalogue.example.test/synthetic-pier.png');
     assert.equal(mappedItem.references[0].partyId,cutoverState.parties.find(p=>p.kind==='supplier').id,'party references remap to target IDs');

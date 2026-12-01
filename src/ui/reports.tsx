@@ -36,7 +36,7 @@ const today = () => new Date().toISOString().slice(0, 10)
 function downloadCsv(name: string, rows: object[], parameters: object) {
   const data = rows.map(row => ({ ...parameters, ...row }))
   if (!data.length) return
-  const keys = Object.keys(data[0])
+  const keys = [...new Set(data.flatMap(row => Object.keys(row)))]
   const cell = (value: unknown) => {
     let valueText = value === null ? 'Unknown' : typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')
     if (/^[=+@\-\t\r]/.test(valueText) && !/^-?\d+(?:\.\d+)?$/.test(valueText)) valueText = `'${valueText}`
