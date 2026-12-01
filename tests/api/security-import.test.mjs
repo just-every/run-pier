@@ -728,6 +728,30 @@ test("roles, agent preparation, revoked session, stale human approval and direct
   assert.deepEqual(scopeAfter, scopeBefore, 'foreign count refusal writes no record, movement, reservation or command outcome');
   const count = await run('count.capture', { locationId: b.source.id });
   assert.equal(count.locationId, b.source.id);
+  const otherBin = await h.command('location.save', { name: 'South recount shelf', warehouse: 'South', kind: 'bin' });
+  const otherCount = await h.command('count.capture', { locationId: otherBin.id });
+  const otherHold = await h.command('count.record', {
+    countId: otherCount.id, version: otherCount.version, reason: 'Unexpected stock at an out-of-scope bin',
+    lines: [{ itemId: b.item.id, status: 'sellable', quantity: '1' }],
+  });
+  assert.equal(otherHold.awaitingRecount, true);
+  const localBin = await h.command('location.save', { name: 'North recount shelf', warehouse: 'North', kind: 'bin' });
+  const localCount = await run('count.capture', { locationId: localBin.id });
+  const localHold = await run('count.record', {
+    countId: localCount.id, version: localCount.version, reason: 'Unexpected stock in the granted bin',
+    lines: [{ itemId: b.item.id, status: 'sellable', quantity: '1' }],
+  });
+  let localRecount = await run('count.recount', { countId: localHold.id });
+  localRecount = await run('count.record', {
+    countId: localRecount.id, version: localRecount.version, reason: 'Recount confirms the unexpected unit',
+    lines: [{ itemId: b.item.id, status: 'sellable', quantity: '1' }],
+  });
+  visible = await (await scopedRead('/api/pier/state')).json();
+  assert.equal(visible.counts.find(row => row.id === localHold.id).canApprove, false);
+  assert.equal(visible.counts.find(row => row.id === localRecount.id).canApprove, true);
+  assert.ok(!visible.counts.some(row => row.id === otherHold.id));
+  await run('count.recount', { countId: otherHold.id }, { error: 'SCOPE' });
+  await run('count.approve', { countId: localRecount.id, version: localRecount.version });
   // A prepared payload and a prior successful identity gain no replay authority
   // after its warehouse grant is revoked without changing the role name.
   await h.command('role.set', { operatorId: member.session.operator.id, role: 'warehouse', permissions: { warehouses: ['South'], locationIds: [] } });

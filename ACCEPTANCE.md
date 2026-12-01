@@ -8,10 +8,10 @@ The primary journey: an owner moves stock, parties and open orders in from the i
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 29 | 60 | 2 | 91 |
+| Core | 28 | 61 | 2 | 91 |
 | Agent surface | 0 | 0 | 7 | 7 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 29 | 60 | 9 | 98 |
+| Full target | 28 | 61 | 9 | 98 |
 
 Judged from the code and tests at commit `16621913112a7ac4888f34324a047f41a554679a` (29 October 2026). CAT-003 is revalidated on the exact final sx-pier-c-f26 candidate, whose full SHA accompanies its recorded Verify and handoff. Earlier status judgments are preserved. Field proof register: 8 rows; 0 passed, 0 failed, 8 not run.
 
@@ -155,16 +155,18 @@ Core · published · **done** · Register R-6
 
 #### PIER-011 — Count at a captured movement frontier
 
-Core · published · **done**
+Core · published · **partial**
 
-**Requirement.** Warehouse staff capture a movement frontier, record a physical count, inspect variance and approve an exact adjustment or recount. A movement after capture makes the review stale; a model estimate cannot replace a physical count.
+**Requirement.** Warehouse staff capture a movement frontier and record a physical count. A variance puts only that bin on hold for recount, visible in Counts, blocking picks and stock movements there while other bins continue working. A fresh matching recount releases the hold without an adjustment. A variance on recount requires exact human approval before an adjustment can post and release the hold. A movement after capture makes the review stale; a model estimate cannot replace a physical count.
 
 **Acceptance.**
 1. Journey 11: capture and count a bin, move stock, then attempt the old approval.
 2. It fails without changing stock; a new captured count can produce the exact approved compensating movement.
+3. Record a variance and see the bin awaiting recount in Counts. Refuse a pick and transfer in that bin without committing their effects while picks and transfers continue elsewhere.
+4. Record a fresh matching recount through Counts at 1440 and 390 CSS pixels. The hold is released, stock movements and quantities are unchanged, and the bin can be picked and moved again.
 
-**Evidence.** `tests/api/flows.test.mjs` — “11 count frontier prevents overwriting intervening movement” in “Pier public Worker and D1 wholesale journey” proves captured physical counts, stale approval refusal after an intervening receipt and after replacement of a captured movement, unchanged stock positions, movements, reservations, count review and approval state and successful command results, independent movement sums, and the exact fresh-count compensating adjustment. The enclosing journey asserts zero outbound requests.
-**Gap.** None.
+**Evidence.** `tests/api/flows.test.mjs` — “11 count frontier prevents overwriting intervening movement” in “Pier public Worker and D1 wholesale journey” proves captured physical counts, stale approval refusal after an intervening receipt and after replacement of a captured movement, unchanged stock positions, movements, reservations, count review and approval state and successful command results, independent movement sums, and the exact fresh-count compensating adjustment. The enclosing journey asserts zero outbound requests. `tests/api/warehouse-waves.test.mjs` — “a cycle count holds only its bin until a matching physical recount” proves atomic pick and transfer refusal, continuing work in another bin, and matching recount release with no adjustment. `tests/browser/journey.spec.ts` — “cycle count shows the hold and matching recount at 1440 and 390” exercises recording, the visible hold and matching recount through Counts at both widths.
+**Gap.** Full Verify for the expanded clause is pending.
 
 #### PIER-012 — Investigate and leave with native data
 

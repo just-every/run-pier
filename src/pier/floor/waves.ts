@@ -13,7 +13,7 @@ import {
   type Context,
   type Row,
 } from "../model";
-import { warehouse } from "../warehouse";
+import { recountHold, requireOpenRecountBin, warehouse } from "../warehouse";
 import { binMatches, itemScan, pickSequence } from "./codes";
 import { onOtherLines, reservedFor, unwaved } from "./wave-coverage";
 import { zoneGroups } from './zone-picks';
@@ -125,6 +125,7 @@ export function waves(c: Context, type: string, p: any): Row | undefined {
   const line = w.lines.find((l: any) => l.id === p.lineId);
   if (!line) fail("LINE", "That pick line is not on this wave.");
   if (line.status !== "open") fail("LINE_STATE", "That pick line is no longer open.");
+  requireOpenRecountBin(c.s, line.locationId);
   if (w.pickMode === 'zone' && p.zone !== line.zone) fail('PICK_ZONE', `Select zone ${line.zone} for this pick line.`);
   const binRow = get(c.s, "locations", line.locationId), itemRow = get(c.s, "items", line.itemId);
   if (type === "pick.scan") {
@@ -156,7 +157,8 @@ export function waves(c: Context, type: string, p: any): Row | undefined {
     // only this line's reservation, and count the reported bin.
     const rest = open(line), sequence = pickSequence(c.s, w.warehouse), at = sequence.findIndex((l) => l.id === binRow.id);
     if (rest > remainingAtBin(c, line)) fail('STALE_ALLOCATION', `This order no longer has those units reserved at ${binRow.name}. Review its allocation before reporting a shortage.`);
-    const overflow = [...sequence.slice(at + 1), ...sequence.slice(0, at)].find((l) => available(c.s, line.itemId, l.id) > 0n);
+    const overflow = [...sequence.slice(at + 1), ...sequence.slice(0, at)]
+      .find((l) => !recountHold(c.s, l.id) && available(c.s, line.itemId, l.id) > 0n);
     if (w.pickMode === 'zone' && overflow && !overflow.zone) fail('ZONE_REQUIRED', `Assign a pick zone to overflow bin ${overflow.name} before redirecting this pick.`);
     if (get(c.s, 'orders', line.orderId).lines.find((l: any) => l.id === line.orderLineId)?.kit && (!overflow || available(c.s, line.itemId, overflow.id) < rest)) fail('KIT_SHORT_PICK', 'A kit needs its complete component set. Reconcile the short bin and reserve the complete kit again before picking.');
     let release = rest;

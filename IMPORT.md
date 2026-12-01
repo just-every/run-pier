@@ -112,6 +112,8 @@ Read the response's `omissions` before staging its files. The importer reads the
 
 Reports CSVs are analysis downloads for reconciliation and carry source links to the exporting installation. The cutover importer accepts the native files listed above. Supplied dates in `orders.csv` retain their promise or request meaning. The native files omit supplier confirmations, carrier time zones, sales channel and explicit warehouse assignments on orders and POs. Reservation bins can still identify a sales warehouse where the allocation is unambiguous. Include those omissions in the cutover review when comparing overdue lines across installations. The full installation archive retains that data.
 
+The native CSV shape omits cycle-count history and refuses export while a bin is awaiting recount. The complete installation archive preserves cycle counts, active holds and their links to recounts.
+
 Books catalogue and valuation snapshots remain as immutable evidence after an otherwise unused cutover is undone. They do not consume stock or create an accounting obligation. Later stock work, reservations and financial documents still block undo. Payment readback alone does not invalidate an unchanged stock preview.
 
 Private typed-field source custody remains owner-only after cutover undo removes the live definitions. Retained CSV originals continue to block unsupported subject erasure; undo is not an erasure operation.

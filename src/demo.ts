@@ -108,7 +108,7 @@ async function story(env: Bindings, cast: Cast, team: [string, string, string, s
   // the agent prepares proposals; the owner reviews, approves and commits.
   const by: Record<string, string> = {
     'order.create': 'jordan', 'order.reserve': 'jordan', 'dispatch.create': 'sam', 'receipt.create': 'sam', 'transfer.send': 'sam', 'transfer.receive': 'sam',
-    'count.capture': 'sam', 'count.record': 'sam', 'return.create': 'sam', 'carrier.save': 'sam', 'wave.release': 'sam', 'pick.scan': 'sam', 'po.draft': 'priya', 'replenishment.save': 'priya', 'proposal.prepare': 'agent',
+    'count.capture': 'sam', 'count.record': 'sam', 'count.recount': 'sam', 'return.create': 'sam', 'carrier.save': 'sam', 'wave.release': 'sam', 'pick.scan': 'sam', 'po.draft': 'priya', 'replenishment.save': 'priya', 'proposal.prepare': 'agent',
     'edi.receive': 'jordan', 'edi.acknowledge': 'jordan',
   }
   const run = async (days: number, type: string, payload: Record<string, unknown>) => {
@@ -201,8 +201,11 @@ async function story(env: Bindings, cast: Cast, team: [string, string, string, s
   const move = await run(18, 'transfer.send', { itemId: sku('tk'), fromLocationId: bin('B-07'), toLocationId: bin('N-02'), transitLocationId: bin('Truck 4'), quantity: '20', reason: 'Newark DC toolkits for the East Coast accounts' })
   await run(17, 'transfer.receive', { transferId: move.id })
   const count = await run(16, 'count.capture', { locationId: bin('A-05') })
-  const recorded = await run(16, 'count.record', { countId: count.id, version: count.version, reason: 'Cycle count: two levels found with cracked vials', lines: count.lines.map((line: any) => ({ itemId: line.itemId, status: line.status, quantity: line.itemId === sku('lv') ? '88' : line.quantity })) })
-  await run(16, 'count.approve', { countId: count.id, version: recorded.version })
+  const lines = count.lines.map((line: any) => ({ itemId: line.itemId, status: line.status, quantity: line.itemId === sku('lv') ? '88' : line.quantity }))
+  await run(16, 'count.record', { countId: count.id, version: count.version, reason: 'Cycle count: two levels found with cracked vials', lines })
+  const recount = await run(16, 'count.recount', { countId: count.id })
+  const reviewed = await run(16, 'count.record', { countId: recount.id, version: recount.version, reason: 'Recount confirms two damaged levels', lines })
+  await run(16, 'count.approve', { countId: recount.id, version: reviewed.version })
   const so4 = await sell(14, pine, -12, [['hm', '36'], ['sc', '1000']], 'Newark DC')
   await dispatch(13, so4, 'FedEx 7789 4410 2265')
   await run(12, 'return.create', { shipmentId: sh1.id, shipmentLineId: sh1.lines[2].id, locationId: bin('Q-01 Returns'), quantity: '2', reason: 'Two tape measures returned with cracked cases' })

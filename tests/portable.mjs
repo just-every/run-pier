@@ -479,6 +479,14 @@ try {
   const beforeCard = await readCard();
   assert.deepEqual(beforeCard.rows.at(-1).source, { kind: 'count', id: reviewedCount.id });
   assert.equal(beforeCard.rows.at(-1).change, '0');
+  const count = await running.cmd('count.capture', { locationId: location.id });
+  const hold = await running.cmd('count.record', {
+    countId: count.id, version: count.version, reason: 'Shelf count missed the last fractional unit',
+    lines: count.lines.map(line => ({ ...line, quantity: '0' })),
+  });
+  assert.equal(hold.awaitingRecount, true);
+  const recount = await running.cmd('count.recount', { countId: hold.id });
+  assert.equal(recount.recountOf, hold.id);
   const before=await(await running.request('/api/pier/export')).json();
   const oldSession = running.sessionCookie();
   assert.ok(before.importJournal.jobs.length > 0);
@@ -673,7 +681,7 @@ try {
     before.movements.length,
     "latest restored revision is a no-op",
   );
-  await running.cmd("receipt.create", {
+  const finalReceipt = {
     poId: po.id,
     supplierReference: "After restore",
     lines: [
@@ -684,7 +692,20 @@ try {
         cost: "0.1",
       },
     ],
+  };
+  const blockedReceipt = await running.request('/api/pier/commands', 'POST', {
+    commandId: randomUUID(), type: 'receipt.create', payload: finalReceipt,
   });
+  assert.equal((await blockedReceipt.json()).error.code, 'BIN_AWAITING_RECOUNT');
+  const matched = await running.cmd('count.record', {
+    countId: recount.id, version: recount.version, reason: 'Recount found the fractional unit',
+    lines: recount.lines.map(line => ({ ...line, quantity: line.expected })),
+  });
+  assert.equal(matched.status, 'matched');
+  const released = await (await running.request('/api/pier/export')).json();
+  assert.equal(released.counts.find(count => count.id === hold.id).resolvedByCountId, recount.id);
+  assert.deepEqual(released.movements, after.movements, 'restored matching recount posts no movement');
+  await running.cmd("receipt.create", finalReceipt);
   const state = await (await running.request("/api/pier/state")).json();
   assert.equal(
     state.positions.find((p) => p.itemId === item.id).quantity,

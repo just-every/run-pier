@@ -109,7 +109,7 @@ import { lateLandedCost } from './late-landed-cost';
 import { stockCard } from './stock-card';
 import { costing } from "./costing";
 import { reports } from "./reports";
-import { warehouse, countView } from "./warehouse";
+import { warehouse, countView, enforceRecountHolds } from "./warehouse";
 import { imports, importOriginal } from "./imports";
 import { proposals, reorder } from "./proposals";
 import { floor, floorState } from "./floor";
@@ -298,6 +298,7 @@ export async function execute(
       }
     }
     enforceStocktakeFreeze(c, before, type, payload);
+    enforceRecountHolds(c, before, type, payload);
     reconcileTrace(c, before, payload);
     validateKitReservations(s);
     validatePlacements(s, before);
