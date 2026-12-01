@@ -35,7 +35,9 @@ export function previewCatalogue(c: Context, csv: unknown) {
       const old = trial.s.items.find(i => i.sku === p.sku.trim());
       if (old) Object.assign(p, { id: old.id, version: old.version });
       for (const field of ['barcodes', 'references', 'customFields']) if (field in p) {
-        try { p[field] = JSON.parse(p[field] || (field === 'customFields' ? '{}' : '[]')); } catch { fail('CATALOGUE_CSV', `${field} must be a JSON array in a quoted CSV cell.`); }
+        const object = field === 'customFields';
+        try { p[field] = JSON.parse(p[field] || (object ? '{}' : '[]')); }
+        catch { fail('CATALOGUE_CSV', `${field} must be ${object ? 'a JSON object' : 'a JSON array'} in a quoted CSV cell.`); }
       }
       if (['length', 'width', 'height', 'dimensionUnit'].some(k => k in p)) {
         p.dimensions = !p.length && !p.width && !p.height ? null : { length: p.length, width: p.width, height: p.height, unit: p.dimensionUnit };

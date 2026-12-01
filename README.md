@@ -27,7 +27,7 @@ rer setup
 rer dev
 ```
 
-Open the local URL printed by `rer dev` on this computer and complete the first-owner claim at `/setup`. The start page is at `/`; open `/app` for Pier. Keep the printed local open URL private because it carries the development sign-in key; run `rer dev` again for a fresh one-click link. Local mail is suppressed silently. Stop the server with `rer dev --stop`.
+Setup claims the first owner. Open the private `RER_OPEN` link printed by `rer dev` on this computer. If `/setup` asks for confirmation, finish it there. The Lobby is at `/` and the inventory workspace is at `/app`. Run `rer dev` again for a fresh one-click link. Local mail is suppressed silently. Stop the server with `rer dev --stop`.
 
 If you cloned with Git already, including in a coding-agent container, follow [Run an existing checkout](RUN-LOCALLY.md#run-an-existing-checkout) for pinned tools, unattended setup and browser prerequisites.
 
@@ -45,3 +45,7 @@ Restore only into an empty installation running the same Pier release (commit) t
 `rer reset --yes` removes local installation state and is destructive. Export first if data needs to be kept. To put Pier online on your own Cloudflare account, with your real owner address, a hosted backup, restore and removal, follow [Put Pier online](docs/hosting.md). To run Stall and Pantry next to Pier, see [Run Stall and Pantry beside Pier](docs/run-beside.md).
 
 Read [the product contract](CONTRACT.md), [acceptance record](ACCEPTANCE.md), [operations](OPERATIONS.md) and [native CSV contract](IMPORT.md) before making operational changes. Moving in from Cin7 Core, inFlow or Fishbowl is described in [docs/move-in.md](docs/move-in.md). The public run site (`rer build --site`) carries the homepage, the Run page and these documents.
+
+## Adapt Pier to your business
+
+Start with [the adaptation guide](docs/adapt-pier.md) to brand an installation, add an owner-managed field and set a stock-handling rule. [Brightpath Physio](examples/brightpath-physio/README.md) is a worked example for a four-clinic group.

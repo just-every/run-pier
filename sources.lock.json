@@ -331,7 +331,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "b9415dcfbae6cd1d11a58da0754c37bdbee9a9280320384d08ebc8782371f84c",
+      "sha256": "b7df921cff5ecbbca38634bf61e504d61cf1b69bdefc70cf9bd02e255f347db5",
       "executable": false
     },
     "API.md": {
@@ -374,6 +374,10 @@
       "sha256": "3ce25f569fa86f060bfdd68523698ad4773245190140ae8f73a00b42ce423112",
       "executable": false
     },
+    "docs/adapt-pier.md": {
+      "sha256": "55511e2b3d1b967f207348ab00402f266f82244a008dda694978161b8d816f0a",
+      "executable": false
+    },
     "docs/agent-access.md": {
       "sha256": "3c6f4e6b9a5cd68d97a41fcbad717e171a752b98028feb2aed6a32f09bdd6284",
       "executable": false
@@ -403,7 +407,7 @@
       "executable": false
     },
     "docs/catalogue.md": {
-      "sha256": "5d6704395eea999b4d7b0077c1cc0211d55588030c73bda376b32f06947cdcd8",
+      "sha256": "b4bf0670d22fb86b04fea760aaeda0fb4ac70b101980faec701d435995e7d49a",
       "executable": false
     },
     "docs/channels.md": {
@@ -515,7 +519,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "a3cc83fcd84657ca542d3bc51cefbf792ff75ffccfa6f5e2da34689ccc4d8f20",
+      "sha256": "b28ce3c2ab9e5251ba9516b142653591a07982844b4bb8529e81343775385a85",
       "executable": false
     },
     "docs/stall.md": {
@@ -523,7 +527,7 @@
       "executable": false
     },
     "docs/traceability.md": {
-      "sha256": "265c086f88b5a4fa12adf6da14237ae83eb952683daa4405b4f1a3bb7b620e24",
+      "sha256": "256645cdc45284bc61e6197d9ed5bd1b458db0b5bcd452a3d838e3a9906af11f",
       "executable": false
     },
     "docs/trade-api.md": {
@@ -552,6 +556,18 @@
     },
     "edition.json": {
       "sha256": "666c24d99f436b60317f41d4a37af7922bec76080b9164c84f35622144f2d0b5",
+      "executable": false
+    },
+    "examples/brightpath-physio/branding.json": {
+      "sha256": "f24cda16492f053bf81fb90c0992556b469a3b1a5660d509356c53c7aabdd9d6",
+      "executable": false
+    },
+    "examples/brightpath-physio/catalogue.csv": {
+      "sha256": "ff128ccc709a643de64f9b0b77d4c720911066df6ae8a20d8f3be2173b373217",
+      "executable": false
+    },
+    "examples/brightpath-physio/README.md": {
+      "sha256": "ee0bdc78ae9bff0f521dc113118227c981714cee3cca9b6c2db30acdd86b55e1",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -699,7 +715,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "f4d6faf60c929ac7059a15a7eaa949a5ff32aa42ba2148be600109e7a416d1f0",
+      "sha256": "e789e946be56a89706e7e1a2a028eb3d05647d2eeeb7673d92cd4f60e7f43c8f",
       "executable": false
     },
     "package.json": {
@@ -795,7 +811,7 @@
       "executable": false
     },
     "public/rer-theme.css": {
-      "sha256": "3cf4dc2131094da7d6a79fa95947144044c115058b3a8617923c8319c2215277",
+      "sha256": "91b1ce9ed3d40d0ec3275e3182399beacc63c8eaf6c9608696a369abccfbcb32",
       "executable": false
     },
     "public/site/closing-1152.avif": {
@@ -991,7 +1007,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "d77a2cd72d6157a8d6656f726033db7b7a6f445c1d5966cb6466fb7075b1f524",
+      "sha256": "2443c025009c2adfad27da5d61dafe64be46823a6fbdbf44089fa1e999f0ffd2",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1015,7 +1031,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "d58314421a48906a45217e3bae6073baa1046a4ade933a53d010a0524ab2362f",
+      "sha256": "05814c8e48124666042417cbccd7117a28dffebd76a81e5b1eff40613fc23cba",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1179,7 +1195,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "fe24b87b0c5d2941f203962788662b5c0f78f009c39788c5cef6900ff250cde2",
+      "sha256": "b24d4d97cc7d5f9b9ddd76c1ea6f9a97ea8b4427e1dff0a7af4073c2d66ba914",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -1204,6 +1220,10 @@
     },
     "seed.json": {
       "sha256": "7ec95bd87b05ef3819d786da8a30f936b47c030fa88a71adfc03e408a49b32a5",
+      "executable": false
+    },
+    "src/app-branding.ts": {
+      "sha256": "a855070d24eccd5454731c77fee424ebe2114a341cb9c7ea9fdb7b13d6b78f29",
       "executable": false
     },
     "src/assets.d.ts": {
@@ -3571,7 +3591,7 @@
       "executable": false
     },
     "src/pier/catalogue-bulk.ts": {
-      "sha256": "0c2f3e41567c163bf7109f0ba916b0d99863b2f3f592738371665159f398812f",
+      "sha256": "a0f258eddd7b2d8e7b3313a36b1f920b382910327f0e940be7a2b61c7b648f29",
       "executable": false
     },
     "src/pier/catalogue-fields.ts": {
@@ -4379,11 +4399,11 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "063b8bb8c7a80fc6d7f2cb89aa1ef7f236eabc3ffbdf5e1c9a33735aa090de6e",
+      "sha256": "25910effc23cbda981a980371df19e403df4dda3ac3f8adf78071f5add15e71d",
       "executable": false
     },
     "src/routes/app.tsx": {
-      "sha256": "dd06d2d0ab95e9ebec04c986a8b1442abf2ff70af7261616c8821215ab2c022a",
+      "sha256": "dc21d68f5866f6b2f5000e21b7f570b794a1f887d560fd64e06470af4d9ddb1a",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -4607,7 +4627,7 @@
       "executable": false
     },
     "src/ui/app.tsx": {
-      "sha256": "07c1a2eef5cff4102c640bb10eda4d629701aea2457ea84a60decc2dc982880a",
+      "sha256": "cf2a99c3e86655ac40ea348834aef4d24998f37ffa4a71bd5b035ac367b5cec5",
       "executable": false
     },
     "src/ui/backorder-promises.tsx": {
@@ -4671,7 +4691,7 @@
       "executable": false
     },
     "src/ui/catalogue-detail.tsx": {
-      "sha256": "5987918571581a8febdb238959a3cf059229f2f81b84d317c09b2ffbf967a2f1",
+      "sha256": "fbbeda9224390bfc53f4610fdb02307a46bfc597741697f5f761ac6d5bc6c8db",
       "executable": false
     },
     "src/ui/catalogue-editor.tsx": {
@@ -4679,7 +4699,7 @@
       "executable": false
     },
     "src/ui/catalogue-import.tsx": {
-      "sha256": "53794fd2817f00f89d7a391ce8fe9a8ac301116e9fe624af6d91e3210f9d22c6",
+      "sha256": "31eec331e067ded99d8acc9e7dad316ca9f62874cd47ac982d16d903d16bf1a5",
       "executable": false
     },
     "src/ui/channels/assets/amazon.png": {
@@ -5079,7 +5099,7 @@
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "24817196f851c7ecbaf8cb85f1118e6a0b16a8f9314c3385bd5bbbd64a4d1a8a",
+      "sha256": "6a4bbbac195829cbab8a013e30b49500fa2b72e974656afda15c0b3ff892efad",
       "executable": false
     },
     "src/ui/shipping.css": {
@@ -5127,7 +5147,7 @@
       "executable": false
     },
     "src/ui/stock.tsx": {
-      "sha256": "b12ba8e3dcc00d173db6acca7d270c13490b0c26256f803ecf608a87eb9adb34",
+      "sha256": "2f6bff79da54189d603d41078daf8f9a40f84fdfde3a15c30d0bebf2e3537567",
       "executable": false
     },
     "src/ui/stocktakes.tsx": {
@@ -5139,7 +5159,7 @@
       "executable": false
     },
     "src/ui/style/controls.css": {
-      "sha256": "fee6ecaef894c21e45e92d7fe8abec7a59e6ff0bd8c45a88216dbe548aaff873",
+      "sha256": "84252c1079b802a7ea2317ae0e2ec7d6f06ca1b255fcc2c666cf1e6980909628",
       "executable": false
     },
     "src/ui/style/floor.css": {
@@ -5187,7 +5207,7 @@
       "executable": false
     },
     "src/ui/style/workbench.css": {
-      "sha256": "b79d8179a57f12f011d0a160af7691edc270b7f2d4628da8cf5c860bca606694",
+      "sha256": "f8c3bc74aa8fc73428ce78756d4a472a426bd7f14f6aff24bd5ffaeb2f8b4403",
       "executable": false
     },
     "src/ui/supplier-returns.tsx": {
@@ -5239,7 +5259,7 @@
       "executable": false
     },
     "tests/api/catalogue.test.mjs": {
-      "sha256": "1dc7528dacc0a86525c979da760397a6c5e7d575ece5c1489ea3c32653a1c3b0",
+      "sha256": "328d4565083b807e4a51d324d63be9729dec34a01ec88aa4bde95794d81fe423",
       "executable": false
     },
     "tests/api/channel-edge.mjs": {
@@ -5451,7 +5471,7 @@
       "executable": false
     },
     "tests/browser/catalogue.spec.ts": {
-      "sha256": "8b2fa698647096d24cbf6ac2b5bc1c71c83d0f161c4cb32b6986af4aea52ece1",
+      "sha256": "05dd2ae4273e14970f6a13ef6347655a51d708a2af1b3c464391cc483088a962",
       "executable": false
     },
     "tests/browser/channel-publication.spec.ts": {

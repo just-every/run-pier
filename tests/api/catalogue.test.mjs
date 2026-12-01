@@ -96,6 +96,8 @@ test('CAT-001: reviewed variants, references and exact multi-pack barcodes survi
   await h.command('customField.define',{ownerType:'item',type:'number',key:'finish',label:'Wrong reinterpretation'},{error:'CUSTOM_DEFINITION'});
   await h.command('customField.set',{ownerType:'item',recordId:blue.id,version:blue.version,values:{finish:'gloss'}},{error:'STALE'});
   const typedCsv='sku,name,unit,packSize,customFields\n'+[blue.sku,'Blue stoneware mug revised','each','12','{"finish":"satin"}'].map(v=>'"'+v.replaceAll('"','""')+'"').join(',')+'\n';
+  const malformed = await h.preview(catalogueCsv([{ sku: blue.sku, name: blue.name, unit: 'each', packSize: '12', customFields: '{' }]));
+  assert.match(malformed.errors[0].message, /customFields must be a JSON object/);
   const typedPreview=await h.preview(typedCsv);assert.deepEqual(typedPreview.errors,[]);await h.command('catalogue.apply',{csv:typedCsv,stateVersion:typedPreview.stateVersion});
   await h.command('business.save',{name:'Synthetic Pier Wholesale',address:'1 Synthetic Pier Road',shipTo:{}});
   const packed=(await h.state()).packs.find(p=>p.orderId===order.id);

@@ -16,6 +16,7 @@ test('CAT-001: catalogue references, barcode search, metadata editing and bulk r
     preview: async (csv: string) => (await context.request.post(`${origin}/api/pier/catalogue/preview`, { headers: { origin }, data: { csv } })).json(),
   }
   const b = await catalogueJourney(h), blue = b.items[0]
+  await h.command('customField.define', { ownerType: 'item', key: 'finish', label: 'Surface finish', type: 'choice', options: ['Semi-matte', 'Semi-gloss'] })
   await h.command('item.save', { ...b.items[1], archived: true })
   const shots = process.env.PIER_SCREENSHOTS
   if (shots) await mkdir(shots, { recursive: true })
@@ -61,16 +62,21 @@ test('CAT-001: catalogue references, barcode search, metadata editing and bulk r
     await expect(page.getByRole('alert').filter({ hasText: 'COLLISION' })).toContainText('MUG-BLUE')
     await expect(page.getByRole('button', { name: 'Approve and apply catalogue changes', exact: true })).toBeDisabled()
     await shot('collision')
-    const csv = catalogueCsv([{ sku: blue.sku, name: 'Blue stoneware mug', unit: 'each', packSize: '12', category: 'Drinkware', weight: width === 1440 ? '0.85' : '0.9' }])
+    const finish = width === 1440 ? 'Semi-matte' : 'Semi-gloss'
+    const csv = catalogueCsv([{ sku: blue.sku, name: 'Blue stoneware mug', unit: 'each', packSize: '12', category: 'Drinkware', weight: width === 1440 ? '0.85' : '0.9', customFields: { finish } }])
     await file.setInputFiles({ name: 'catalogue-update.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
     await page.getByRole('button', { name: 'Preview catalogue changes', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Review catalogue changes', exact: true })).toBeVisible()
     await page.getByText('Inspect proposed item', { exact: true }).click()
+    await expect(page.getByText(finish, { exact: true })).toBeVisible()
     await shot('preview')
     await page.getByRole('button', { name: 'Approve and apply catalogue changes', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Review catalogue changes', exact: true })).toHaveCount(0)
     const savedState = await (await context.request.get(`${origin}/api/pier/state`)).json()
     expect(savedState.items.find((item: any) => item.id === blue.id).weight).toBe(width === 1440 ? '0.85' : '0.9')
+    await page.getByRole('button', { name: 'Blue stoneware mug', exact: true }).click()
+    await page.getByText('Catalogue details · MUG-BLUE', { exact: true }).click()
+    await expect(page.getByText(finish, { exact: true })).toBeVisible()
     await shot('applied')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   }

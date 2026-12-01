@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { appBrandStyle } from '../app-branding'
 import { usePier } from './api'
 import { RecoveryReview } from './recovery-review'
 import { Stock } from './stock'
@@ -37,7 +38,7 @@ export function PierApp() {
     catch { setSessionError('Sign out could not be confirmed. Reload or sign in again.') }
   }
   const known = !warehouse || (state && !state.locations?.some((row: any) => row.warehouse === warehouse)) ? '' : warehouse
-  return <div className="pier-app"><TopBar state={state} warehouse={known} setWarehouse={setWarehouse} signOut={() => void signOut()} /><div className="app-body"><Rail tab={tab} state={state} warehouse={known} /><main className="app-main" data-view={tab} aria-busy={busy}>
+  return <div className="pier-app" style={appBrandStyle}><TopBar state={state} warehouse={known} setWarehouse={setWarehouse} signOut={() => void signOut()} /><div className="app-body"><Rail tab={tab} state={state} warehouse={known} /><main className="app-main" data-view={tab} aria-busy={busy}>
     {error && <section className="error" role="alert"><strong>Action needs attention</strong><p>{error}</p>{details !== null && <p>Reload the current records and review this action before trying again.</p>}{(recoverable || !state) && <><button onClick={() => void refresh().catch(() => {})}>Reload current records</button><a href="/signin?returnTo=%2Fapp">Sign in again</a></>}</section>}
     {sessionError && <p className="error" role="alert">{sessionError} <a href="/signin?returnTo=%2Fapp">Sign in</a></p>}
     {notice && <p className="notice" role="status">{notice}</p>}

@@ -10,6 +10,12 @@
           "summary": "Start Pier on your computer in two lines, finish setup, add your first bins, items and team."
         },
         {
+          "slug": "adapt-pier",
+          "label": "Adapt Pier to your business",
+          "file": "docs/adapt-pier.md",
+          "summary": "Brand a local installation, add an item field and choose a stock-handling rule."
+        },
+        {
           "slug": "run-beside",
           "label": "Run Stall and Pantry beside Pier",
           "file": "docs/run-beside.md",

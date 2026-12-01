@@ -14,7 +14,7 @@
 .pier-app .chip b { min-width: 22px; padding: 1px 6px; border-radius: 10px; background: rgba(255, 255, 255, .75); color: var(--cobalt-ink); font-size: 12.5px; font-weight: 600; line-height: 18px; }
 .pier-app .chip-backorder b { color: #8a5d00; }
 .pier-app .chip-attention b { color: var(--red-ink); }
-.pier-app .chip[aria-pressed=true] { background: var(--cobalt); color: #fff; }
+.pier-app .chip[aria-pressed=true] { background: var(--cobalt); color: var(--app-action-text, #fff); }
 .pier-app .chip[aria-pressed=true] b { background: rgba(255, 255, 255, .22); color: #fff; }
 .pier-app .queue-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 8px; color: var(--app-soft); }
 .pier-app .queue-tools svg { width: 18px; height: 18px; }

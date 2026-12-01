@@ -32,7 +32,7 @@ export PATH="$PIER_TOOLS/node_modules/.bin:$PATH"
 npx -y @runeditrun/rer@0.2.134 install
 ```
 
-`rer dev` verifies the owner link with headless Chromium, including on a machine without a desktop. Use `rer doctor` to check tool versions and the browser cache, and `pnpm exec playwright install chromium-headless-shell` to provision this checkout's browser explicitly. Keep `RER_OPEN` and raw setup and dev logs private.
+`rer dev` verifies the owner link with headless Chromium, including on a machine without a desktop. Use `rer doctor` to check tool versions and the browser cache, and `pnpm exec playwright install chromium-headless-shell` to provision this checkout's browser explicitly. If `rer doctor` resolves Playwright outside the checkout because the container exports `NODE_PATH`, unset `NODE_PATH` in the Pier shell so RER uses Pier's pinned browser. Keep `RER_OPEN` and raw setup and dev logs private.
 
 ## Recover a stopped setup
 

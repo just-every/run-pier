@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { branding, stockLabel } from '../app-branding'
 import { label, records, type PierState } from './api'
 import { words } from './display'
 import { Icon, type IconName } from './icons'
@@ -9,7 +10,7 @@ import { connections, providerName } from './channels/model'
 // lockup, the warehouse switcher, search and the sync line; a labelled left rail.
 
 export const tabs: { id: string; title: string; icon: IconName; foot?: boolean }[] = [
-  { id: 'sales', title: 'Sales orders', icon: 'orders' }, { id: 'stock', title: 'Stock', icon: 'stock' }, { id: 'purchasing', title: 'Purchasing', icon: 'purchasing' },
+  { id: 'sales', title: 'Sales orders', icon: 'orders' }, { id: 'stock', title: stockLabel, icon: 'stock' }, { id: 'purchasing', title: 'Purchasing', icon: 'purchasing' },
   { id: 'floor', title: 'Floor', icon: 'floor' }, { id: 'transfers', title: 'Transfers', icon: 'transfers' }, { id: 'counts', title: 'Counts', icon: 'counts' },
   { id: 'channels', title: 'Channels', icon: 'channels' }, { id: 'books', title: 'Books', icon: 'books' }, { id: 'edi', title: 'EDI', icon: 'edi' }, { id: 'reports', title: 'Reports', icon: 'reports' },
   { id: 'settings', title: 'Settings', icon: 'filter', foot: true }, { id: 'imports', title: 'Imports', icon: 'imports' }, { id: 'activity', title: 'Activity', icon: 'activity', foot: true }, { id: 'ai', title: 'AI setup', icon: 'ai', foot: true },
@@ -25,7 +26,7 @@ export function TopBar({ state, warehouse, setWarehouse, signOut }: { state: Pie
   const names = state ? warehouses(state) : []
   const name = state?.actor.name || 'Your session', role = state ? words(state.actor.role) : ''
   return <header className="topbar">
-    <a className="wordmark" href="#sales"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span data-rer-name>Pier</span></a>
+    <a className="wordmark" href="#sales"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span data-rer-name>{branding.name}</span></a>
     {names.length > 0 && <div className="switcher" role="group" aria-label="Warehouse">{[...names, ''].map(value => <button key={value || 'all'} type="button" aria-pressed={warehouse === value} onClick={() => setWarehouse(value)}>{value || 'All'}</button>)}</div>}
     {state && <GlobalSearch state={state} />}
     {state && <SyncLine state={state} />}

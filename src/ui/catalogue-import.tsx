@@ -8,6 +8,7 @@ type Preview = { stateVersion: number; rows: { line: number; item: RecordData; a
 const headers = 'sku,name,unit,packSize,barcode,caseBarcode,variantFamily,category,imageUrl,weight,length,width,height,dimensionUnit,barcodes,references,archived'
 
 export function CatalogueImport({ run, busy, state }: { run: RunCommand; busy: boolean; state: PierState }) {
+  const owner = state.actor.role === 'owner'
   const [csv, setCsv] = useState(''), [filename, setFilename] = useState(''), [preview, setPreview] = useState<Preview | null>(null)
   const [loading, setLoading] = useState(false), [error, setError] = useState(''), [applied, setApplied] = useState(false)
   const revision = useRef(0)
@@ -33,9 +34,10 @@ export function CatalogueImport({ run, busy, state }: { run: RunCommand; busy: b
   }
   return <details className="panel"><summary>Bulk import or edit catalogue CSV</summary>
     <p>Match existing items by SKU to edit them, or add new SKUs. Previewing changes no records or stock. Approval applies the reviewed catalogue changes together.</p>
-    <p><a className="button" download="pier-catalogue.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(`${headers}\r\n`)}`}>Download CSV headers</a></p>
+    <p><a className="button" download="pier-catalogue.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(`${headers}${owner ? ',customFields' : ''}\r\n`)}`}>Download CSV headers</a></p>
     <details><summary>CSV fields and exact quantities</summary>
       <p>Required columns: sku, name, unit, packSize. Optional columns: barcode, caseBarcode, variantFamily, category, imageUrl, weight, length, width, height, dimensionUnit, barcodes, references, archived.</p>
+      {owner && <p>Define item fields in <a href="#activity/custom-fields">Custom fields</a> before importing. Add an optional customFields column with a quoted JSON object keyed by field key. Omit the column to retain current values, or use an empty object to clear them.</p>}
       <p>Omitted optional columns keep existing values. Blank metadata cells clear those values. Set archived to true or false. Weight is in pounds. Supply all three dimensions with dimensionUnit in or cm; blank dimensions clear them. Images use HTTPS URLs. Used base units and pack conversions cannot change.</p>
       <p>barcodes and references contain JSON arrays. Barcode quantities are exact positive decimal strings in base units; references use a supplier or customer’s Pier ID. Quote each CSV cell containing JSON and double every quote inside it.</p>
       <p>Barcode cell example: <code style={{ overflowWrap: 'anywhere' }}>{'"[{""code"":""INNER-6"",""quantity"":""6"",""label"":""Inner""}]"'}</code></p>

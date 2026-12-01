@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   operatorInstaller,
@@ -22,9 +22,11 @@ const lifecycle = operatorInstaller({
       return;
     await store.step("Saving application branding");
     try {
+      const path = join(root, "src/branding.json");
+      const branding = JSON.parse(await readFile(path, "utf8"));
       await writeFile(
-        join(root, "src/branding.json"),
-        JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + "\n",
+        path,
+        JSON.stringify({ ...branding, name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + "\n",
       );
     } catch (error) {
       const owner = String(input.OWNER_EMAIL).replaceAll("'", "'\\''");
@@ -73,7 +75,6 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
   input: {
     names: { email: "OWNER_EMAIL", name: "displayName" },
     async defaults(root) {
-      const { readFile } = await import("node:fs/promises");
       const branding = JSON.parse(
         await readFile(join(root, "src/branding.json"), "utf8"),
       );

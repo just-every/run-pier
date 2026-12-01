@@ -3,6 +3,9 @@ import { Facts, Table } from './controls'
 
 export function CatalogueDetail({ item, state, preview = false }: { item: RecordData; state: PierState; preview?: boolean }) {
   const terms = records(state, 'supplierItems').filter(term => term.itemId === item.id && term.code)
+  const fields = state.actor.role === 'owner'
+    ? records(state, 'customFieldDefinitions').filter(field => field.ownerType === 'item' && item.customFields?.[field.key] != null)
+    : []
   const content = <>
     <Facts values={[
       { label: 'Base unit', value: item.unit },
@@ -13,6 +16,10 @@ export function CatalogueDetail({ item, state, preview = false }: { item: Record
       { label: 'Dimensions', value: item.dimensions ? `${item.dimensions.length} × ${item.dimensions.width} × ${item.dimensions.height} ${item.dimensions.unit}` : '—' },
       { label: 'Status', value: item.archived ? 'Archived' : 'Active' },
     ]} />
+    {fields.length > 0 && <><h3>Custom fields</h3><Facts values={fields.map(field => ({
+      label: field.label,
+      value: String(item.customFields[field.key]),
+    }))} /></>}
     {item.imageUrl && <a href={item.imageUrl} target="_blank" rel="noreferrer"><img src={item.imageUrl} alt={item.name} loading="lazy" style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain' }} /></a>}
     <h3>Barcodes</h3><Table headings={['Code', 'Label', 'Quantity (base units)']}>
       {item.barcode && <tr><td>{item.barcode}</td><td>Unit</td><td>1 {item.unit}</td></tr>}
