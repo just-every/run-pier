@@ -4611,7 +4611,7 @@
       "executable": false
     },
     "src/ui/app.tsx": {
-      "sha256": "07c1a2eef5cff4102c640bb10eda4d629701aea2457ea84a60decc2dc982880a",
+      "sha256": "f24fb3815d343e2c5f7efe821d4cf9e11bbf45e889415aa3f5f7fa504d03f90c",
       "executable": false
     },
     "src/ui/backorder-promises.tsx": {
@@ -5079,7 +5079,7 @@
       "executable": false
     },
     "src/ui/reports.tsx": {
-      "sha256": "c72820ab7ab575e20478c335cbb3d74a491c0fbcb95824d9aca58da389ac54a8",
+      "sha256": "8d0563487543a2d26c136057de393290f97f542d0ada39343858947fcd0fa110",
       "executable": false
     },
     "src/ui/shell.tsx": {
@@ -5487,7 +5487,7 @@
       "executable": false
     },
     "tests/browser/overdue-lines.spec.ts": {
-      "sha256": "527cec5bdda902a0e9d5e5877891f93ee9c85be8ac449f36545707c2ffb55f18",
+      "sha256": "cca3a0d6edcffe8aae64c8f2d4835350334a51be2cdc38fb2be6431ce17fd2db",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {

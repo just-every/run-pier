@@ -13,6 +13,7 @@ type Report = {
   lowStock: any[];
   overdueLines: { basis: string; rows: OverdueLine[] };
   overdueOrders: { rows: any[]; closedDays: any[] };
+  sourceVersion: number;
   currency: 'USD'; asOf: string; from: string; to: string; method: 'fifo' | 'average'
   methodHistory: { id: string; method: string; createdAt: string; reason: string; actorId: string }[]
   valuation: {
@@ -51,7 +52,7 @@ function MarginGroups({ title, rows, name, exportRows }: { title: string; rows: 
   return <section className="panel"><h2>{title}</h2>{!rows.length ? <Empty>No shipped sales in this period.</Empty> : <><button onClick={exportRows}>Download CSV</button><Table numeric={[1, 2, 3, 4]} headings={['Group', 'Shipped quantity (base units)', 'Revenue USD', 'COGS USD', 'Margin USD']}>{rows.map(row => <tr key={row.key}><td>{name(row.key)}</td><td>{row.quantity}</td><td><Amount value={row.revenue} unknown="Unpriced" /></td><td><Amount value={row.cost} /></td><td><Amount value={row.margin} unknown="Incomplete" /></td></tr>)}</Table></>}</section>
 }
 
-export function Reports({ state, run, busy }: { state: PierState; run: RunCommand; busy: boolean }) {
+export function Reports({ state, run, busy, refresh }: { state: PierState; run: RunCommand; busy: boolean; refresh: () => Promise<void> }) {
   const [query, setQuery] = useState(() => ({ asOf: '', from: '', to: '', days: String(records(state, 'slowStockPolicies')[0]?.deadDays ?? 180), warehouse: '', customerId: '', channel: '', variantFamily: '' }))
   const [report, setReport] = useState<Report | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState('')
   const locations = records(state, 'locations'), customers = records(state, 'parties'), orders = records(state, 'orders'), shipments = records(state, 'shipments')
@@ -63,13 +64,15 @@ export function Reports({ state, run, busy }: { state: PierState; run: RunComman
         const response = await fetch(`/api/pier/reports?${new URLSearchParams(query)}`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
         const result = await response.json() as Report & { error?: { message?: string } }
         if (!response.ok) throw new Error(result.error?.message || 'Reports could not be loaded.')
-        if (!controller.signal.aborted) setReport(result as Report)
+        // A report may already contain documents added since the workbench loaded.
+        if (!controller.signal.aborted && result.sourceVersion > state.version) await refresh()
+        if (!controller.signal.aborted) setReport(result)
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Reports could not be loaded.')
       } finally { if (!controller.signal.aborted) setLoading(false) }
     })()
     return () => controller.abort()
-  }, [query, state.version])
+  }, [query, state.version, refresh])
   const parameters = report ? { currency: report.currency, asOf: report.asOf, timezone: 'UTC', method: report.method, from: report.from, to: report.to, deadStockDays: report.deadStock.days, revenueBasis: 'Actual shipments; excludes tax and financial refunds' } : {}
   const exportRows = (name: string, rows: object[]) => downloadCsv(`pier-${name}-${report?.asOf}`, rows, parameters)
   const warningPolicy = records(state, 'slowStockPolicies')[0]
