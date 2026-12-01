@@ -62,7 +62,9 @@ export function supplierBillMatch(s: State, bill: Row) {
     const received = s.receipts.filter(r => r.poId === po.id && r.status === 'posted' && !r.replacementFor).flatMap(r => r.lines).filter((l: any) => l.poLineId === line.poLineId).reduce((sum: bigint, l: any) => sum + decimal(l.quantity), 0n);
     const allocated = allocations.reduce((sum, a) => sum + decimal(a.quantity), 0n);
     const shortfall = billed - allocated, excess = positive(prior + billed - ordered);
-    const unreceived = positive(billed - positive(received - prior));
+    const billedWithoutReceipt = positive(billed - positive(received - prior));
+    const outstandingUnbilled = positive(ordered - (received > prior ? received : prior));
+    const unreceived = billedWithoutReceipt < outstandingUnbilled ? billedWithoutReceipt : outstandingUnbilled;
     const priceDifference = decimal(line.unitPrice) - decimal(committed.price);
     const quantityWithinTolerance = within(shortfall, billed, bill.quantityTolerancePercent) && within(excess, ordered, bill.quantityTolerancePercent) && (allocated > 0n || billed === 0n);
     const receiptPrices = allocations.map(a => ({ ...a, difference: format(decimal(line.unitPrice) - decimal(a.unitPrice)), withinTolerance: within(decimal(line.unitPrice) - decimal(a.unitPrice), decimal(a.unitPrice), bill.priceTolerancePercent) }));

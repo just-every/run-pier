@@ -89,7 +89,7 @@ export function SupplierBills(props: Props) {
         <td><a href={`#purchasing/${encodeURIComponent(row.poId)}`}>{label(records(state, 'purchaseOrders'), row.poId)}</a></td>
         <td><Amount value={row.total} />{row.shortfallCredit && <small><Amount value={row.shortfallCredit.payableTotal} /> payable</small>}</td>
         <td><Badge>{words(row.status)}</Badge></td>
-        <td>{row.status === 'paid' ? 'Paid' : row.books?.readyToPay && ['posted', 'reconciled'].includes(row.books.status) ? 'Ready to pay in Pantry' : row.readyToPay ? 'Matched · awaiting Pantry' : row.received ? 'Receipt matched' : 'Awaiting receipt quantities'}</td>
+        <td>{row.status === 'paid' ? 'Paid' : row.readyToPay && row.books?.readyToPay && ['posted', 'reconciled'].includes(row.books.status) ? 'Ready to pay in Pantry' : row.readyToPay ? 'Matched · awaiting Pantry' : row.received ? 'Receipt matched' : 'Awaiting receipt quantities'}</td>
         <td><button disabled={busy} onClick={() => { setSelected(row.id); setHolding(false) }}>Review invoice</button></td>
       </tr>)}</Table>}
     </section>
@@ -99,10 +99,10 @@ export function SupplierBills(props: Props) {
       {mutable && !buyer && <p className="muted">A buyer or owner approves or holds this invoice.</p>}
       {mutable && !bill.match?.withinTolerance && !bill.creditOffer && <p>Resolve source-document differences first. Receipt and price differences must fit the explicitly reviewed tolerances, and every line needs unused receipt evidence.</p>}
     </section>}
-    {bill && mutable && buyer && bill.creditOffer && !holding && <Form key={bill.id} title={`Release matched payable for ${bill.reference}`} submit="Record credit and release payable" busy={busy} onSubmit={data => run('supplierBill.releaseWithCredit', {
+    {bill && mutable && buyer && bill.creditOffer && !holding && <Form key={`${bill.id}:${bill.version}:${bill.match.receiptEvidence}`} title={`Release matched payable for ${bill.reference}`} submit="Record credit and release payable" busy={busy} onSubmit={data => run('supplierBill.releaseWithCredit', {
       id: bill.id, version: bill.version, receiptEvidence: bill.match.receiptEvidence,
       reference: text(data, 'reference'), amount: text(data, 'amount'), evidence: text(data, 'evidence'),
-    })} note="Use the supplier’s credit memo for the unreceived units shown here. Pier retains the memo with the invoice and sends the released balance when Pantry is connected.">
+    })} note="Use the supplier’s credit memo for the unreceived units shown here. If the invoice or receipt evidence changes, review it and re-enter the memo. Pier sends the released balance when Pantry is connected.">
       <Facts values={[{ label: 'Credit required USD', value: <Amount value={bill.creditOffer.amount} /> }, { label: 'Payable to release USD', value: <Amount value={bill.creditOffer.payableTotal} /> }]} />
       <ul>{bill.creditOffer.lines.map((line: any) => <li key={line.poLineId}>{itemLabel(state, line.itemId)} · {line.quantity} unreceived · <Amount value={line.amount} /> USD</li>)}</ul>
       <Field label="Supplier credit memo reference" name="reference" disabled={busy} maxLength={2000} />

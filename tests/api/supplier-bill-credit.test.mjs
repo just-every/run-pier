@@ -88,6 +88,11 @@ test('BUY-004: a buyer releases the reviewed shortfall credit once and leaves la
   await other.receive('5');
   await pier.command('supplierBill.releaseWithCredit', { ...credit(other.bill), reference: 'CM-312' }, { error: 'SUPPLIER_BILL_STALE' });
   const finalReceipt = await receive('20');
+  const overbilled = await pier.command('supplierBill.save', { ...invoice, reference: '7731-OVERBILLED', documents: null });
+  assert.equal(overbilled.match.lines[0].quantityDifference, '480');
+  assert.equal(overbilled.match.lines[0].unreceivedQuantity, '0', 'the PO is fully received, including units already invoiced');
+  assert.equal(overbilled.creditOffer, null);
+  await pier.command('supplierBill.releaseWithCredit', { ...credit(overbilled), amount: '2016.00', reference: 'CM-313' }, { error: 'SUPPLIER_BILL_CREDIT' });
   const second = await pier.command('supplierBill.save', {
     ...invoice, reference: '7731-FINAL', documents: null, lines: [{ poLineId: po.lines[0].id, quantity: '20', unitPrice: '4.20' }],
   });

@@ -699,8 +699,8 @@ Core · target · **partial**
 2. Scorecards reproduce supplier on-time, fill, defect and price-change measures from the same receipts and inspections.
 3. In Books, review an invoice for 500 units at $4.20 with 480 received. Record the $84 supplier credit and read back one $2,016 open payable in local Pantry. The original invoice and receipt survive, and replay creates no duplicate.
 
-**Evidence.** `src/pier/books/supplier-bills.ts`; `src/pier/books/supplier-charges.ts`; `src/pier/books/supplier-bill-documents.ts`; `src/pier/supplier-inspections.ts`; `src/pier/supplier-performance.ts`; `src/pier/purchasing.ts`; `src/pier/floor/receiving.ts`; `src/ui/books/supplier-bills.tsx`; `src/ui/books/supplier-bill-documents.tsx`; `src/ui/purchasing.tsx`; `tests/api/books.test.mjs`; `tests/api/books-landed.test.mjs`; `tests/api/supplier-bill-credit.test.mjs`; `tests/api/supplier-bill-documents.test.mjs`; `tests/api/supplier-performance.test.mjs`; `tests/browser/supplier-bills.spec.ts`
-**Gap.** The new shortfall-credit journey still needs a recorded run against the pinned local Pantry.
+**Evidence.** `src/pier/books/supplier-bills.ts`; `src/pier/books/supplier-charges.ts`; `src/pier/books/supplier-bill-documents.ts`; `src/pier/supplier-inspections.ts`; `src/pier/supplier-performance.ts`; `src/pier/purchasing.ts`; `src/pier/floor/receiving.ts`; `src/ui/books/supplier-bills.tsx`; `src/ui/books/supplier-bill-documents.tsx`; `src/ui/purchasing.tsx`; `tests/api/books.test.mjs`; `tests/api/books-landed.test.mjs`; `tests/api/supplier-bill-credit.test.mjs`; `tests/api/supplier-bill-documents.test.mjs`; `tests/api/supplier-performance.test.mjs`; `tests/browser/supplier-bills.spec.ts`; `tests/portable.mjs`
+**Gap.** The shortfall-credit journey still needs a recorded $2,016 payable readback against the pinned local Pantry.
 
 #### BUY-005 — Reorder-point list and suggested quantities
 

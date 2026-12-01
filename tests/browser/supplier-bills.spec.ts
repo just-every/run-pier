@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { ownerEntry } from './session'
 
 test('BUY-004: Books releases a matched payable with a retained supplier credit at 1440 and 390', async ({ page, context }) => {
+  await page.clock.install()
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {
     const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
@@ -19,7 +20,8 @@ test('BUY-004: Books releases a matched payable with a retained supplier credit 
     await command('po.approve', { poId: po.id, version: po.version })
     po = await command('po.commit', { poId: po.id, version: po.version })
     const poLineId = po.lines[0].id
-    await command('receipt.create', { poId: po.id, supplierReference: `DELIVERY-HF-${width}`, lines: [{ poLineId, locationId: receiving.id, quantity: '480', cost: '4.20' }] })
+    const receiptLines = [{ poLineId, locationId: receiving.id, quantity: '480', cost: '4.20' }]
+    const receipt = await command('receipt.create', { poId: po.id, supplierReference: `DELIVERY-HF-${width}`, lines: receiptLines })
     const bill = await command('supplierBill.save', { poId: po.id, reference, date: '2026-10-27', quantityTolerancePercent: '0', priceTolerancePercent: '0', lines: [{ poLineId, quantity: '500', unitPrice: '4.20' }] })
 
     await page.setViewportSize({ width, height: 1000 })
@@ -34,6 +36,16 @@ test('BUY-004: Books releases a matched payable with a retained supplier credit 
     await expect(release).toContainText('84.00')
     await expect(release).toContainText('2,016.00')
     await expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+    await release.getByLabel('Supplier credit memo reference').fill(memo)
+    await release.getByLabel('Credit memo amount (USD)').fill('84.00')
+    await release.getByLabel('Credit memo evidence').fill('Draft based on the original receipt.')
+    await command('receipt.reverse', { receiptId: receipt.id, reason: 'Correct the delivery reference' })
+    await command('receipt.create', { poId: po.id, supplierReference: `CORRECTED-HF-${width}`, lines: receiptLines })
+    await page.clock.fastForward(15_001)
+    await expect(release.getByLabel('Supplier credit memo reference')).toHaveValue('')
+    await expect(release.getByLabel('Credit memo amount (USD)')).toHaveValue('')
+    await expect(release.getByLabel('Credit memo evidence')).toHaveValue('')
+    await expect(release).toContainText('2,016.00')
     await release.getByLabel('Supplier credit memo reference').fill(memo)
     await release.getByLabel('Credit memo amount (USD)').fill('84.00')
     await release.getByLabel('Credit memo evidence').fill('Supplier issued a credit for the 20 undelivered bolts.')
