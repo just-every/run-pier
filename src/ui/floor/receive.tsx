@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { ssccFromScan } from '../../pier/edi/sscc'
-import { type MappedNotice } from '../../pier/floor/receiving'
 import { TraceFields, emptyTrace } from '../trace'
 import { label, records, unit, type PierState, type RecordData, type RunCommand } from '../api'
 import { ItemName, person, reference, when } from '../display'
 import { Badge, Empty, Field, Form, Select, Table, text } from '../controls'
 import { difference, sum } from '../quantity'
 import { Refusal, ScanBox } from './scanner'
+import type { reviewNotices } from '../../pier/physical-documents'
+
+type ReviewNotice = ReturnType<typeof reviewNotices>[number] & { shipmentReference?: string }
 
 // Scan-to-receive: one open tally per purchase order. Scans count on the
 // server as they happen; posting the tally receives it into the scanned bins
@@ -19,13 +21,13 @@ function ReceivingScan({state,receiving,run,busy}:{state:PierState;receiving:Rec
   const [trace, setTrace] = useState(emptyTrace)
   const [confirmation, setConfirmation] = useState<{ sscc: string; version: number }>()
   const confirmedSscc = confirmation?.version === receiving.version ? confirmation.sscc : undefined
-  const notices: MappedNotice[] = receiving.notices ?? []
+  const notices: ReviewNotice[] = receiving.notices ?? []
   return <>
     <TraceFields value={trace} onChange={setTrace} />
     {notices.flatMap(notice => notice.cartons
       .filter(carton => carton.lines.every(line => !notice.consumedLines.includes(line.sourceLine)))
       .map(carton => <div key={carton.sscc} role="group" aria-label={`Pallet ${carton.sscc}`}>
-        <p>Supplier notice <strong>{notice.shipmentReference}</strong><small>SSCC {carton.sscc}</small></p>
+        <p>Supplier notice {notice.shipmentReference && <strong>{notice.shipmentReference}</strong>}<small>SSCC {carton.sscc}</small></p>
         <Table headings={['Item', 'Base units', 'Lot', 'Expiry']} numeric={[1]}>
           {carton.lines.map(line => <tr key={line.sourceLine}>
             <td><ItemName state={state} id={line.itemId} /></td>

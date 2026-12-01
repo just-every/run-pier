@@ -973,30 +973,46 @@ test('ranked receipt fill lists release once and transfer arrival dates remain r
     const firstLot = {sku:palletItem.sku, quantity:'1', lot:`LOT-${width}-A`, expiry:'2099-04-30'}
     const secondLot = {sku:palletItem.sku, quantity:'2', lot:`LOT-${width}-B`, expiry:'2099-06-30'}
     palletReceiving = await command('receiving.notice',{receivingId:palletReceiving.id,version:palletReceiving.version,senderId:'SUPPLIER',receiverId:'PIER',x12:inboundNotice(palletPo.reference,[firstLot,secondLot],sscc)})
-    await page.goto(`${origin}/app#floor/receive`); await page.reload()
-    const palletPanel = page.locator('section.panel').filter({has:page.getByRole('heading',{name:`Receiving ${palletPo.reference}`,exact:true})}).last()
-    const pallet = palletPanel.getByRole('group', {name:`Pallet ${sscc}`})
-    for (const line of [firstLot, secondLot]) {
-      const review = pallet.getByRole('row').filter({has:page.getByText(line.lot,{exact:true})})
-      await expect(review.getByRole('cell').getByText(`${line.quantity} each`, {exact:true})).toBeVisible()
-      await expect(review.getByRole('cell').getByText(line.expiry, {exact:true})).toBeVisible()
-    }
-    await pallet.getByRole('checkbox',{name:'I checked the notice and confirm the whole pallet receipt'}).check()
-    await assertNativeWidth(page)
-    await palletPanel.scrollIntoViewIfNeeded()
-    if (shots) await page.screenshot({path:join(shots,`${width}-sscc-confirmation.png`),fullPage:true})
-    const palletScan = palletPanel.getByRole('textbox',{name:'Scan item or bin',exact:true})
-    await palletScan.fill(`(00)${sscc}`)
-    const palletReply = page.waitForResponse(response=>response.url()===`${origin}/api/pier/commands`&&response.request().postDataJSON()?.type==='receiving.scan')
-    await palletScan.press('Enter')
-    const palletResult = await (await palletReply).json(); expect(palletResult.ok,JSON.stringify(palletResult)).toBe(true)
-    expect(palletResult.result.lines[0].quantity).toBe('3')
-    expect(palletResult.result.lines[0].trace.map((part: any) => [part.lot, part.expiry, part.quantity])).toEqual(
-      [firstLot, secondLot].map(line => [line.lot, line.expiry, line.quantity]))
-    expect(palletResult.result.sscc).toBe(sscc)
-    await expect(palletPanel).toHaveCount(0)
-    if (shots) await page.screenshot({path:join(shots,`${width}-sscc-received.png`),fullPage:true})
+    const warehouse = await context.browser()!.newContext({ viewport: { width, height: 1000 } })
+    try {
+      const receiver = await warehouse.newPage()
+      const entry = new URL(process.env.PIER_OPEN!)
+      const fragment = new URLSearchParams(entry.hash.slice(1))
+      fragment.set('as', 'member')
+      entry.hash = fragment.toString()
+      try {
+        await receiver.goto(entry.href)
+        await receiver.waitForURL(url => !url.hash.includes('rer-dev') && url.pathname === '/app')
+      } catch { throw new Error('Native warehouse persona entry failed.') }
+      const { operator } = await (await warehouse.request.get(`${origin}/auth/session`)).json()
+      await command('role.set', { operatorId: operator.id, role: 'warehouse', permissions: { warehouses: [tag], locationIds: [bin.id] } })
 
+      await receiver.goto(`${origin}/app#floor/receive`); await receiver.reload()
+      const palletPanel = receiver.locator('section.panel').filter({has:receiver.getByRole('heading',{name:`Receiving ${palletPo.reference}`,exact:true})}).last()
+      const pallet = palletPanel.getByRole('group', {name:`Pallet ${sscc}`})
+      for (const line of [firstLot, secondLot]) {
+        const review = pallet.getByRole('row').filter({has:receiver.getByText(line.lot,{exact:true})})
+        await expect(review.getByRole('cell').getByText(`${line.quantity} each`, {exact:true})).toBeVisible()
+        await expect(review.getByRole('cell').getByText(line.expiry, {exact:true})).toBeVisible()
+      }
+      await pallet.getByRole('checkbox',{name:'I checked the notice and confirm the whole pallet receipt'}).check()
+      await assertNativeWidth(receiver)
+      await palletPanel.scrollIntoViewIfNeeded()
+      if (shots) await receiver.screenshot({path:join(shots,`${width}-sscc-confirmation.png`),fullPage:true})
+      const palletScan = palletPanel.getByRole('textbox',{name:'Scan item or bin',exact:true})
+      await palletScan.fill(`(00)${sscc}`)
+      const palletReply = receiver.waitForResponse(response=>response.url()===`${origin}/api/pier/commands`&&response.request().postDataJSON()?.type==='receiving.scan')
+      await palletScan.press('Enter')
+      const palletResult = await (await palletReply).json(); expect(palletResult.ok,JSON.stringify(palletResult)).toBe(true)
+      expect(palletResult.result.lines[0].quantity).toBe('3')
+      expect(palletResult.result.lines[0].trace.map((part: any) => [part.lot, part.expiry, part.quantity])).toEqual(
+        [firstLot, secondLot].map(line => [line.lot, line.expiry, line.quantity]))
+      expect(palletResult.result.sscc).toBe(sscc)
+      await expect(palletPanel).toHaveCount(0)
+      if (shots) await receiver.screenshot({path:join(shots,`${width}-sscc-received.png`),fullPage:true})
+    } finally {
+      await warehouse.close()
+    }
   }
 })
 

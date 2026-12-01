@@ -245,9 +245,11 @@ export function parse856(raw: string) {
     } else if (tag === 'REF' && values[0] === 'LT') {
       if (!current || current.kind !== 'I' || current.lot) fail('REF*LT requires one lot per item hierarchy');
       current!.lot = required(values[1], 'REF02 lot number');
-    } else if (tag === 'DTM' && values[0] === '036' && current?.kind === 'I') {
-      if (current.expiry) fail('DTM*036 requires one expiry date per item hierarchy');
-      current.expiry = date(values[1], 'DTM02 expiry date');
+    } else if (tag === 'DTM' && values[0] === '036') {
+      if (!current || current.kind !== 'I' || current.expiry || values.slice(2).some(Boolean)) {
+        fail('DTM*036 requires one calendar expiry date per item hierarchy');
+      }
+      current!.expiry = date(values[1], 'DTM02 expiry date');
     } else if (!['DTM','CTT'].includes(tag)) fail(`unsupported inbound ${tag} condition; review the source before receiving`);
   }
   const ancestors = (node: NonNullable<typeof current>) => { const result = [node]; while (node.parent) { node = nodes.get(node.parent)!; result.push(node); } return result; };

@@ -101,13 +101,14 @@ export function receiving(c: Context, type: string, p: any): Row | undefined {
     if (notice) {
       const carton = notice.cartons.find(carton => carton.sscc === sscc)!;
       if (p.confirmSscc !== true) fail('SSCC_CONFIRM', 'Review the advance notice lines and confirm this pallet receipt before scanning again.');
-      if (p.version !== undefined) fresh(r, p.version);
+      if (p.version !== undefined || carton.lines.some(line => line.trace || policyFor(c.s, line.itemId))) fresh(r, p.version);
       if (r.scans.length) fail('SSCC_TALLY', 'Post or remove existing loose scans before receiving an entire pallet.');
       if (carton.lines.some(line => notice.consumedLines.includes(line.sourceLine))) fail('SSCC_RECEIVED', 'This pallet or an overlapping carton has already been received.');
       for (const line of carton.lines) {
         const poLine = po.lines.find((candidate: any) => candidate.id === line.poLineId);
         if (!poLine || decimal(line.quantity, true) > remaining(poLine)) fail('OVER_RECEIPT', 'The notice exceeds the remaining purchase quantity. Review it before receipt.');
         const policy = policyFor(c.s, line.itemId);
+        if (line.trace && !policy) fail('ASN_TRACE', 'Set up lot tracking for every item with lot or expiry data before receiving this pallet.');
         if (policy?.mode === 'serial') fail('ASN_TRACE', 'Receive serialized goods individually with their unique serials.');
         if (policy?.mode === 'lot' && (!line.trace?.lot || (policy.expiryRequired && !line.trace.expiry))) {
           fail('ASN_TRACE', 'The notice must specify a lot and any required expiry for every lot-tracked line.');
