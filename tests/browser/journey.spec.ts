@@ -1961,7 +1961,7 @@ test('native tax rules show manual order estimates and expired certificate revie
     state: 'CA', rate: '8.25', reason: 'Reviewed California table',
     rules: { basis: 'destination', freightTaxable: true, handlingTaxable: false, products: [{ code: 'standard', rate: '8.25' }] },
   });
-  const openOrder = async (width: number) => {
+  const openOrder = async (width: number, resaleRequested = false) => {
     await page.setViewportSize({ width, height: 1000 });
     await h.sales();
     const form = h.panel('New sales order');
@@ -1969,6 +1969,7 @@ test('native tax rules show manual order estimates and expired certificate revie
     await form.getByLabel('Customer', { exact: true }).selectOption(fixture.customer.id);
     await form.getByLabel('Order warehouse', { exact: true }).selectOption(fixture.name);
     await form.getByLabel('Ship-to state', { exact: true }).fill('CA');
+    if (resaleRequested) await form.getByRole('checkbox', { name: 'Customer requests resale exemption' }).check();
     await form.getByLabel('Order freight', { exact: true }).fill('3.33');
     await form.getByLabel('Order handling', { exact: true }).fill('1.01');
     await form.getByLabel('Item 1', { exact: true }).selectOption(fixture.item.id);
@@ -1995,6 +1996,9 @@ test('native tax rules show manual order estimates and expired certificate revie
     await evidence.scrollIntoViewIfNeeded();
     await h.shot(width, 'manual-order-tax');
   }
+  const missing = await openOrder(390, true);
+  await expect(missing.evidence.getByRole('status')).toHaveText('Tax pending · Needs review');
+  await expect(missing.evidence).toContainText('Missing exemption certificate');
   const customer = await h.command('customer.resaleCertificate', {
     customerId: fixture.customer.id, version: fixture.customer.version, state: 'CA', number: 'CA-RESALE',
     expires: '2020-01-01', reason: 'Reviewed expired reference', document: 'Owner-held reference',

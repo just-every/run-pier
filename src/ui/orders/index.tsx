@@ -60,6 +60,7 @@ export function Sales({ state, run, busy, documentId = '', warehouse = '', order
           },
           freight: text(data, 'freight'),
           handling: text(data, 'handling'),
+          ...(documentType === 'order' && data.has('resaleRequested') ? { resaleRequested: true } : {}),
           ...(documentType === 'quote' ? {
             currency: quoteCurrency,
             ...(quoteCurrency === 'CAD' ? { usdRate: text(data, 'usdRate') } : {}),
@@ -82,6 +83,7 @@ export function Sales({ state, run, busy, documentId = '', warehouse = '', order
         <Field label={documentType === 'quote' ? 'Quote destination ZIP' : 'Ship-to ZIP'} name="postalCode" required={false} />
         <Field label="Ship-to country" name="country" defaultValue="US" />
         <Field label="Ship-to address" name="address1" required={false} />
+        {documentType === 'order' && <label><input type="checkbox" name="resaleRequested" /> Customer requests resale exemption</label>}
         {documentType === 'quote' && <>
           <label className="field"><span>Quote currency</span><select aria-label="Quote currency" value={quoteCurrency} onChange={e=>setQuoteCurrency(e.target.value)}><option value="USD">USD</option><option value="CAD">CAD</option></select></label>
           {quoteCurrency === 'CAD' && <Field label="Quote USD per CAD" name="usdRate" inputMode="decimal" hint="Review a positive USD value for one CAD. Enter every line price explicitly in CAD; USD customer tiers are unavailable." />}

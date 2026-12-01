@@ -446,9 +446,10 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
-  const restoredOrder = after.orders.find(row => row.id === order.id);
-  assert.deepEqual(restoredOrder.tax, order.tax);
-  assert.deepEqual(restoredOrder.charges, order.charges);
+  const exportedOrder = after.orders.find(row => row.id === order.id);
+  assert.deepEqual(exportedOrder.shipTo, order.shipTo);
+  assert.deepEqual(exportedOrder.tax, order.tax);
+  assert.deepEqual(exportedOrder.charges, order.charges);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

@@ -49,16 +49,16 @@ export function salesCharges(p: any, errorCode: string) {
 }
 
 /** The owner's reviewed tables are estimates, never provider validation. */
-export function estimateTax(c: Context, customerId: string, destination: any, warehouse: string | null, lines: any[], charges: any[]) {
+export function estimateTax(c: Context, customerId: string, destination: any, warehouse: string | null, lines: any[], charges: any[], resaleRequested = false) {
   const state = typeof destination?.state === 'string' ? destination.state.trim().toUpperCase() : null;
   const countryValue = destination?.country ?? 'US';
   const country = typeof countryValue === 'string' ? countryValue.trim().toUpperCase() : null;
   const table = c.s.salesPolicies.find(r => r.kind === 'tax-table' && r.state === state && r.country === country);
   const customer = get(c.s, 'parties', customerId), certificates = customer.resaleCertificates ?? [];
   const certificate = country === 'US' ? certificates.find((r: any) => r.state === state) ?? null : null;
-  const base = { source: 'Owner-maintained jurisdiction table', providerCommit: 'not-configured', destination: state ? { state, country } : null, table: structuredClone(table ?? null), certificate: structuredClone(certificate), lines: [] as any[], amount: null as string | null };
+  const base = { source: 'Owner-maintained jurisdiction table', providerCommit: 'not-configured', destination: destination ? { state, country } : null, table: structuredClone(table ?? null), certificate: structuredClone(certificate), lines: [] as any[], amount: null as string | null };
   const review = (source: string) => ({ ...base, status: 'review', source });
-  if (country === 'US' && certificates.length && !certificate) return review('Missing exemption certificate for this destination');
+  if (country === 'US' && (resaleRequested || certificates.length) && !certificate) return review('Missing exemption certificate for this destination');
   if (certificate && certificate.expires < c.now.slice(0, 10)) return review('Expired exemption certificate');
   if (!table) return { ...base, status: 'pending', source: 'No owner tax table for this destination' };
   let rateTable = table;
@@ -98,7 +98,8 @@ export function currentTax(c: Context, tax: any, customerId: string, code: strin
     if ((product?.version ?? null) !== (line.product?.version ?? null)) fail(code, 'The product tax code changed. Prepare a new estimate.');
   }
   const certificates = get(c.s, 'parties', customerId).resaleCertificates ?? [];
-  const certificate = certificates.find((r: any) => r.state === tax?.destination?.state) ?? null;
-  if (JSON.stringify(certificate) !== JSON.stringify(tax?.certificate ?? null) || certificate && certificate.expires < c.now.slice(0, 10) || certificates.length && !certificate)
+  const domestic = !tax?.destination || tax.destination.country === 'US';
+  const certificate = domestic ? certificates.find((r: any) => r.state === tax?.destination?.state) ?? null : null;
+  if (JSON.stringify(certificate) !== JSON.stringify(tax?.certificate ?? null) || certificate && certificate.expires < c.now.slice(0, 10) || domestic && certificates.length && !certificate)
     fail(code, 'The exemption changed, is missing or expired. Review the tax again.');
 }

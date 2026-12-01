@@ -61,7 +61,7 @@ export function draftInvoice(c: Context, p: any) {
   const rate = currency === 'USD' ? SCALE : decimal(cadQuote ? order.usdRate : p.usdRate, true), lines = sourceLines(c, order, shipment, p), charges = chargeLines(p.charges ?? (mode === 'prepay' ? order.charges : []));
   const itemNet = lines.reduce((n: bigint, l: any) => n + amount(l.amount), 0n), net = itemNet + charges.reduce((n: bigint, r: any) => n + amount(r.amount), 0n);
   if (net < 0n) fail('INVOICE_CHARGES', 'Discounts cannot exceed the invoice items and charges.');
-  const tax = estimateTax(c, order.customerId, order.shipTo, order.routing?.reserveWarehouses?.length>1?null:order.warehouse, lines, charges);
+  const tax = estimateTax(c, order.customerId, order.shipTo, order.routing?.reserveWarehouses?.length>1?null:order.warehouse, lines, charges, order.resaleRequested);
   if (tax.status !== 'estimate' || tax.amount === null) return fail('INVOICE_TAX', tax.source + '. Review the source and prepare the draft again; no tax rate is assumed.');
   if (tax.lines.reduce((n: bigint, line: any) => n + amount(line.taxableAmount), 0n) < 0n) fail('INVOICE_CHARGES', 'Taxable discounts exceed taxable items and charges.');
   tax.status = 'retained-owner-estimate';

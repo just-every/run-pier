@@ -673,6 +673,7 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   const commandId = randomUUID();
   const beforeInvalidCharge = await h.state();
   await h.command('order.create', { ...input, freight: '0.001', shipTo: { state: 'CA' } }, { error: 'ORDER_CHARGES' });
+  await h.command('order.create', { ...input, resaleRequested: 'true', shipTo: { state: 'CA' } }, { error: 'ORDER_TAX' });
   assert.deepEqual(await h.state(), beforeInvalidCharge);
   const california = await create('CA', { commandId });
   verify(california, ca, [25, 10, 0, 8], 43, '11.880000000000');
@@ -703,6 +704,15 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   assert.equal(confirmation.rendered.lines[0].total, fractional.tax.subtotal);
   assert.deepEqual(confirmation.rendered.totals.at(-1), { label: 'Estimated total', value: '3.240000000000' });
 
+  const requested = await h.command('order.create', { ...input, shipTo: { state: 'CA' }, resaleRequested: true });
+  assert.equal(requested.resaleRequested, true);
+  assert.equal(requested.tax.status, 'review');
+  assert.match(requested.tax.source, /Missing exemption certificate/);
+  assert.equal(requested.tax.estimatedTotal, null);
+  assert.equal(requested.lines[0].reserved, '3');
+  await h.command('invoice.policy', { orderId: requested.id, mode: 'prepay', reason: 'Prepay terms' });
+  await h.command('invoice.draft', { orderId: requested.id }, { error: 'INVOICE_TAX' });
+
   await h.command('sales.taxTable', { ...ca, rate: '9', reason: 'New California table version' });
   await h.command('customer.resaleCertificate', {
     customerId: b.customer.id, version: b.customer.version, state: 'CA', number: 'CA-RESALE',
@@ -711,6 +721,12 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   const exempt = await create('CA');
   verify(exempt, { ...ca, version: ca.version + 1 }, [0, 0, 0, 0], 0, '11.450000000000');
   assert.equal(exempt.tax.certificate.number, 'CA-RESALE');
+  const cleared = await h.command('order.refreshTax', { orderId: requested.id, version: requested.version });
+  verify(cleared, { ...ca, version: ca.version + 1 }, [0, 0, 0, 0], 0, '11.450000000000');
+  const prepaid = await h.command('invoice.draft', { orderId: requested.id });
+  assert.deepEqual(prepaid.charges.map(line => line.amount), cleared.charges.map(line => line.amount));
+  assert.equal(prepaid.tax.certificate.number, 'CA-RESALE');
+  assert.equal(prepaid.total, cleared.tax.estimatedTotal);
   const entered = await h.request('/auth/dev/enter?as=member', { as: '', headers: { 'x-rer-dev-key': h.devKey } });
   assert.equal(entered.status, 303);
   const as = entered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
@@ -764,6 +780,13 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   assert.deepEqual(await create('CA', { commandId }), california);
   assert.deepEqual((await h.state()).orders.find(saved => saved.id === california.id).tax, moved.tax);
   assert.deepEqual((await h.state()).orders.find(saved => saved.id === priced.id).tax, priced.tax);
+
+  const otherCompany = await installation();
+  t.after(() => otherCompany.close());
+  const otherState = await otherCompany.state();
+  assert.deepEqual(otherState.orders, []);
+  assert.deepEqual(otherState.salesPolicies, []);
+  await otherCompany.command('order.refreshTax', refresh, { error: 'NOT_FOUND' });
 });
 
 test('native tax rules retain per-line destination and origin estimates, refuse unsafe exemptions and recover after restart', async t => {

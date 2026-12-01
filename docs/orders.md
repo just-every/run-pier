@@ -8,7 +8,7 @@ In **Sales orders**, use **New sales order**: choose the customer, channel, opti
 
 When more stock arrives, open the order and choose **Reserve newly available stock**.
 
-Enter the ship-to state and any freight or handling charges when taking a manual sales order. **Sales order tax estimate** shows the saved table version, the estimated tax on each line and the estimated order total. If the customer’s destination resale certificate is missing or expired, the order shows **Tax pending · Needs review**. An owner can update the certificate in **Settings**. Choose **Refresh tax estimate** on the order to apply the updated reference and keep the existing reservations.
+Enter the ship-to state and any freight or handling charges when taking a manual sales order. **Sales order tax estimate** shows the saved table version, the estimated tax on each line and the estimated order total. Select **Customer requests resale exemption** when taking a resale order, even if the customer has no certificate on file yet. If a required destination certificate is missing or expired, the order shows **Tax pending · Needs review**. An owner can update the certificate in **Settings**. Choose **Refresh tax estimate** on the order to apply the updated reference and keep the existing reservations.
 
 ## Dispatch in parts
 

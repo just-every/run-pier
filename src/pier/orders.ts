@@ -37,7 +37,7 @@ function retainOrderTax(c: Context, order: Row) {
   }));
   const charges = order.charges ?? [];
   const warehouse = order.routing.reserveWarehouses.length > 1 ? null : order.warehouse;
-  const tax = estimateTax(c, order.customerId, order.shipTo, warehouse, lines, charges);
+  const tax = estimateTax(c, order.customerId, order.shipTo, warehouse, lines, charges, order.resaleRequested);
   const subtotal = lines.some((line: Row) => line.amount === null) ? null
     : [...lines, ...charges].reduce((sum: bigint, line: Row) => sum + amount(line.amount), 0n);
   order.tax = {
@@ -291,6 +291,9 @@ export function orders(c: Context, type: string, p: any, source?: 'customer-file
     else if(p.nativeCutover===true)o.allocationOrigin='reviewed-native-cutover';
     else routeOrder(c,o,p);
     if (o.routing?.source === 'manual' && source !== 'customer-file') {
+      if (p.resaleRequested !== undefined && typeof p.resaleRequested !== 'boolean')
+        fail('ORDER_TAX', 'Indicate whether the customer requested a resale exemption.');
+      if (p.resaleRequested) o.resaleRequested = true;
       o.charges = salesCharges(p, 'ORDER_CHARGES');
       retainOrderTax(c, o);
     }
