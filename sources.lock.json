@@ -5655,7 +5655,7 @@
       "executable": false
     },
     "tests/browser/reorder-list.spec.ts": {
-      "sha256": "cbe359353ec8c0e6e04af9b8bd2bb83f558af037ed81521706b8fd98aa983765",
+      "sha256": "178f42a7ade6883f8ba6ea3a034b8bce160c15275d2191fca5679fa734349123",
       "executable": false
     },
     "tests/browser/role-access-journey.ts": {

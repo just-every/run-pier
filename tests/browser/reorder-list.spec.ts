@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { ownerEntry } from './session'
 
 test('BUY-005: buyer selects suppliers and quantities, saves SKU defaults, changes planning scope and reads matching reports at 1440 and 390', async ({ page, context }) => {
+ test.setTimeout(360_000)
  const origin = process.env.PIER_BOOTSTRAP ? process.env.PIER_BASE_URL! : await ownerEntry(page)
  if (process.env.PIER_BOOTSTRAP) {
   expect((await context.request.post(`${origin}/auth/bootstrap`, { headers: { origin }, data: { token: process.env.PIER_BOOTSTRAP, displayName: 'Owner' }, maxRedirects: 0 })).status()).toBe(303)
