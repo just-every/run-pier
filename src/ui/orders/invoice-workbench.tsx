@@ -1,25 +1,48 @@
+import { useState } from 'react';
 import { records, type PierState, type RecordData, type RunCommand } from '../api';
 import { Field, Form, Select, Table, text, Amount } from '../controls';
 import { TaxEvidence } from './tax-evidence';
 import { PaymentSettings } from './payment-settings';
 import { InvoiceDraftForm } from './invoice-draft-form';
 export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunCommand;busy:boolean}){
+  const [policyScope, setPolicyScope] = useState('customer');
   if(state.actor.role!=='owner')return null;
   const invoices=records(state,'invoices'),credits=records(state,'invoiceCredits'),orders=records(state,'orders');
+  const shipments = records(state, 'shipments'), reviews = records(state, 'invoiceShipmentReviews');
+  const shipmentReference = (id: string) => {
+    const shipment = shipments.find(s => s.id === id);
+    return shipment?.shipmentReference || shipment?.reference;
+  };
   return <details><summary>Customer invoices and credits</summary>
-    <PaymentSettings connection={records(state,'paymentConnections').find(c=>c.enabled)} run={run} busy={busy}/>
-    <Form title="Choose order invoicing policy" submit="Save invoicing policy" busy={busy}
-      note="Choose shipment invoices or prepay before invoicing. Later shipments against an authorized prepay invoice create no second charge."
-      onSubmit={d=>{const orderId=text(d,'orderId'),old=records(state,'salesPolicies').find(p=>p.kind==='invoicing'&&p.orderId===orderId);return run('invoice.policy',{orderId,mode:text(d,'mode'),terms:{kind:text(d,'terms')},reason:text(d,'reason'),...(old?{version:old.version}:{})})}}>
-      <Select label="Invoicing policy order" name="orderId" rows={orders.map(o=>({...o,label:o.reference}))}/>
-      <label className="field"><span>Invoicing policy</span><select name="mode" aria-label="Invoicing policy"><option value="shipment">Once per shipment</option><option value="prepay">Prepay on acceptance</option></select></label>
-      <TermsSelect/><Field label="Invoicing policy reason" name="reason"/>
-    </Form>
-    <InvoiceDraftForm state={state} run={run} busy={busy}/>
+    {reviews.length > 0 && <section className="panel"><h2>Shipments awaiting invoice review</h2>
+      {reviews.map(review => <div className="record" key={review.id}>
+        <h3>Shipment {shipmentReference(review.shipmentId)}</h3>
+        <p><a href={`#sales/${review.orderId}`}>Open order {orders.find(o => o.id === review.orderId)?.reference}</a></p>
+        <p>{review.message}</p>
+        {review.code === 'INVOICE_TAX' && <p><a href="#settings">Open tax settings</a></p>}
+        <button disabled={busy} onClick={() => run('invoice.retryShipment', { reviewId: review.id, version: review.version })}>Retry invoice draft</button>
+      </div>)}
+    </section>}
     <section className="panel"><h2>Native customer invoices</h2><Table headings={['Invoice','Date / terms','Amount','State / review']}>
-      {invoices.map(invoice=><tr key={invoice.id}><td>{invoice.reference}<p>{orders.find(o=>o.id===invoice.orderId)?.reference}</p></td><td>{invoice.invoiceDate}<p>Due {invoice.dueDate}</p></td><td>{invoice.currency} <Amount value={invoice.total} currency={invoice.currency}/><p>USD <Amount value={invoice.usdTotal}/></p><p>Open balance <Amount value={invoice.balance} currency={invoice.currency}/></p></td><td>{invoice.status}<p>{invoice.ledger?.status}</p>
+      {invoices.map(invoice=><tr key={invoice.id}><td>{invoice.reference}<p>{orders.find(o=>o.id===invoice.orderId)?.reference}</p>
+        {invoice.shipmentId && <p>Shipment {shipmentReference(invoice.shipmentId)}</p>}
+        <details><summary>Inspect lines for {invoice.reference}</summary>
+          <ul>{invoice.lines.map((line: RecordData) => <li key={line.id}>
+            {line.sku} · {line.quantity} {line.unit} × <Amount value={line.unitPrice} currency={invoice.currency}/> {invoice.currency}
+          </li>)}
+          {invoice.charges.map((charge: RecordData) => <li key={charge.id}>
+            {charge.description} · <Amount value={charge.amount} currency={invoice.currency}/> {invoice.currency}
+          </li>)}</ul>
+        </details>
+      </td><td>{invoice.invoiceDate}<p>Due {invoice.dueDate}</p></td><td>{invoice.currency} <Amount value={invoice.total} currency={invoice.currency}/><p>USD <Amount value={invoice.usdTotal}/></p><p>Open balance <Amount value={invoice.balance} currency={invoice.currency}/></p></td><td>{invoice.status}<p>{invoice.ledger?.status}</p>
         {invoice.status==='draft'&&<button disabled={busy} onClick={()=>run('invoice.review',{invoiceId:invoice.id,version:invoice.version})}>Review exact invoice</button>}
         {invoice.status==='reviewed'&&<button disabled={busy} onClick={()=>run('invoice.authorize',{invoiceId:invoice.id,version:invoice.version})}>Authorize immutable invoice</button>}
+        {['draft', 'reviewed'].includes(invoice.status) && <details><summary>Cancel draft</summary>
+          <Form title={`Cancel invoice ${invoice.reference}`} submit="Cancel invoice draft" busy={busy} secondary
+            onSubmit={d => run('invoice.cancel', { invoiceId: invoice.id, version: invoice.version, reason: text(d, 'reason') })}>
+            <Field label={`Cancellation reason for ${invoice.reference}`} name="reason"/>
+          </Form>
+        </details>}
         {invoice.status==='authorized'&&<>{invoice.balance!=='0.000000000000'&&!String(invoice.balance).startsWith('-')&&<button disabled={busy} onClick={()=>run('invoice.payLink',{invoiceId:invoice.id,version:invoice.version})}>Create invoice payment link</button>}<button disabled={busy} onClick={()=>run('print.generate',{kind:invoice.policy==='prepay'?'proforma':'invoice',sourceId:invoice.id})}>Generate invoice PDF</button></>}
         {invoice.status==='authorized'&&!records(state,'invoicePayments').some(p=>p.invoiceId===invoice.id)&&!credits.some(c=>c.invoiceId===invoice.id&&c.status==='authorized')&&<details><summary>Void unpaid invoice</summary>
           <Form title={`Void invoice ${invoice.reference}`} submit="Void unpaid invoice" busy={busy} secondary
@@ -31,6 +54,30 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
         {records(state,'invoicePayLinks').filter(l=>l.invoiceId===invoice.id).map(link=><p key={link.id}><a href={link.url} target="_blank" rel="noreferrer">Open invoice payment page</a> · {link.status}</p>)}
       </td></tr>)}
     </Table>{invoices.map(invoice=><details key={invoice.id}><summary>{`Inspect tax estimate for ${invoice.reference}`}</summary><TaxEvidence tax={invoice.tax} title={`Tax estimate for ${invoice.reference}`}/></details>)}</section>
+    <Form title="Choose invoicing policy" submit="Save invoicing policy" busy={busy}
+      note="Shipment invoicing drafts an invoice at each native dispatch for owner review. An order policy overrides the customer's policy."
+      onSubmit={d => {
+        const customerId = text(d, 'customerId'), orderId = text(d, 'orderId'), terms = text(d, 'terms');
+        const old = records(state, 'salesPolicies').find(p => p.kind === 'invoicing' &&
+          (orderId ? p.orderId === orderId : !p.orderId && p.customerId === customerId));
+        return run('invoice.policy', {
+          ...(orderId ? { orderId } : { customerId }), mode: text(d, 'mode'), ...(terms ? { terms: { kind: terms } } : {}),
+          reason: text(d, 'reason'), ...(old ? { version: old.version } : {}),
+        });
+      }}>
+      <label className="field"><span>Apply invoicing policy to</span>
+        <select value={policyScope} onChange={e => setPolicyScope(e.target.value)}>
+          <option value="customer">Customer</option><option value="order">Sales order</option>
+        </select>
+      </label>
+      {policyScope === 'customer'
+        ? <Select label="Invoicing policy customer" name="customerId" rows={records(state, 'parties').filter(p => p.kind === 'customer')}/>
+        : <Select label="Invoicing policy order" name="orderId" rows={orders.map(o => ({ ...o, label: o.reference }))}/>}
+      <label className="field"><span>Invoicing policy</span><select name="mode" aria-label="Invoicing policy"><option value="shipment">Once per shipment</option><option value="prepay">Prepay on acceptance</option></select></label>
+      <TermsSelect/><Field label="Invoicing policy reason" name="reason"/>
+    </Form>
+    <InvoiceDraftForm state={state} run={run} busy={busy}/>
+    <PaymentSettings connection={records(state,'paymentConnections').find(c=>c.enabled)} run={run} busy={busy}/>
     <Form title="Prepare a linked customer credit" submit="Draft credit note" busy={busy}
       note="A credit names its original invoice and line. Financial posting and refunds remain separate from this native credit."
       onSubmit={d=>run('invoice.credit.draft',{invoiceId:text(d,'invoiceId'),kind:text(d,'kind'),reason:text(d,'reason'),...(text(d,'returnId')?{returnId:text(d,'returnId')}:{}),lines:[{invoiceLineId:text(d,'invoiceLineId'),quantity:text(d,'quantity'),amount:text(d,'amount')}]})}>
@@ -50,4 +97,4 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
     </section>)}
   </details>;
 }
-function TermsSelect(){return <label className="field"><span>Invoice payment terms</span><select name="terms" aria-label="Invoice payment terms"><option value="net30">Net 30</option><option value="dueReceipt">Due on receipt</option><option value="net15">Net 15</option><option value="net60">Net 60</option><option value="eom">End of month</option></select></label>}
+function TermsSelect(){return <label className="field"><span>Invoice payment terms</span><select name="terms" aria-label="Invoice payment terms"><option value="">Use customer payment terms</option><option value="net30">Net 30</option><option value="dueReceipt">Due on receipt</option><option value="net15">Net 15</option><option value="net60">Net 60</option><option value="eom">End of month</option></select></label>}

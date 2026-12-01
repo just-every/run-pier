@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { installation, basics, buy, receive } from './harness.mjs';
+
+async function invoiceStock(t, edge = {}) {
+  const h = await installation({ now: '2026-11-06T12:00:00.000Z', ...edge });
+  t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '10'), '10');
+  await h.command('customer.splitPolicy', { customerId: b.customer.id, version: b.customer.version, allowSplit: false, reason: 'Reserve within the warehouse grant' });
+  await h.command('invoice.policy', { customerId: b.customer.id, mode: 'shipment', terms: { kind: 'net30' }, reason: 'Invoice each customer shipment' });
+  const entry = await h.request('/auth/dev/enter?as=member', { headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(entry.status, 303);
+  const warehouse = entry.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const member = await (await h.request('/api/pier/state', { as: warehouse })).json();
+  await h.command('role.set', { operatorId: member.actor.id, role: 'warehouse', permissions: { warehouses: ['North'], locationIds: [b.source.id] } });
+  return { h, b, warehouse };
+}
+
+const dispatch = (order, shipmentReference, quantity) => ({
+  orderId: order.id, shipmentReference, lines: [{ orderLineId: order.lines[0].id, quantity }],
+});
+
+test('SALES-006: two partial dispatches and a replay leave two exact, reviewable drafts', async t => {
+  const { h, b, warehouse } = await invoiceStock(t);
+  await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed estimate' });
+  const order = await h.command('order.create', {
+    customerId: b.customer.id, shipTo: { state: 'CA', country: 'US' },
+    lines: [{ itemId: b.item.id, quantity: '5', price: '10' }],
+  });
+  const firstPayload = dispatch(order, 'First partial', '1.25'), commandId = randomUUID();
+  const first = await h.command('dispatch.create', firstPayload, { commandId, as: warehouse });
+
+  const carrier = await h.command('carrier.save', { name: 'Parcel pickup', warehouse: 'North', dock: 'Dock A', cutoff: '23:59', timeZone: 'America/Chicago' });
+  const wave = await h.command('wave.release', { carrierId: carrier.id, orderIds: [order.id] }, { as: warehouse });
+  await h.command('pick.scan', { waveId: wave.id, lineId: wave.lines[0].id, binCode: 'A1', itemCode: b.item.barcode, quantity: '2' }, { as: warehouse });
+  const pack = { waveId: wave.id, orderId: order.id };
+  await h.command('pack.scan', { ...pack, code: b.item.barcode }, { as: warehouse });
+  await h.command('pack.scan', { ...pack, code: b.item.barcode }, { as: warehouse });
+  await h.command('pack.measure', { ...pack, carton: 1, weight: '2.5', length: '12', width: '8', height: '4' }, { as: warehouse });
+  await h.command('pack.close', pack, { as: warehouse });
+  const second = await h.command('pack.dispatch', { ...pack, shipmentReference: 'Second partial' }, { as: warehouse });
+  assert.deepEqual(await h.command('dispatch.create', firstPayload, { commandId, as: warehouse }), first);
+
+  const state = await h.invariant();
+  assert.equal(state.shipments.length, 2);
+  assert.equal(state.orders.find(o => o.id === order.id).lines[0].reserved, '1.75');
+  assert.equal(state.invoiceShipmentReviews.length, 0);
+  assert.equal(state.invoices.length, 2);
+  const drafts = [first.id, second.shipmentId].map(id => state.invoices.find(i => i.shipmentId === id));
+  assert.deepEqual(drafts.map(d => [d.orderId, d.status, d.lines.map(l => [l.quantity, l.unitPrice]), d.total, d.dueDate]), [
+    [order.id, 'draft', [['1.25', '10']], '13.500000000000', '2026-12-06'],
+    [order.id, 'draft', [['2', '10']], '21.600000000000', '2026-12-06'],
+  ]);
+  assert.deepEqual(drafts.map(d => d.lines[0].shipmentLineId), [first.lines[0].id, state.shipments.find(s => s.id === second.shipmentId).lines[0].id]);
+  const staffState = await (await h.request('/api/pier/state', { as: warehouse })).json();
+  assert.deepEqual(staffState.invoices, []);
+  for (const draft of drafts) {
+    await h.command('invoice.review', { invoiceId: draft.id, version: draft.version }, { as: warehouse, error: 'SCOPE' });
+    await h.command('invoice.authorize', { invoiceId: draft.id, version: draft.version }, { error: 'INVOICE_REVIEW' });
+    const reviewed = await h.command('invoice.review', { invoiceId: draft.id, version: draft.version });
+    const authorized = await h.command('invoice.authorize', { invoiceId: reviewed.id, version: reviewed.version });
+    assert.equal(authorized.status, 'authorized');
+  }
+});
+
+test('SALES-006: missing pricing and tax keep a dispatched shipment in invoice review', async t => {
+  const { h, b, warehouse } = await invoiceStock(t);
+  const order = await h.command('order.create', {
+    customerId: b.customer.id, shipTo: { state: 'OR', country: 'US' },
+    lines: [{ itemId: b.item.id, quantity: '4' }],
+  });
+  const payload = dispatch(order, 'Awaiting pricing and tax', '2'), commandId = randomUUID();
+  const shipment = await h.command('dispatch.create', payload, { commandId, as: warehouse });
+  let state = await h.invariant();
+  assert.equal(state.invoices.length, 0);
+  assert.equal(state.invoiceShipmentReviews.length, 1);
+  const review = state.invoiceShipmentReviews[0];
+  assert.deepEqual([review.orderId, review.shipmentId, review.code], [order.id, shipment.id, 'INVOICE_PRICE']);
+  assert.match(review.message, /Price every source line/);
+  const staffState = await (await h.request('/api/pier/state', { as: warehouse })).json();
+  assert.deepEqual(staffState.invoiceShipmentReviews, []);
+  const pricedOrder = state.orders.find(o => o.id === order.id);
+  await h.command('order.price', { orderId: order.id, version: pricedOrder.version, lines: [{ orderLineId: order.lines[0].id, price: '9' }] });
+  const taxReview = await h.command('invoice.retryShipment', { reviewId: review.id, version: review.version });
+  assert.equal(taxReview.id, review.id);
+  assert.equal(taxReview.code, 'INVOICE_TAX');
+  assert.match(taxReview.message, /No owner tax table for this destination/);
+  await h.restart();
+  assert.deepEqual(await h.command('dispatch.create', payload, { commandId, as: warehouse }), shipment);
+  state = await h.invariant();
+  assert.deepEqual(state.invoiceShipmentReviews, [taxReview]);
+  assert.deepEqual(state.invoices, []);
+  assert.equal(state.orders.find(o => o.id === order.id).lines[0].dispatched, '2');
+  await h.command('sales.taxTable', { state: 'OR', rate: '0', reason: 'Reviewed estimate' });
+  const retry = { reviewId: taxReview.id, version: taxReview.version }, retryId = randomUUID();
+  const invoice = await h.command('invoice.retryShipment', retry, { commandId: retryId });
+  assert.equal(invoice.status, 'draft');
+  assert.equal(invoice.shipmentId, shipment.id);
+  assert.equal(invoice.lines[0].quantity, '2');
+  assert.deepEqual(await h.command('invoice.retryShipment', retry, { commandId: retryId }), invoice);
+  state = await h.invariant();
+  assert.deepEqual(state.invoiceShipmentReviews, []);
+  assert.equal(state.invoices.length, 1);
+});
+
+test('SALES-006: a customer policy preserves channel invoices in Books', async t => {
+  const { h, b } = await invoiceStock(t, {
+    outboundService(request) {
+      assert.equal(new URL(request.url).hostname, 'shop.example.test');
+      return Response.json({ products: [], orders: [] });
+    },
+  });
+  await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed tax' });
+  const channel = await h.command('channel.save', { provider: 'stall', name: 'Shop', baseUrl: 'https://shop.example.test', warehouse: 'North', credentials: { accessToken: 'synthetic-channel-fixture' } });
+  const link = await h.command('channel.stallKey', { channelId: channel.id, version: channel.version, customerId: b.customer.id });
+  const orderPayload = { customerId: b.customer.id, warehouse: 'North', shipTo: { state: 'CA', country: 'US' }, lines: [{ itemId: b.item.id, quantity: '2', price: '10' }] };
+  const channelOrder = await h.command('order.create', orderPayload, { as: `pier_channel=${link.key}` });
+  assert.equal(channelOrder.routing.source, `channel:${channel.id}`);
+  const nativeOrder = await h.command('order.create', orderPayload);
+  const channelShipment = await h.command('dispatch.create', dispatch(channelOrder, 'Channel shipment', '1'));
+  const nativeShipment = await h.command('dispatch.create', dispatch(nativeOrder, 'Native shipment', '1'));
+  const state = await h.invariant();
+  assert.deepEqual(state.invoices.map(invoice => invoice.shipmentId), [nativeShipment.id]);
+  assert.deepEqual(state.invoiceShipmentReviews, []);
+  const response = await h.request('/api/pier/books/export.csv');
+  assert.equal(response.status, 200);
+  const invoices = (await response.text()).split('\r\n').filter(line => line.startsWith('"invoice"'));
+  assert.equal(invoices.length, 2, 'Books exports the channel invoice total and its single line');
+  const reference = id => `PIER-INV-${id.replaceAll('-', '').slice(0, 24)}`;
+  assert.ok(invoices.every(line => line.includes(reference(channelShipment.id))));
+});

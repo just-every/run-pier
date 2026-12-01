@@ -6,6 +6,7 @@ import { planSupplierBills } from './supplier-bills';
 import { planSupplierReturns } from './supplier-return-planning';
 import { planReturnBooks } from './return-planning';
 import { repairLandedCents } from '../landed-cost';
+import { invoicePolicy, usesChannelInvoicing } from '../invoices/draft';
 
 /** No silent rounding at the financial boundary. Source precision stays in evidence. */
 export function dollars(value: string): string {
@@ -81,7 +82,8 @@ export function planBooks(c: Context) {
       return { key: `late-cost:${bill.id}`, kind: 'journal', date: bill.createdAt.slice(0, 10), reference: ref('LATECOST', bill.id), total, lines };
     });
   }
-  const nativeInvoiceOrder = (order:Row) => c.s.invoices.some(i=>i.orderId===order.id) || c.s.salesPolicies.some(p=>p.kind==='invoicing'&&(p.orderId===order.id||!p.orderId&&p.customerId===order.customerId));
+  const nativeInvoiceOrder = (order: Row) => c.s.invoices.some(i => i.orderId === order.id)
+    || (!usesChannelInvoicing(order) && Boolean(invoicePolicy(c, order)));
   c.s.bookJobs=c.s.bookJobs.filter(job=>!(job.kind==='invoice'&&!job.attempted&&!job.remoteId&&c.s.orders.some(order=>order.id===job.sourceId&&nativeInvoiceOrder(order))));
   const ledger = valuationLedger(c.s,c.now);
   for (const shipment of c.s.shipments) {

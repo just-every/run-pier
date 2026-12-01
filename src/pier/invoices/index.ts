@@ -2,7 +2,8 @@ import { fail, fresh, get, requireRole, row, text, type Context, type Row } from
 import { currentTax } from '../tax-rules';
 import { amount } from '../money';
 import type { Bindings } from '../../auth.server';
-import { draftInvoice, invoicePolicy, noLegacyInvoice } from './draft';
+import { draftInvoice, invoiceTaxWarehouse, noLegacyInvoice, prepareShipmentInvoice, shipmentOrderDigest, shipmentSourceDigest, usesChannelInvoicing } from './draft';
+import { invoiceTerms } from './terms';
 import { creditCommands } from './credits';
 import { expireLinks, find, records, requireNoCollection } from './state';
 import { paymentCommands } from '../payments/commands';
@@ -10,10 +11,17 @@ export { nativeBalance, customerBalance, existingPayUrl } from './state';
 export { invoicePolicy } from './draft';
 
 function currentSource(c: Context, invoice: Row) {
-  const order = get(c.s, 'orders', invoice.orderId), source = invoice.shipmentId ? get(c.s, 'shipments', invoice.shipmentId) : order;
-  if (source.version !== invoice.sourceVersion || order.version !== invoice.sourceOrderVersion) fail('INVOICE_SOURCE_CHANGED', 'The source changed after this draft. Cancel it and prepare a new invoice.');
+  const order = get(c.s, 'orders', invoice.orderId);
+  const shipment = invoice.shipmentId ? get(c.s, 'shipments', invoice.shipmentId) : undefined;
+  const sameOrder = shipment && invoice.shipmentOrderDigest
+    ? shipmentOrderDigest(order, shipment) === invoice.shipmentOrderDigest && (order.salesRepId ?? null) === (invoice.salesRepId ?? null)
+    : order.version === invoice.sourceOrderVersion;
+  const sameSource = shipment && invoice.shipmentSourceDigest
+    ? shipmentSourceDigest(shipment) === invoice.shipmentSourceDigest
+    : (shipment ?? order).version === invoice.sourceVersion;
+  if (!sameSource || !sameOrder) fail('INVOICE_SOURCE_CHANGED', 'The source changed after this draft. Cancel it and prepare a new invoice.');
   noLegacyInvoice(c, order, invoice.shipmentId ?? undefined);
-  currentTax(c, invoice.tax, invoice.customerId, 'INVOICE_TAX_CHANGED', order.routing?.reserveWarehouses?.length>1?null:order.warehouse);
+  currentTax(c, invoice.tax, invoice.customerId, 'INVOICE_TAX_CHANGED', invoiceTaxWarehouse(order, invoice.shipmentSourceDigest ? shipment : undefined));
 }
 export async function invoices(c: Context, type: string, p: any, env?: Bindings): Promise<Row | undefined> {
   if (type.startsWith('payment.') || type === 'invoice.payLink') return paymentCommands(c, type, p, env!);
@@ -28,10 +36,19 @@ export async function invoices(c: Context, type: string, p: any, env?: Bindings)
     const old = c.s.salesPolicies.find(r => r.kind === 'invoicing' && (order ? r.orderId === order.id : r.customerId === customerId && !r.orderId));
     if (old) fresh(old, p.version);
     if (records(c.s, 'invoices').some(r => r.status !== 'voided' && r.status !== 'cancelled' && (order ? r.orderId === order.id : r.customerId === customerId))) fail('INVOICE_POLICY', 'Existing invoices retain their policy. Choose policy before invoicing this customer or order.');
-    const value = { kind: 'invoicing', orderId: order?.id ?? null, customerId, mode: p.mode, terms: p.terms ?? get(c.s, 'parties', customerId).paymentTerms ?? { kind: 'dueReceipt' }, approvedBy: c.actor.id, reason: text(p.reason) };
+    const terms = p.terms == null ? null : invoiceTerms(p.terms, c.now.slice(0, 10), 0n).terms;
+    const value = { kind: 'invoicing', orderId: order?.id ?? null, customerId, mode: p.mode, terms, approvedBy: c.actor.id, reason: text(p.reason) };
     return old ? Object.assign(old, value, { version: old.version + 1 }) : row(c, 'salesPolicies', value);
   }
   if (type === 'invoice.draft') return draftInvoice(c, p);
+  if (type === 'invoice.retryShipment') {
+    const review = get(c.s, 'invoiceShipmentReviews', p.reviewId);
+    fresh(review, p.version);
+    const shipment = get(c.s, 'shipments', review.shipmentId);
+    if (usesChannelInvoicing(get(c.s, 'orders', shipment.orderId))) fail('INVOICE_CHANNEL', 'This shipment follows its channel invoicing and payment process.');
+    return prepareShipmentInvoice(c, shipment)
+      ?? fail('INVOICE_POLICY', 'Enable shipment invoicing for this order before retrying.');
+  }
   const invoice = find(c.s, 'invoices', p.invoiceId); fresh(invoice, p.version);
   if (type === 'invoice.review') {
     if (invoice.status !== 'draft') fail('INVOICE_STATE', 'Only a draft invoice can be reviewed.');

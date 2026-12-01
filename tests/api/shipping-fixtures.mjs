@@ -1,9 +1,9 @@
 import { basics, buy, receive } from './harness.mjs';
 export const destination = { name: 'North Cafe', street1: '417 Montgomery Street', city: 'San Francisco', state: 'CA', zip: '94104', country: 'US' };
-export async function packedOrder(h, cartonCount = 1, stock, orderQuantity = String(cartonCount)) {
+export async function packedOrder(h, cartonCount = 1, stock, orderQuantity = String(cartonCount), shipTo) {
   const b = stock?.b ?? await basics(h);
   if (!stock) await receive(h, b, await buy(h, b, '4'), '4');
-  const order = await h.command('order.create', { customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: orderQuantity, price: '2' }] });
+  const order = await h.command('order.create', { customerId: b.customer.id, shipTo, lines: [{ itemId: b.item.id, quantity: orderQuantity, price: '2' }] });
   const picked = order.lines[0].reserved;
   const carrier = stock?.carrier ?? await h.command('carrier.save', { name: 'Parcel pickup', warehouse: 'North', dock: 'Dock A', cutoff: '16:00', timeZone: 'America/Chicago' });
   const wave = await h.command('wave.release', { carrierId: carrier.id, orderIds: [order.id] });

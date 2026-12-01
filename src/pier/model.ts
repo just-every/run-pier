@@ -74,6 +74,7 @@ export const collections = [
   "businessTemplates",
   "printMailEvents",
   "invoices",
+  "invoiceShipmentReviews",
   "invoiceCredits",
   "paymentConnections",
   "invoicePayLinks",
