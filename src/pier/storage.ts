@@ -227,7 +227,7 @@ export async function commit(
           m.createdAt,
         ),
     );
-  statements.push(...stockEvents(before, c.s, c.now).map(q => db.prepare(q.sql).bind(...q.params)));
+  statements.push(...stockEvents(before, c).map(q => db.prepare(q.sql).bind(...q.params ?? [])));
   // Assertion is a CHECK inside this same atomic D1 batch: zero admitted rows cannot leak dependent writes.
   statements.push(
     db

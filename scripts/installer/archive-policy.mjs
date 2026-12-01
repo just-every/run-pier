@@ -26,7 +26,11 @@ export function inactiveRecord(kind, record) {
   // An archive cannot establish whether its buyers unsubscribed after capture.
   // Keep that uncertainty separate from authentic unsubscribe and purchase facts.
   if (kind === 'channels' && r.tradeBuyers) r.tradeBuyers = r.tradeBuyers.map(buyer => ({ ...buyer, enabled: false, keyHash: null, followupConsent: null, followupRestoreFence: buyer.followupRestoreFence ?? 'post-archive-suppression-unknown', carts: buyer.carts.map(cart => ({ ...cart, status: buyer.suppressed ? 'suppressed' : cart.purchasedAt ? 'purchased' : 'restore-safety' })) }));
-  if (kind === 'webhookDeliveries' && ['queued','sending','blocked','uncertain','failed'].includes(r.status)) { r.status = 'restore-paused'; r.problem = 'Restored deliveries never resume. Review a fresh subscription.'; }
+  if (kind === 'webhookDeliveries' && ['queued','sending','blocked','uncertain','failed'].includes(r.status)) {
+    r.preRestoreOutcome ??= { status: r.status, problem: r.problem ?? null };
+    r.status = 'restore-paused';
+    r.problem = 'Restored deliveries never resume. Review a fresh subscription.';
+  }
   if (kind === 'correspondence') r.restorePaused = true;
   if (kind === 'invoicePayLinks') { r.status = 'revoked'; r.url = null; }
   if (kind === 'invoicePaymentSessions') { r.checkoutUrl = null; r.verificationUrl = null; }

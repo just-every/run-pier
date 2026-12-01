@@ -1,11 +1,17 @@
 import type { Bindings } from '../auth.server';
-import { decimal, fail, fresh, get, id, requireRole, row, text, type Actor, type Context, type Row, type State } from './model';
+import { decimal, fail, fresh, get, id, positions, requireRole, row, text, type Actor, type Context, type Row, type State } from './model';
 import { canonicalJson, sha256 } from './import-kit';
 import { seal, credentials } from './channels/secrets';
 import { authority, load } from './storage';
 import { beginProviderAttempt } from './provider-audit';
+import { emptyPosition, type StockChange, type StockPosition } from './stock-feed';
 
-export const webhookFields = ['status', 'lines'] as const;
+const webhookFields = {
+  'order.changed': ['status', 'lines'],
+  'stock.changed': ['quantity', 'reserved', 'held', 'available'],
+};
+type EventType = keyof typeof webhookFields;
+const subscriptionType = (subscription: Row): EventType => subscription.events?.[0] ?? 'order.changed';
 const secretId = (subscriptionId: string) => `webhook:${subscriptionId}`;
 
 function destination(value: unknown) {
@@ -21,19 +27,37 @@ function destination(value: unknown) {
     fail('WEBHOOK_DESTINATION', 'Use an exact public HTTPS destination without credentials, query or fragment.');
   return url.href;
 }
-function fields(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.length || value.length > webhookFields.length ||
-      new Set(value).size !== value.length || value.some(field => !webhookFields.includes(field)))
-    fail('WEBHOOK_SCOPE', 'Choose only order status and line quantities. Subscriber actions and other event families are unavailable.');
-  return webhookFields.filter(field => (value as string[]).includes(field));
+function fields(type: EventType, value: unknown): string[] {
+  const allowed = webhookFields[type];
+  if (!Array.isArray(value) || !value.length || value.length > allowed.length ||
+      new Set(value).size !== value.length || value.some(field => !allowed.includes(field)))
+    fail('WEBHOOK_SCOPE', 'Choose at least one permitted field for this event type.');
+  return allowed.filter(field => (value as string[]).includes(field));
 }
-function eventFor(order: Row, commandId: string, at: string) {
+function orderEvent(order: Row, commandId: string, at: string) {
   return { schema: 'pier-order-webhook-v1', id: sha256(`pier-order-event\0${commandId}\0${order.id}`), type: 'order.changed', occurredAt: at,
     source: { orderId: order.id, orderVersion: order.version, commandId, channelId: order.channelId ?? null, importId: order.importId ?? null },
     data: { status: order.lines.every((line: any) => decimal(line.dispatched) + decimal(line.cancelled) === decimal(line.quantity)) ? 'closed' : order.lines.some((line: any) => decimal(line.dispatched) > 0n) ? 'partly-shipped' : 'open', lines: order.lines.map((line: any) => ({ id: line.id, itemId: line.itemId, quantity: line.quantity, dispatched: line.dispatched, cancelled: line.cancelled })) } };
 }
-function projected(event: ReturnType<typeof eventFor>, selected: string[]) {
-  return { ...event, data: Object.fromEntries(selected.map(field => [field, event.data[field as keyof typeof event.data]])) };
+function stockEvent(position: StockPosition, item: Row, bin: Row, commandId: string, at: string, eventId: string, stateVersion: number) {
+  const { itemId, locationId, status, quantity, reserved, held, available } = position;
+  return { schema: 'pier-stock-webhook-v1', id: eventId, type: 'stock.changed', occurredAt: at,
+    source: { itemId, locationId, status, commandId, stateVersion },
+    data: { sku: item.sku, bin: bin.name, warehouse: bin.warehouse, unit: item.unit, quantity, reserved, held, available } };
+}
+function projected<T extends { data: Record<string, unknown> }>(event: T, selected: string[]) {
+  return { ...event, data: Object.fromEntries(selected.map(field => [field, event.data[field]])) };
+}
+function projectStock(event: ReturnType<typeof stockEvent>, selected: string[]) {
+  return projected(event, ['sku', 'bin', 'warehouse', 'unit', ...selected]);
+}
+function stockPreview(s: State, sample: { itemId: string; locationId: string; status: string }, commandId: string, at: string) {
+  const item = get(s, 'items', sample.itemId), bin = get(s, 'locations', sample.locationId);
+  if (bin.kind !== 'bin' || !['sellable', 'quarantine'].includes(sample.status))
+    fail('WEBHOOK_STOCK', 'Choose a physical bin and a sellable or quarantine stock status.');
+  const position = positions(s).find(p => p.itemId === item.id && p.locationId === bin.id && p.status === sample.status)
+    ?? emptyPosition(item.id, bin.id, sample.status);
+  return stockEvent(position, item, bin, commandId, at, commandId, s.version);
 }
 function currentSubscription(c: Context, p: any) {
   const subscription = get(c.s, 'webhookSubscriptions', p.subscriptionId);
@@ -42,23 +66,35 @@ function currentSubscription(c: Context, p: any) {
 }
 function active(subscription: Row) { return subscription.enabled && subscription.approvedBy && !subscription.restorePaused; }
 
+function stopQueuedDeliveries(s: State, subscriptionId: string, status: 'superseded' | 'revoked', problem: string) {
+  for (const delivery of s.webhookDeliveries) {
+    if (delivery.subscriptionId !== subscriptionId || delivery.status !== 'queued') continue;
+    Object.assign(delivery, { status, problem, version: delivery.version + 1 });
+  }
+}
+
 export async function webhooks(c: Context, type: string, p: any, env: Bindings) {
   if (!type.startsWith('webhook.') || type === 'webhook.process') return;
   requireRole(c, []);
   if (type === 'webhook.save') {
-    if (p.events !== undefined && canonicalJson(p.events) !== canonicalJson(['order.changed']) ||
-        Object.keys(p).some(key => !['subscriptionId','version','name','destination','fields','events','secret'].includes(key)))
-      fail('WEBHOOK_SCOPE', 'This connection permits order events only, with no subscriber actions or service credentials.');
-    const selected = fields(p.fields), target = destination(p.destination);
+    if (Object.keys(p).some(key => !['subscriptionId','version','name','destination','fields','events','secret'].includes(key)))
+      fail('WEBHOOK_SCOPE', 'This connection permits outbound notifications only.');
     const subscription = p.subscriptionId ? currentSubscription(c, p) : row(c, 'webhookSubscriptions', {});
+    const events = p.events === undefined ? [subscriptionType(subscription)] : p.events;
+    if (!Array.isArray(events) || events.length !== 1 || typeof events[0] !== 'string' || !Object.hasOwn(webhookFields, events[0]))
+      fail('WEBHOOK_SCOPE', 'Choose one event type: order changes or stock changes.');
+    const selected = fields(events[0] as EventType, p.fields), target = destination(p.destination);
     const secret = text(p.secret, 'Signing secret');
     if (secret.length < 32 || secret.length > 256 || !/^[\x21-\x7e]+$/.test(secret)) fail('WEBHOOK_SECRET', 'Use a private signing secret of 32 to 256 printable characters.');
     const fingerprint = sha256(secret);
-    Object.assign(subscription, { name: text(p.name, 'Subscription name'), destination: target, fields: selected, events: ['order.changed'],
+    if ((subscription.revokedAt || subscription.restorePaused) && fingerprint === subscription.secretFingerprint)
+      fail('WEBHOOK_SECRET', 'Use a new signing secret after revocation or restore.');
+    Object.assign(subscription, { name: text(p.name, 'Subscription name'), destination: target, fields: selected, events,
       scopeVersion: (subscription.scopeVersion ?? 0) + 1, secretVersion: (subscription.secretVersion ?? 0) + 1,
-      secretFingerprint: fingerprint, enabled: false, approvedBy: null, preview: null, restorePaused: false });
+      secretFingerprint: fingerprint, enabled: false, approvedBy: null, preview: null, restorePaused: false, revokedAt: null });
     subscription.version++;
     c.channelSecrets = [{ channelId: secretId(subscription.id), secret: await seal(env, secretId(subscription.id), { signingSecret: secret }) }];
+    if (p.subscriptionId) stopQueuedDeliveries(c.s, subscription.id, 'superseded', 'Subscription scope replaced before transmission.');
     return subscription;
   }
   if (type === 'webhook.recover') {
@@ -67,7 +103,7 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
     if (p.confirm !== true || !['receiver-confirmed-accepted','receiver-confirmed-not-accepted'].includes(p.resolution))
       fail('WEBHOOK_RECOVERY', 'Check this event identity at the receiver, record its outcome and explicitly confirm recovery.');
     const reason = text(p.reason, 'Receiver reconciliation evidence');
-    if (get(c.s, 'orders', delivery.orderId).privacyErasedAt) fail('WEBHOOK_ERASURE', 'Erased source work cannot be recovered or sent.');
+    if (delivery.orderId && get(c.s, 'orders', delivery.orderId).privacyErasedAt) fail('WEBHOOK_ERASURE', 'Erased source work cannot be recovered or sent.');
     const subscription = get(c.s, 'webhookSubscriptions', delivery.subscriptionId);
     if (!active(subscription) || subscription.scopeVersion !== delivery.scopeVersion || subscription.approvedBy !== c.actor.id)
       fail('WEBHOOK_REVOKED', 'The exact subscription must still be approved by you. Revoked scope cannot be recovered.');
@@ -78,22 +114,36 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
   }
   if (!['webhook.preview','webhook.approve','webhook.rotate','webhook.revoke'].includes(type)) fail('WEBHOOK_SCOPE', 'This connection has no subscriber action door.');
   const subscription = currentSubscription(c, p);
+  const eventType = subscriptionType(subscription);
   if (subscription.restorePaused && type !== 'webhook.revoke') fail('WEBHOOK_RESTORE', 'Save fresh scope and a fresh secret after restore before approving delivery.');
+  if (subscription.revokedAt && type !== 'webhook.revoke') fail('WEBHOOK_REVOKED', 'Save a fresh signing secret before approving this revoked subscription.');
   if (type === 'webhook.preview') {
-    const order = get(c.s, 'orders', p.orderId);
-    if (order.documentType === 'quote' && !order.acceptedAt) fail('WEBHOOK_ORDER', 'Choose an accepted sales order.');
-    subscription.preview = { destination: subscription.destination, fields: subscription.fields, scopeVersion: subscription.scopeVersion,
-      payload: projected(eventFor(order, c.commandId, c.now), subscription.fields), orderId: order.id, orderVersion: order.version };
+    const scope = { destination: subscription.destination, fields: subscription.fields, scopeVersion: subscription.scopeVersion };
+    if (eventType === 'stock.changed') {
+      const event = stockPreview(c.s, p, c.commandId, c.now);
+      subscription.preview = { ...scope, payload: projectStock(event, subscription.fields) };
+    } else {
+      const order = get(c.s, 'orders', p.orderId);
+      if (order.documentType === 'quote' && !order.acceptedAt) fail('WEBHOOK_ORDER', 'Choose an accepted sales order.');
+      subscription.preview = { ...scope, payload: projected(orderEvent(order, c.commandId, c.now), subscription.fields), orderId: order.id, orderVersion: order.version };
+    }
     subscription.preview.digest = sha256(canonicalJson(subscription.preview));
     subscription.version++;
     return subscription;
   }
   if (type === 'webhook.approve') {
-    if (p.confirm !== true || !subscription.preview || p.previewDigest !== subscription.preview.digest ||
+    if (p.confirm !== true || !subscription.preview || subscription.preview.scopeVersion !== subscription.scopeVersion || p.previewDigest !== subscription.preview.digest ||
         p.destination !== subscription.destination || canonicalJson(p.fields) !== canonicalJson(subscription.fields))
       fail('WEBHOOK_APPROVAL', 'Review the exact destination, fields and payload, then explicitly approve them.');
-    const order = get(c.s, 'orders', subscription.preview.orderId);
-    fresh(order, subscription.preview.orderVersion);
+    if (eventType === 'stock.changed') {
+      const { source, occurredAt, data } = subscription.preview.payload;
+      const current = projectStock(stockPreview(c.s, source, source.commandId, occurredAt), subscription.fields);
+      if (canonicalJson(current.data) !== canonicalJson(data))
+        fail('WEBHOOK_APPROVAL', 'The stock position changed. Preview the current payload before approving.');
+    } else {
+      const order = get(c.s, 'orders', subscription.preview.orderId);
+      fresh(order, subscription.preview.orderVersion);
+    }
     subscription.enabled = true; subscription.approvedBy = c.actor.id; subscription.approvedAt = c.now; subscription.approvedNativeVersion = c.actor.operatorVersion; subscription.approvedPermissionVersion = c.actor.permissionVersion ?? 0; subscription.restorePaused = false;
   }
   if (type === 'webhook.rotate') {
@@ -107,9 +157,7 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
   if (type === 'webhook.revoke') {
     subscription.enabled = false; subscription.approvedBy = null; subscription.revokedAt = c.now; subscription.scopeVersion++;
     c.privacyStatements = [...(c.privacyStatements ?? []), env.DB.prepare('DELETE FROM pier_channel_secrets WHERE channel_id=?').bind(secretId(subscription.id))];
-    for (const delivery of c.s.webhookDeliveries.filter(delivery => delivery.subscriptionId === subscription.id && delivery.status === 'queued')) {
-      delivery.status = 'revoked'; delivery.problem = 'Subscription revoked before transmission.'; delivery.version++;
-    }
+    stopQueuedDeliveries(c.s, subscription.id, 'revoked', 'Subscription revoked before transmission.');
   }
   subscription.version++;
   return subscription;
@@ -117,18 +165,45 @@ export async function webhooks(c: Context, type: string, p: any, env: Bindings) 
 
 /** Called inside ordinary atomic admission, before its record diff is built. */
 export function captureOrderWebhooks(c: Context, before: State) {
-  const subscriptions = c.s.webhookSubscriptions.filter(active);
+  const subscriptions = c.s.webhookSubscriptions.filter(s => active(s) && subscriptionType(s) === 'order.changed');
   if (!subscriptions.length) return;
   const old = new Map(before.orders.map(order => [order.id, canonicalJson(order)]));
   for (const order of c.s.orders) {
     if (order.privacyErasedAt || order.documentType === 'quote' && !order.acceptedAt || old.get(order.id) === canonicalJson(order)) continue;
-    const event = eventFor(order, c.commandId, c.now);
+    const event = orderEvent(order, c.commandId, c.now);
     c.s.webhookEvents.push({ ...event, version: 1 });
-    for (const subscription of subscriptions) c.s.webhookDeliveries.push({ id: sha256(`${event.id}\0${subscription.id}\0${subscription.scopeVersion}`), version: 1,
-      subscriptionId: subscription.id, scopeVersion: subscription.scopeVersion, destination: subscription.destination,
-      eventId: event.id, orderId: order.id, orderVersion: order.version, createdAt: c.now, status: 'queued', attempts: [], reviews: [],
-      body: canonicalJson(projected(event, subscription.fields)), fields: subscription.fields });
+    for (const subscription of subscriptions) c.s.webhookDeliveries.push({
+      ...queuedDelivery(subscription, projected(event, subscription.fields), c.now),
+      orderId: order.id, orderVersion: order.version,
+    });
   }
+}
+
+function queuedDelivery(subscription: Row, event: { id: string }, at: string): Row {
+  return { id: sha256(`${event.id}\0${subscription.id}\0${subscription.scopeVersion}`), version: 1,
+    subscriptionId: subscription.id, scopeVersion: subscription.scopeVersion, destination: subscription.destination,
+    eventId: event.id, createdAt: at, status: 'queued', attempts: [], reviews: [],
+    body: canonicalJson(event), fields: subscription.fields };
+}
+
+export function stockWebhookRecords(c: Context, before: State, changes: StockChange[]) {
+  const subscriptions = c.s.webhookSubscriptions.filter(s => active(s) && subscriptionType(s) === 'stock.changed');
+  const records: { kind: string; data: Row }[] = [];
+  if (!subscriptions.length) return records;
+  // Undo can remove a SKU or a bin. Retain its previous label on the zero.
+  const items = new Map([...before.items, ...c.s.items].map(item => [item.id, item]));
+  const locations = new Map([...before.locations, ...c.s.locations].map(location => [location.id, location]));
+  for (const change of changes) {
+    const item = items.get(change.itemId), bin = locations.get(change.locationId);
+    if (!item || bin?.kind !== 'bin') continue;
+    const event = stockEvent(change.data, item, bin, c.commandId, change.at, change.id, before.version + 1);
+    records.push({ kind: 'webhookEvents', data: { ...event, version: 1 } });
+    for (const subscription of subscriptions) records.push({ kind: 'webhookDeliveries', data: {
+      ...queuedDelivery(subscription, projectStock(event, subscription.fields), change.at), eventType: event.type,
+      itemId: item.id, locationId: bin.id,
+    } });
+  }
+  return records;
 }
 
 function ownerGate(subscription: Row) {
@@ -146,9 +221,9 @@ async function replaceDelivery(env: Bindings, previous: Row, next: Row, gate?: {
   ]);
   return result[0].meta.changes ? updated : null;
 }
-export async function deliverOrderWebhooks(env: Bindings, actor?: Actor) {
+export async function deliverWebhooks(env: Bindings, actor?: Actor) {
   if (actor) {
-    if (actor.role !== 'owner') fail('FORBIDDEN', 'Only an owner can process order webhooks.');
+    if (actor.role !== 'owner') fail('FORBIDDEN', 'Only an owner can process outbound webhooks.');
     const gate = authority(actor);
     if (!(await env.DB.prepare(`SELECT (${gate.sql}) AS ok`).bind(...gate.params).first<any>())?.ok) fail('AUTH', 'Current owner session required.');
   }
@@ -159,7 +234,8 @@ export async function deliverOrderWebhooks(env: Bindings, actor?: Actor) {
     const subscription = state.webhookSubscriptions.find(row => row.id === delivery.subscriptionId);
     let key: string;
     try {
-      if (!subscription || !active(subscription) || state.orders.find(order => order.id === delivery.orderId)?.privacyErasedAt || typeof delivery.body !== 'string' || subscription.scopeVersion !== delivery.scopeVersion ||
+      if (!subscription || !active(subscription) || subscriptionType(subscription) !== (delivery.eventType ?? 'order.changed') ||
+          state.orders.find(order => order.id === delivery.orderId)?.privacyErasedAt || typeof delivery.body !== 'string' || subscription.scopeVersion !== delivery.scopeVersion ||
           subscription.destination !== delivery.destination || canonicalJson(subscription.fields) !== canonicalJson(delivery.fields)) throw new Error();
       destination(subscription.destination);
       key = (await credentials(env, secretId(subscription.id))).signingSecret;
@@ -181,9 +257,9 @@ export async function deliverOrderWebhooks(env: Bindings, actor?: Actor) {
     let finish: Awaited<ReturnType<typeof beginProviderAttempt>>;
     try {
       finish = await beginProviderAttempt(env.DB, { actor: { id: subscription!.approvedBy, name: 'Approved webhook owner', role: 'owner', sessionId: '', operatorVersion: subscription!.approvedNativeVersion, permissionVersion: subscription!.approvedPermissionVersion },
-        commandId: attemptId, connectorId: subscription!.id, operation: 'orderWebhook', direction: 'outbound', state,
+        commandId: attemptId, connectorId: subscription!.id, operation: delivery.eventType === 'stock.changed' ? 'stockWebhook' : 'orderWebhook', direction: 'outbound', state,
         sources: [{ collection: 'webhookSubscriptions', row: subscription! }, { collection: 'webhookDeliveries', row: claimed }],
-        documentIds: [delivery.orderId], requestId: delivery.eventId, providerAttemptId: attemptId,
+        documentIds: delivery.orderId ? [delivery.orderId] : [], itemIds: delivery.itemId ? [delivery.itemId] : [], requestId: delivery.eventId, providerAttemptId: attemptId,
         approval: { actorId: subscription!.approvedBy, documentId: subscription!.id, version: subscription!.version, policyVersion: subscription!.scopeVersion } }, gate);
     } catch {
       await replaceDelivery(env, claimed, { ...claimed, status: 'blocked', problem: 'Current owner or exact subscription authority changed before transmission.' }); continue;

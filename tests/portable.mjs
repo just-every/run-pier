@@ -14,6 +14,7 @@ import { inactiveRecord, inactiveValue } from "../scripts/installer/archive-poli
 import { documentOriginal } from "./api/document-original.mjs";
 import { packedOrder } from "./api/shipping-fixtures.mjs";
 import { createHash, randomUUID } from "node:crypto";
+import { signingSecret as stockSigningSecret } from './api/webhook-fixture.mjs';
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "pier-portable-")),
   children = new Set();
@@ -429,6 +430,13 @@ try {
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
   await running.cmd('order.reserve', { orderId: order.id });
+  let stockWebhook = await running.cmd('webhook.save', { name: 'Portable stock receiver', destination: 'https://receiver.example.com/stock', events: ['stock.changed'], fields: ['quantity'], secret: stockSigningSecret });
+  stockWebhook = await running.cmd('webhook.preview', { subscriptionId: stockWebhook.id, version: stockWebhook.version, itemId: item.id, locationId: location.id, status: 'sellable' });
+  stockWebhook = await running.cmd('webhook.approve', { subscriptionId: stockWebhook.id, version: stockWebhook.version, destination: stockWebhook.destination, fields: stockWebhook.fields, previewDigest: stockWebhook.preview.digest, confirm: true });
+  await running.cmd('receipt.create', {
+    poId: po.id, supplierReference: 'Second source receipt',
+    lines: [{ poLineId: po.lines[0].id, locationId: location.id, quantity: '0.05', cost: '0.1' }],
+  });
   const capturedCount = await running.cmd('count.capture', { locationId: location.id });
   const reviewedCount = await running.cmd('count.record', { countId: capturedCount.id, version: capturedCount.version, lines: capturedCount.lines, reason: 'Matching physical inventory before export' });
   await running.cmd('count.approve', { countId: reviewedCount.id, version: reviewedCount.version });
@@ -456,7 +464,7 @@ try {
   await command(source, ["export", "--output", archive]);
   const corrupt = join(parent, 'corrupt.rer');
   const archiveBytes = await readFile(archive);
-  for (const secret of ['synthetic-pier-2','synthetic-pier-3','synthetic-pier-4','synthetic-pier-5','synthetic-pier-7','synthetic-pier-19-private-signing-material', ...oldSession.split(';').map(part=>part.trim().slice(part.indexOf('=')+1))])
+  for (const secret of ['synthetic-pier-2','synthetic-pier-3','synthetic-pier-4','synthetic-pier-5','synthetic-pier-7','synthetic-pier-19-private-signing-material', stockSigningSecret, ...oldSession.split(';').map(part=>part.trim().slice(part.indexOf('=')+1))])
     assert.ok(!archiveBytes.includes(Buffer.from(secret)), 'installation archive excludes active credential/session material');
   const corruptBytes = Buffer.from(archiveBytes); corruptBytes[Math.floor(corruptBytes.length / 2)] ^= 1;
   await writeFile(corrupt, corruptBytes);
@@ -516,13 +524,25 @@ try {
     before.commands.map(command => ({ ...command, result: inactiveValue(command.result) })),
     "durable command outcomes survived restore without active provider links",
   );
-  assert.equal(before.webhookDeliveries.length, 1, 'source retains a queued signed notification');
-  assert.equal(before.webhookDeliveries[0].status, 'queued');
-  assert.equal(after.webhookSubscriptions[0].enabled, false, 'restore pauses prior webhook approval');
-  assert.equal(after.webhookSubscriptions[0].restorePaused, true);
-  assert.equal(after.webhookDeliveries[0].status, 'restore-paused', 'restore cannot resume a queued notification');
+  assert.equal(before.webhookDeliveries.length, 2, 'source retains queued order and stock notifications');
+  for (const subscription of [orderWebhook, stockWebhook]) {
+    const delivery = before.webhookDeliveries.find(row => row.subscriptionId === subscription.id);
+    const restored = after.webhookDeliveries.find(row => row.id === delivery.id);
+    const restoredSubscription = after.webhookSubscriptions.find(row => row.id === subscription.id);
+    assert.equal(delivery.status, 'queued');
+    assert.equal(restoredSubscription.enabled, false, 'restore pauses prior webhook approval');
+    assert.equal(restoredSubscription.restorePaused, true);
+    assert.equal(restored.status, 'restore-paused', 'restore cannot resume a queued notification');
+    assert.deepEqual(restored.preRestoreOutcome, { status: 'queued', problem: null });
+    assert.equal(restored.body, delivery.body);
+  }
+  const stockDelivery = after.webhookDeliveries.find(row => row.subscriptionId === stockWebhook.id);
+  const stockEvent = JSON.parse(stockDelivery.body);
+  assert.equal(stockEvent.type, 'stock.changed');
+  assert.deepEqual(stockEvent.data, { sku: 'PORTABLE', bin: 'A1', warehouse: 'Main', unit: 'each', quantity: '0.15' });
+  assert.equal(after.webhookEvents.find(row => row.id === stockEvent.id).source.locationId, location.id);
   await running.cmd('webhook.process', {});
-  assert.equal((await (await running.request('/api/pier/export')).json()).webhookDeliveries[0].status, 'restore-paused');
+  assert.deepEqual((await (await running.request('/api/pier/export')).json()).webhookDeliveries, after.webhookDeliveries);
   // Every current and future business collection is compared, including source
   // bytes and valuation/approval histories; only declared authority is paused.
   for (const [field, rows] of Object.entries(before)) {
@@ -602,7 +622,7 @@ try {
       {
         poLineId: po.lines[0].id,
         locationId: location.id,
-        quantity: "0.2",
+        quantity: "0.15",
         cost: "0.1",
       },
     ],

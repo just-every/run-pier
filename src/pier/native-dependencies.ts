@@ -65,6 +65,11 @@ export function importRecordDependencies(state: State, batch: Row) {
         // do not consume stock or create a financial obligation; keep them
         // with the import originals when an otherwise unused cutover is undone.
         if (kind === "bookJobs" && ["item", "valuation"].includes(record.kind)) return [];
+        // Stock notifications and their samples are position snapshots. Undo
+        // retains them and publishes the new position under the same bin key.
+        if ((kind === "webhookEvents" && record.type === "stock.changed") ||
+            (kind === "webhookDeliveries" && record.eventType === "stock.changed") ||
+            (kind === "webhookSubscriptions" && record.events?.[0] === "stock.changed")) return [];
         if (restored.has(`${kind}:${record.id}`)) return [];
         const ids = [...references(record)];
         const ownerType=kind==='items'?'item':kind==='orders'?'order':kind==='parties'?record.kind:null;

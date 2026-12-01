@@ -1,29 +1,39 @@
-import { positions, Problem, type Actor, type State } from './model';
+import { positions, Problem, type Actor, type Context, type State } from './model';
 import { physicalState } from './permissions';
 import { authority } from './storage';
+import { stockWebhookRecords } from './outbound-webhooks';
+import { writeGraphRecords } from './native-graph-sql';
+
+export type StockPosition = ReturnType<typeof positions>[number];
+export type StockChange = { id: string; itemId: string; locationId: string; at: string; data: StockPosition };
 
 // Committed absolute positions let a consumer upsert by stable event identity.
 // Missing positions become explicit zeroes, including reviewed import undo.
-function eventInsert(events: any[], baseline = false) {
-  return {sql:`INSERT INTO pier_stock_events(id,item_id,location_id,at,data) SELECT json_extract(value,'$.id'),json_extract(value,'$.itemId'),json_extract(value,'$.locationId'),json_extract(value,'$.at'),json_extract(value,'$.data') FROM json_each(?) ${baseline ? 'WHERE NOT EXISTS(SELECT 1 FROM pier_stock_feed_bootstrap)' : ''} ORDER BY CAST(key AS INTEGER)`,params:[JSON.stringify(events)]};
+function eventInsert(events: StockChange[], baseline = false) {
+  return {sql:`INSERT INTO pier_stock_events(id,item_id,location_id,at,data) SELECT json_extract(value,'$.id'),json_extract(value,'$.itemId'),json_extract(value,'$.locationId'),json_extract(value,'$.at'),json_extract(value,'$.data') FROM json_each(?) ${baseline ? 'WHERE NOT EXISTS(SELECT 1 FROM pier_stock_feed_bootstrap)' : ''} ORDER BY CAST(key AS INTEGER)`,params:[JSON.stringify(events.map(change => ({ ...change, data: JSON.stringify(change.data) })))]};
 }
-const event = (data: any, at: string) => ({id:crypto.randomUUID(),itemId:data.itemId,locationId:data.locationId,at,data:JSON.stringify(data)});
+const event = (data: StockPosition, at: string): StockChange => ({id:crypto.randomUUID(),itemId:data.itemId,locationId:data.locationId,at,data});
 export function stockBootstrap(state: State, at: string) {
   return [eventInsert(positions(state).map(p=>event(p,at)),true),
     {sql:'INSERT INTO pier_stock_feed_bootstrap(id) VALUES(1) ON CONFLICT(id) DO NOTHING',params:[]},
   ];
 }
-export function stockEvents(before: State, after: State, at: string) {
+export function emptyPosition(itemId: string, locationId: string, status: string): StockPosition {
+  return {itemId,locationId,status,quantity:'0',reserved:'0',held:'0',available:'0',expiredOrBlocked:'0',traceUnavailable:'0'};
+}
+export function stockEvents(before: State, c: Context) {
   const index = (s: State) => new Map(positions(s).map(p => [JSON.stringify([p.itemId,p.locationId,p.status]), p]));
-  const old = index(before), next = index(after);
+  const old = index(before), next = index(c.s);
   const changes = [...new Set([...old.keys(), ...next.keys()])].sort().flatMap(key => {
     const a = old.get(key), b = next.get(key);
     if (JSON.stringify(a) === JSON.stringify(b)) return [];
     const [itemId,locationId,status] = JSON.parse(key);
-    const data = b ?? {itemId,locationId,status,quantity:'0',reserved:'0',held:'0',available:'0',expiredOrBlocked:'0',traceUnavailable:'0'};
-    return [event(data,at)];
+    return [event(b ?? emptyPosition(itemId,locationId,status),c.now)];
   });
-  return [...stockBootstrap(before,at), ...(changes.length ? [eventInsert(changes)] : [])];
+  if (!changes.length) return stockBootstrap(before,c.now);
+  // The feed and outbound queue use the same position identities and commit
+  // in the same D1 batch as the stock change and durable command result.
+  return [...stockBootstrap(before,c.now), eventInsert(changes), ...writeGraphRecords(stockWebhookRecords(c,before,changes))];
 }
 const checkpointError = () => { throw new Problem('CHECKPOINT','Checkpoint is stale, foreign or not acknowledged.',null,409); };
 export async function stockFeed(request: Request, db: D1Database, actor: Actor, state: State): Promise<Response> {

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 export const signingSecret = 'synthetic-pier-1-private-signing-material';
 export const rotatedSecret = 'synthetic-pier-2-private-signing-material';
-export function receiver() {
+export function receiver(path = '/orders') {
   const requests = [];
   let outcome = 'accepted';
   return { requests, set outcome(value) { outcome = value; },
     async outboundService(request) {
-      assert.equal(request.url, 'https://receiver.example.com/orders');
+      assert.equal(request.url, 'https://receiver.example.com' + path);
       const body = await request.text();
       requests.push({ body, headers: Object.fromEntries(request.headers) });
       if (outcome === 'lost') return Response.error();

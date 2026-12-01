@@ -1,5 +1,5 @@
 import { supplierSubstitutes, substituteActors, supplierSubstituteView, substituteSource } from './supplier-substitutes';
-import { webhooks, deliverOrderWebhooks, captureOrderWebhooks } from './outbound-webhooks';
+import { webhooks, deliverWebhooks, captureOrderWebhooks } from './outbound-webhooks';
 import { preparationScoped, preparationView } from './preparation-scope';
 import { requireAssurance } from '../strong-auth/assurance';
 import { trade, tradeResponse } from './trade';
@@ -728,7 +728,7 @@ export async function pierResponse(
     }
     if (type === "dispatch.delivered")
       fail("COMMAND", "Pier records mail delivery itself.");
-    if (type === 'webhook.process') return reply({ ok: true, result: await deliverOrderWebhooks(env, actor), version: (await load(env.DB)).version });
+    if (type === 'webhook.process') return reply({ ok: true, result: await deliverWebhooks(env, actor), version: (await load(env.DB)).version });
     if (type === 'mail.process') {
       if (!['owner','buyer','operator'].includes(actor.role)) throw new Problem('FORBIDDEN','Your current role cannot send approved correspondence.',null,403);
       return reply({ ok: true, result: await deliverCorrespondence(env), version: (await load(env.DB)).version });

@@ -66,7 +66,7 @@ function commandSQL(
   }
   const event = auditEvent(auditContext, before, result.status === 'undone' ? 'import.undo' : 'import.commit', { batchId: result.id }, result);
   return [
-    ...stockEvents(before, auditContext.s, c.now),
+    ...stockEvents(before, auditContext),
     sql('INSERT INTO pier_audit(id,at,actor_id,command_id,event_type,outcome,data) VALUES(?,?,?,?,?,?,?)', event.id, event.at, event.actorId, event.commandId, event.type, event.outcome, JSON.stringify(event)),
     sql(
       `INSERT INTO pier_guard VALUES(?,CASE WHEN (${a.sql}) AND (SELECT version FROM pier_meta WHERE id=1)=? THEN 1 ELSE 0 END)`,

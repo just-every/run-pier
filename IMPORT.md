@@ -96,7 +96,7 @@ Before downstream work depends on the import, undo may restore the exact prior n
 
 The synthetic CSV fixtures in `tests/api/security-import.test.mjs` are authored examples of Pier's native CSV contract. They exercise Pier-shaped inputs; they are not exports from Zoho, inFlow, Cin7 or another provider and do not verify a provider mapping. Never commit an owner's real export or personal/customer data as a fixture. Production acceptance of a provider mapping requires an actual authorized owner export and independent reconciliation, with unsupported objects and fields accounted for explicitly. The synthetic documented-layout adapter fixtures and their narrower local evidence are listed in [docs/move-in.md](docs/move-in.md).
 
-The full `rer export` archive is the installation backup and restore contract. This CSV path is a reviewed business-data cutover, not a substitute for that archive. Keep the former system read-only after cutover and reconcile post-cutover changes before any separate exit import.
+The full `rer export` archive preserves webhook subscriptions, event payloads and delivery history. Restored subscriptions and pending deliveries pause. The native CSV kit excludes webhook settings and history. Keep the former system read-only after cutover and reconcile post-cutover changes before any separate exit import.
 
 For an approved supplier short shipment, native CSV exports the remaining quantities, USD unit prices and dates of the open original and follow-on commitments as separate purchase orders. It omits the receiving warehouse, original 856 and digest, promise comparison, approval and the link between the two orders. Use the full archive to restore those fields and their history.
 
