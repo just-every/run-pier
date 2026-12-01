@@ -70,6 +70,12 @@ The Transfers screen exposes policies, planning, approval and physical confirmat
 
 Owners may add `permissions: {warehouses: ["North"], locationIds: []}` to `role.set`. A nonempty location list narrows the listed warehouses; an empty warehouse list grants no physical positions. The conservative scoped door currently supports physical stock reads, `GET /api/pier/scope-export` and count commands only. It excludes costs, prices, parties, commercial documents, connections, other operators and command results. Other private read/export/command doors refuse scoped actors. Omit `permissions` to retain the existing global role behavior. The current role-record version is fenced inside atomic admission: changing a grant while retaining the same role revokes the prepared operation. Invites do not carry a grant; restored role rows are viewer evidence until a fresh owner grants access. Broader scoped warehouse workflows and fine roles remain ADMIN-001 gaps.
 
+### Named customer grants
+
+An owner can send `role.set` with `{operatorId, role: "sales", customerGrant: {customerIds: ["customer-id"]}}`. Choose existing customer IDs. The grant takes the place of wider Sales access and cannot be combined with a warehouse grant. Send an empty `customerIds` list to revoke all customer access. Omitting the grant preserves an existing named scope when saving the Sales role.
+
+For a scoped sales operator, `GET /api/pier/state` has `customerScoped: true`. Its `parties` contain the assigned customers’ names, contacts and payment terms. The `orders` and `shipments` arrays contain their linked history, with item descriptions in `items`. The response is uncached and checks the current role revision before returning. Other private Pier reads, commands and command-result recovery return HTTP 403 with `CUSTOMER_SCOPE`.
+
 ### Retention and attachment erasure
 
 `GET /api/pier/privacy` is owner-only and lists retention reviews, legal/accounting holds and value-free completion receipts. `GET /api/pier/privacy?kind=attachment&subjectId=ID` previews local original/extraction/raw-inbox counts and holds, with a current `planHash`. Customer/supplier/operator previews are inspection-only and explicitly cannot erase those subjects yet.

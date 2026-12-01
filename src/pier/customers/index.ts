@@ -28,7 +28,7 @@ export function customerSalesState(s: State, actor: Actor) {
       lines: order.lines.map((line: Row) => pickFields(line, ['itemId', 'quantity', 'dispatched', 'cancelled'])),
     }));
   const orderIds = new Set(orders.map(order => order.id));
-  const shipments = s.shipments.filter(shipment => orderIds.has(shipment.orderId)).map(shipment => ({
+  const shipments: Row[] = s.shipments.filter(shipment => orderIds.has(shipment.orderId)).map(shipment => ({
     ...pickFields(shipment, ['orderId', 'reference']),
     lines: shipment.lines.map((line: Row) => pickFields(line, ['orderLineId', 'itemId', 'quantity'])),
   }));

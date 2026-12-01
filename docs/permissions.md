@@ -10,6 +10,7 @@ the atomic admission that writes stock, documents, audit and a successful result
 | Owner | Complete business records, originals, typed fields, financial views and exports | Current owner commands and explicit provider approvals |
 | Purchasing | Physical stock, supplier identities and purchasing cost evidence | Purchase preparation and exact human approval, subject to owner spend routing |
 | Sales and Sales operations | Physical stock, basic customer identities, sales orders and customer prices | Native sales orders and quotes, subject to exact quote approval |
+| Sales with a named customer grant | Contacts, payment terms, orders and shipments for assigned customers | Read only |
 | Warehouse | Physical stock and operational receipt, pick, pack and dispatch records | Existing warehouse commands; an explicit physical grant narrows the operations below |
 | Finance | Physical stock | No new financial authority; receivables remain owner-only |
 | Viewer | Physical stock | No stock or commercial mutation |
@@ -46,12 +47,19 @@ owner door. Removing a grant denies the next read, action, document download and
 recovered result. Refused admission writes no partial task, stock or successful
 command result.
 
-The adopted commercial default awaits ct approval: customer profiles, contacts,
-addresses, terms, representatives, receivables, financial exports, arbitrary
-typed-field content and field-bearing retained documents remain owner-only.
-Wider explicit sales and accountant delegation remains an ADMIN-001 gap. SEC-002
-inherits that gap. DATA-001 and DATA-002 preserve the existing archive and custody
-obligations; new connector, model and document doors inherit the same current
-authority and explicit egress requirements before shipping.
+To grant named customer access, open Activity → Operator roles, choose the
+operator and select Sales. Enable **Limit sales access to named customers**,
+check the customers by name, and save. The rep opens **Customers** to read
+their contacts, payment terms and order and shipment history. Clearing all
+selections and saving revokes the grant on the next request. An open Customers
+screen refreshes automatically while the operator stays signed in.
+
+The grant covers a finite set of fields for those customers. Customer
+addresses, receivables, sales prices, costs, private documents and typed fields
+remain outside the grant. Export, agent and write doors require separate
+authority. Wider sales and accountant delegation and typed-field grants remain
+ADMIN-001 gaps. SEC-002 inherits the separate connection and egress
+obligations, and DATA-001 and DATA-002 preserve the archive and custody
+obligations.
 
 Agents can follow ordinary purchase drafts and commitments by supplier, reference, quantities, dates and approval status. Costs, supplier snapshots, private originals and dropship customer addresses stay hidden. Two different agents do not create human authority: neither can approve or commit the other's preparation. An owner or current purchasing approver reviews the exact commercial record.
