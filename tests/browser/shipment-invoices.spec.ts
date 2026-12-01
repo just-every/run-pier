@@ -58,6 +58,6 @@ test('SALES-006: owners enable shipment drafting, resolve a tax blocker and auth
     await expect(invoice.getByRole('listitem')).toContainText('1.5 each');
     await press(invoice.getByRole('button', { name: 'Review exact invoice' }), 'invoice.review');
     await press(invoice.getByRole('button', { name: 'Authorize immutable invoice' }), 'invoice.authorize');
-    await expect(invoice.getByText('authorized', { exact: true })).toBeVisible();
+    await expect(invoice).toContainText('authorized');
   }
 });

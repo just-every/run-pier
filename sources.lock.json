@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "183fa1ffd12d16efa5f3b43505db64c0459ee3977e5c48122157a0a6a329c8c8",
+      "sha256": "e22ae08513f2572d4b3f0b19eafc3e5167787bacc0cccd40bbd4f8f86621f3f3",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3588fdb3e00e6c7297b6ed3bcc15e956bcae9758254ff3e82d73b20d4ad3a0c3",
+      "sha256": "4dcaacb6a6e5b23cb11f41196c7f10dfeb5e64ea2d394271567a63ce8706aa9f",
       "executable": false
     },
     "DEMO.md": {
@@ -395,7 +395,7 @@
       "executable": false
     },
     "docs/business-documents.md": {
-      "sha256": "f5edfa0b87e7a878070d6558f23e7ac0a2736efeb03c222881909fc4799116e9",
+      "sha256": "7b8fc5a4c7b9c1d509ab47f48c137b5f19d06bbf147c2c2e61565137c58f94ea",
       "executable": false
     },
     "docs/buying.md": {
@@ -703,7 +703,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "965e6eedc9084cd0c2d035e9db38bc5f273d6378f154d6bd62b4aa601ebf92b9",
+      "sha256": "f6d70de6c457c5f57700588470743b339f1c349c797e25d2a72417698e835cdc",
       "executable": false
     },
     "packaging.json": {
@@ -3471,7 +3471,7 @@
       "executable": false
     },
     "src/pier/api.ts": {
-      "sha256": "c5fe501f983edbc0572b5a005013cdb96490de892858cb857ef44b26d041e89e",
+      "sha256": "c38083b6ea2f5be24e1b35a29404ee10eb284e0b843086cf3ebf24613e6a1b3c",
       "executable": false
     },
     "src/pier/audit.ts": {
@@ -3867,11 +3867,11 @@
       "executable": false
     },
     "src/pier/invoices/draft.ts": {
-      "sha256": "33c3ca6a112b13069772ebf199d4a43a9a2b344634bc30534fabff0e8f52fa54",
+      "sha256": "16aadac76072423d06155d8db4a66844b70edaedb0bfe02f2a546102fdc13371",
       "executable": false
     },
     "src/pier/invoices/index.ts": {
-      "sha256": "168890badba1c1107e73a27fda0d4368ad1ddaeec3b254fcf3bd9b2a69283c29",
+      "sha256": "a24a5c2b9936d3d5f3866b1a5cc9d0028452eaa22c389918a81aa133b1c4cbfc",
       "executable": false
     },
     "src/pier/invoices/state.ts": {
@@ -3951,7 +3951,7 @@
       "executable": false
     },
     "src/pier/model.ts": {
-      "sha256": "45a4ec099bf511ec0fc121de7ecbcb2425982482e4cc328b0bde7604af93f519",
+      "sha256": "c136ea65398ce02294aa459d37d332eac0a70ecda7a7adccd353b3789a571dcf",
       "executable": false
     },
     "src/pier/money.ts": {
@@ -4931,7 +4931,7 @@
       "executable": false
     },
     "src/ui/order-pricing.tsx": {
-      "sha256": "9d9a334e221eccab51cd6333ad94eff278e07a0391e01eff9554e8575f37ae71",
+      "sha256": "971c482b353352cc10b99650504127be9f0fb068442beeb168bbcd8955274295",
       "executable": false
     },
     "src/ui/orders/agent.tsx": {
@@ -4987,7 +4987,7 @@
       "executable": false
     },
     "src/ui/orders/invoice-workbench.tsx": {
-      "sha256": "f8a4ce88cc76c666d627dd9b0c0d89a8f0c83074d68ab28bcaa7d15bc933d0ea",
+      "sha256": "6b5b8dea24e6e89df8dd772e7de14cc18a3fc3d6e4b4dbec8f6c00feed7c85d4",
       "executable": false
     },
     "src/ui/orders/model.ts": {
@@ -5251,7 +5251,7 @@
       "executable": false
     },
     "tests/api/costing.test.mjs": {
-      "sha256": "43bc3cde8077b5cad6f611043e5e89356213035ef8bfaf8b554fab337bdb340c",
+      "sha256": "d616326a5648137f00a619383347347de3cdd18267d7534dac2d4ef1ec8f63ab",
       "executable": false
     },
     "tests/api/dependency-custody.test.mjs": {
@@ -5364,6 +5364,10 @@
     },
     "tests/api/security-import.test.mjs": {
       "sha256": "8e050e68e2431c95e2049418f9dac69e416d0fe6ba3605bd1c2a0bc57bfb2a81",
+      "executable": false
+    },
+    "tests/api/shipment-invoices.test.mjs": {
+      "sha256": "aa28b255e87595e222dba882c50123b535aab92774af3dedd0d653a55b00a56b",
       "executable": false
     },
     "tests/api/shipping-edge.mjs": {
@@ -5500,6 +5504,10 @@
     },
     "tests/browser/session.ts": {
       "sha256": "435f99b849362b91c0b88cec269f21dbc71baead8f0675aba7fab6bb68b251c1",
+      "executable": false
+    },
+    "tests/browser/shipment-invoices.spec.ts": {
+      "sha256": "41c8fef76127f8fca8dd3d39956bc8afaa746ebb85d995662b72ab7e3916d897",
       "executable": false
     },
     "tests/browser/slotting.spec.ts": {

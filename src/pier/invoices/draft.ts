@@ -101,7 +101,23 @@ export function draftInvoice(c: Context, p: any) {
   if (tax.lines.reduce((n: bigint, line: any) => n + amount(line.taxableAmount), 0n) < 0n) fail('INVOICE_CHARGES', 'Taxable discounts exceed taxable items and charges.');
   tax.status = 'retained-owner-estimate';
   const total = net + amount(tax.amount), date = isoDay(p.invoiceDate ?? c.now.slice(0, 10), 'Invoice date');
-  const invoice = append(c, 'invoices', { reference: nextReference(records(c.s, 'invoices'), 'INV'), orderId: order.id, customerId: order.customerId, salesRepId: order.salesRepId ?? null, salesRep: structuredClone(order.salesRep ?? null), customer: structuredClone(get(c.s, 'parties', order.customerId)), shipmentId: shipment?.id ?? null, sourceVersion: shipment?.version ?? order.version, sourceOrderVersion: order.version, ...(shipment ? { shipmentOrderDigest: shipmentOrderDigest(order, shipment) } : {}), sourceQuoteVersion: order.acceptanceHistory?.at(-1)?.version ?? null, rateReview: structuredClone(order.rateReview ?? null), sourceSnapshot: structuredClone(shipment ?? order), policy: mode, policySnapshot: structuredClone(policy ?? { mode: 'shipment' }), date, invoiceDate: date, ...invoiceTerms(p.terms ?? policy?.terms ?? get(c.s, 'parties', order.customerId).paymentTerms, date, net), currency, usdRate: format(rate), usdTotal: money(toCents(total * rate / SCALE)), lines, charges, subtotal: money(net), tax, total: money(total), status: 'draft', priceReason: p.priceReason ? text(p.priceReason) : null, ledger: { status: 'pending-external-posting', reason: 'No verified native invoice ledger adapter is connected.' }, review: null });
+  const customer = get(c.s, 'parties', order.customerId);
+  const invoice = append(c, 'invoices', {
+    reference: nextReference(records(c.s, 'invoices'), 'INV'),
+    orderId: order.id, customerId: customer.id, customer: structuredClone(customer),
+    salesRepId: order.salesRepId ?? null, salesRep: structuredClone(order.salesRep ?? null),
+    shipmentId: shipment?.id ?? null, sourceVersion: shipment?.version ?? order.version,
+    sourceOrderVersion: order.version, sourceQuoteVersion: order.acceptanceHistory?.at(-1)?.version ?? null,
+    ...(shipment ? { shipmentOrderDigest: shipmentOrderDigest(order, shipment) } : {}),
+    sourceSnapshot: structuredClone(shipment ?? order),
+    policy: mode, policySnapshot: structuredClone(policy ?? { mode: 'shipment' }),
+    date, invoiceDate: date, ...invoiceTerms(p.terms ?? policy?.terms ?? customer.paymentTerms, date, net),
+    currency, usdRate: format(rate), usdTotal: money(toCents(total * rate / SCALE)),
+    rateReview: structuredClone(order.rateReview ?? null),
+    lines, charges, subtotal: money(net), tax, total: money(total),
+    status: 'draft', review: null, priceReason: p.priceReason ? text(p.priceReason) : null,
+    ledger: { status: 'pending-external-posting', reason: 'No verified native invoice ledger adapter is connected.' },
+  });
   if (shipment) c.s.invoiceShipmentReviews = c.s.invoiceShipmentReviews.filter(r => r.shipmentId !== shipment.id);
   return invoice;
 }
