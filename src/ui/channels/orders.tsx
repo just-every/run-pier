@@ -64,9 +64,14 @@ export function ChannelOrders(props: ChannelProps & { showListing: (id: string) 
   const rows = records(state, 'channelOrders') as ChannelOrder[], channels = connections(state)
   const queued = rows.filter(row => !row.orderId).length
   return <section className="channel-orders" aria-labelledby="channel-orders-title"><div className="channel-section-heading"><h2 id="channel-orders-title"><span className="channel-diamond" aria-hidden="true" />Channel orders</h2><span className="muted">{queued} waiting for reservation</span></div>
-    {!rows.length ? <Empty>No channel orders received yet.</Empty> : <Table headings={['Channel', 'Order', 'Reservation', 'Reason / result']}>{rows.map(row => <tr key={row.id}><td>{channels.find(channel => channel.id === row.channelId)?.name ?? 'Removed connection'}</td><td>{row.orderId ? <a href={`#sales/${encodeURIComponent(row.orderId)}`}>{row.reference || row.externalId}</a> : row.reference || row.externalId}</td><td className={row.diagnoses?.length ? 'channel-order-evidence' : undefined}><div>
-      {row.problem ? <span className="channel-problem">{row.problem}</span> : !row.diagnoses?.length && (row.orderId ? 'Linked to Pier order' : 'Waiting for matching and stock checks')}
-      {row.diagnoses?.map(line => <Shortage key={line.orderLineId} {...props} line={line} />)}
-    </div></td></tr>)}</Table>}
+    {!rows.length ? <Empty>No channel orders received yet.</Empty> : <Table headings={['Channel', 'Order', 'Reservation', 'Reason / result']}>{rows.map(row => <tr key={row.id}>
+      <td>{channels.find(channel => channel.id === row.channelId)?.name ?? 'Removed connection'}</td>
+      <td>{row.orderId ? <a href={`#sales/${encodeURIComponent(row.orderId)}`}>{row.reference || row.externalId}</a> : row.reference || row.externalId}</td>
+      <td>{row.reservedAt ? when(row.reservedAt) : 'Queued · not reserved'}</td>
+      <td className={row.diagnoses?.length ? 'channel-order-evidence' : undefined}>
+        {row.problem ? <span className="channel-problem">{row.problem}</span> : !row.diagnoses?.length && (row.orderId ? 'Linked to Pier order' : 'Waiting for matching and stock checks')}
+        {row.diagnoses?.map(line => <Shortage key={line.orderLineId} {...props} line={line} />)}
+      </td>
+    </tr>)}</Table>}
   </section>
 }

@@ -4739,7 +4739,7 @@
       "executable": false
     },
     "src/ui/channels/orders.tsx": {
-      "sha256": "871218ce9a2dd9e3ef924e655fdfffe50bb63c54bb844c905faeb56406970567",
+      "sha256": "25f0cf31f3a1ec1c7fc4081caffdf4fdebd3380cd6a33234f8a1fb0bafd07fa7",
       "executable": false
     },
     "src/ui/channels/provider-cost.tsx": {
@@ -5139,7 +5139,7 @@
       "executable": false
     },
     "src/ui/style/channels.css": {
-      "sha256": "3983f3624c234083bbd49cabd546f69e65245887af3bd2c93d8568fa5fe30114",
+      "sha256": "5f641c7e88692b7265ec26404772a7f951dac15181a560178b1697b86b0026fa",
       "executable": false
     },
     "src/ui/style/controls.css": {
@@ -5459,7 +5459,7 @@
       "executable": false
     },
     "tests/browser/channel-publication.spec.ts": {
-      "sha256": "14e1ffc584bbc73499f28da64cb3ff1e3113ce052ac35324d577b91c507905d3",
+      "sha256": "8226a3a067a709d57dcf9709a55c3f0130de0dd78cc2f9bff9d5b62fd5d6a350",
       "executable": false
     },
     "tests/browser/dispatch.spec.ts": {

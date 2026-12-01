@@ -144,6 +144,8 @@ test('owners map Shopify locations, preview affected orders and recover distinct
       fulfillmentOrders: pageOf([{ assignedLocation: { location: { id: loc1 } } }]) });
     await submit(page.locator('main'), 'Sync now');
     const shortage = page.locator('.channel-orders tr').filter({ hasText: 'Stale availability order' });
+    await expect(shortage.getByRole('cell')).toHaveCount(4);
+    await expect(shortage.locator('[data-label="Reservation"]')).not.toHaveText('');
     await shortage.locator('summary').click();
     await expect(shortage).toContainText('Stale channel availability at intake');
     await expect(shortage).toContainText('Last accepted at intake 17 each');
