@@ -403,6 +403,18 @@ try {
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
   await running.cmd('order.reserve', { orderId: order.id });
+  const capturedCount = await running.cmd('count.capture', { locationId: location.id });
+  const reviewedCount = await running.cmd('count.record', { countId: capturedCount.id, version: capturedCount.version, lines: capturedCount.lines, reason: 'Matching physical inventory before export' });
+  await running.cmd('count.approve', { countId: reviewedCount.id, version: reviewedCount.version });
+  const cardPath = `/api/pier/stock-card?itemId=${item.id}&warehouse=Main`;
+  const readCard = async () => {
+    const response = await running.request(cardPath);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const beforeCard = await readCard();
+  assert.deepEqual(beforeCard.rows.at(-1).source, { kind: 'count', id: reviewedCount.id });
+  assert.equal(beforeCard.rows.at(-1).change, '0');
   const before=await(await running.request('/api/pier/export')).json();
   const oldSession = running.sessionCookie();
   assert.ok(before.importJournal.jobs.length > 0);
@@ -464,6 +476,7 @@ try {
   assert.deepEqual(restoredShortShip.shortShipReview, approved.shortShipReview);
   assert.deepEqual(after.purchaseOrders.find(po => po.id === followOnId),
     before.purchaseOrders.find(po => po.id === followOnId));
+  assert.deepEqual(await readCard(), beforeCard, 'stock card balances and source identities survive archive restore');
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

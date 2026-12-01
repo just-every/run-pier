@@ -63,6 +63,7 @@ const documents: [string, string, (state: PierState, row: RecordData) => string]
   ['receipts', 'purchasing', (_, row) => `Receipt ${row.supplierReference}`],
   ['transfers', 'transfers', (state, row) => `Transfer ${locationName(state, row.fromLocationId)} → ${locationName(state, row.toLocationId)}`],
   ['counts', 'counts', (state, row) => `Count ${locationName(state, row.locationId)}`],
+  ['stocktakes', 'counts', (_, row) => `Stocktake ${row.reference}`],
   ['imports', 'imports', (_, row) => `Import ${row.namespace}`],
 ]
 /** The document a movement came from: where it opens and what it is called. */

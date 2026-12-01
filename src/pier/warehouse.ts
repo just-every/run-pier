@@ -11,6 +11,7 @@ import {
   move,
   balance,
   available,
+  movementFrontier,
   positions,
   type Context,
   type Row,
@@ -236,6 +237,8 @@ export function warehouse(c: Context, type: string, p: any): Row | undefined {
       });
   }
   count.approval = { actorId: c.actor.id, version: count.version, at: c.now };
+  count.ledgerFrontier = movementFrontier(c.s);
+  count.ledgerVersion = c.s.version;
   count.status = "posted";
   count.version++;
   return count;
