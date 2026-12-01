@@ -252,6 +252,18 @@ try {
   });
   assert.equal(order.lines[0].reserved, "0.1");
   assert.equal(order.lines[0].backorder, "0.1");
+  const creditCustomer = await running.cmd('party.save', { name: 'Credit restore customer', kind: 'customer' });
+  const creditPolicy = await running.cmd('customer.creditPolicy', {
+    customerId: creditCustomer.id, version: creditCustomer.version, creditLimit: '1',
+    holdOverdue: true, reason: 'Restore reviewed credit terms',
+  });
+  const creditOrder = { customerId: creditCustomer.id, warehouse: 'Main', lines: [{ itemId: item.id, quantity: '1', price: '2' }] };
+  const heldOrder = await running.cmd('order.create', creditOrder);
+  const secondHeldOrder = await running.cmd('order.create', creditOrder);
+  assert.equal(heldOrder.creditHeld, true);
+  const releasedOrder = await running.cmd('order.overrideCreditHold', {
+    orderId: secondHeldOrder.id, version: secondHeldOrder.version, reason: 'Restore reviewed exception',
+  });
   const importInput = {
     namespace: "portable-csv",
     sourceVersion: "1",
@@ -521,6 +533,13 @@ try {
       field + ' restored with only declared inactive-authority changes',
     );
   }
+  assert.deepEqual(after.parties.find(p => p.id === creditCustomer.id).creditPolicy, creditPolicy.creditPolicy);
+  assert.deepEqual(after.orders.find(o => o.id === heldOrder.id).creditHold, heldOrder.creditHold);
+  assert.deepEqual(after.orders.find(o => o.id === releasedOrder.id).creditOverride, releasedOrder.creditOverride);
+  const restoredHold = await running.request('/api/pier/commands', 'POST', {
+    commandId: randomUUID(), type: 'order.reserve', payload: { orderId: heldOrder.id },
+  });
+  assert.equal((await restoredHold.json()).error.code, 'CREDIT_HOLD');
   let restoredTrade = after.channels.find(channel => channel.id === tradeChannel.id);
   assert.equal(restoredTrade.enabled, false);
   assert.deepEqual(restoredTrade.tradeBuyers.map(buyer => [buyer.buyerId, buyer.enabled, buyer.keyHash, buyer.followupConsent, buyer.suppressed]), [['suppressed', false, null, null, true], ['purchased', false, null, null, false], ['rollback', false, null, null, true]]);

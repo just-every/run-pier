@@ -1,12 +1,13 @@
 import { decimal, format, get, fresh, row, text, fail, requireRole, type Context, type Row } from './model';
 import { canonicalJson, sha256 } from './import-kit';
 import { reserve } from './orders';
+import { isCreditHeld } from './customers/credit';
 
 const defaultPriority = ['promiseDate', 'customerPriority', 'orderDate'];
 export function priorityFields(c: Context): string[] { return c.s.backorderPolicies[0]?.priority ?? defaultPriority; }
 export function prioritizedOrders(c: Context) {
   const value = (o: Row, field: string): string | number => field === 'promiseDate' ? o.promiseDate || '9999-12-31' : field === 'customerPriority' ? -(c.s.parties.find(p => p.id === o.customerId)?.backorderPriority ?? 0) : o.createdAt;
-  return c.s.orders.filter(o => o.fulfilment !== 'dropship').sort((a, b) => {
+  return c.s.orders.filter(o => o.fulfilment !== 'dropship' && !isCreditHeld(o)).sort((a, b) => {
     for (const field of priorityFields(c)) { const x = value(a, field), y = value(b, field); const difference = typeof x === 'number' ? x - Number(y) : x.localeCompare(String(y)); if (difference) return difference; }
     return a.id.localeCompare(b.id);
   });

@@ -208,6 +208,8 @@ export function recurringOrders(
       return hold("Full kit stock is unavailable.");
     throw error;
   }
+  if (proposed.creditHeld)
+    return hold("The customer’s credit policy requires order review.");
   if (proposed.routing.status === "waiting")
     return hold(proposed.routing.reason);
   if (

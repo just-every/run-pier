@@ -2,6 +2,7 @@ import { fresh, get, requireRole, row, text, fail, type Context, type Row, type 
 import { amount, money } from '../money';
 import { nativeBalance, customerBalance } from '../invoices/state';
 import { invoiceTerms } from '../invoices/terms';
+import { saveCreditPolicy } from './credit';
 
 export function repDefaults(s: State, customerId: string) {
   const rep = s.salesReps.find(r => r.id === s.parties.find(p => p.id === customerId)?.salesRepId);
@@ -24,7 +25,7 @@ export function customerViews(s: State, now: string) {
   });
 }
 export function customers(c: Context, type: string, p: any): Row | undefined {
-  if (!['customer.profile', 'customer.rep', 'salesRep.save', 'order.salesRep'].includes(type)) return;
+  if (!['customer.profile', 'customer.rep', 'customer.creditPolicy', 'salesRep.save', 'order.salesRep'].includes(type)) return;
   requireRole(c, ['owner']);
   if (type === 'salesRep.save') {
     if (!['outside', 'operator'].includes(p.kind)) fail('REP', 'Choose an outside rep or an active Pier operator.');
@@ -38,6 +39,7 @@ export function customers(c: Context, type: string, p: any): Row | undefined {
   }
   const customer = get(c.s, 'parties', p.customerId); fresh(customer, p.version);
   if (customer.kind !== 'customer') fail('CUSTOMER', 'Choose a customer.');
+  if (type === 'customer.creditPolicy') return saveCreditPolicy(c, customer, p);
   if (type === 'customer.rep') { const rep = get(c.s, 'salesReps', p.salesRepId); customer.salesRepId = rep.id; }
   else {
     const list = (value: any, name: string) => {

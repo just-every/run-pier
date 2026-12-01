@@ -39,7 +39,7 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
 
     return Response.json({
       items: s.items, locations: s.locations.filter(l=>eligible.includes(l.warehouse)), positions: visible,
-      parties: s.parties.filter(p => p.id === customerId).map(({creditClearance,resaleCertificates,...p})=>p),
+      parties: s.parties.filter(p => p.id === customerId).map(({creditClearance,creditPolicy,resaleCertificates,...p})=>p),
       orders: own.map(o => orderView(c, o, false)), shipments: s.shipments.filter(sh => own.some(o => o.id === sh.orderId)),
     }, { headers: { 'cache-control': 'no-store' } });
   }
@@ -56,6 +56,10 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
   if(type==='order.create'){delete admitted.fulfilment;delete admitted.nativeCutover;Object.assign(admitted,{channelId:channel.id,warehouse:channel.warehouse,routingSource:`channel:${channel.id}`});}
   const outcome = await execute(env, actor, commandId, type, admitted, undefined, { collection: 'channels', id: channel.id, version: channel.version });
   if (!outcome) return Response.json({ ok: false, error: { code: 'BUSY', message: 'Retry the same command identity.' } }, { status: 409 });
+  if (type === 'order.channelPayment') {
+    const { creditHold, creditOverride, quoteHistory, ...result } = outcome.result;
+    return Response.json({ ...outcome, result });
+  }
   // Stall records the reservation after this reply; Pier's channel sync links the paid order then.
   return Response.json(outcome);
 }

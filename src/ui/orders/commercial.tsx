@@ -127,7 +127,7 @@ export function Commercial({
           </Form>
         </>
       )}
-      <Form
+      {(quote || !order.creditHeld) && <Form
         key={`send-${order.id}-${order.version}`}
         title={quote ? "Email approved quote" : "Email order confirmation"}
         submit="Approve recipient and submit PDF"
@@ -147,7 +147,7 @@ export function Commercial({
           name="recipient"
           type="email"
         />
-      </Form>
+      </Form>}
       {documents.length > 0 && (
         <section className="panel">
           <h2>Retained sales documents</h2>

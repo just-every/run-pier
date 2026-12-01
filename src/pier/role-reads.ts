@@ -69,6 +69,7 @@ export function roleState(full: State, actor: Actor, view: any) {
 
 const privateCosts = new Set(['cost', 'costs', 'unitCost', 'costTotal', 'costTotalScale', 'costLayers', 'landedCost', 'landedTotal', 'landedUnitCost', 'insurance', 'otherLandedCost', 'expectedLandedCost', 'cash', 'margin', 'marginPercent', 'minimumMarginPercent', 'supplierSnapshot', 'terms']);
 const moneyFields = new Set(['price', 'unitPrice', 'listPrice', 'freight', 'duty', 'tax', 'total', 'maxSpend', 'approvalRoute', 'priceSnapshot', 'quoteHistory', 'quoteApproval']);
+const privateCredit = new Set(['creditPolicy', 'creditHold', 'creditOverride']);
 export function commandProjection(value: any, actor: Actor): any {
   if (actor.role === 'owner' || !value || typeof value !== 'object') return value;
   if (Array.isArray(value.cartons) && (value.palletFreight || value.palletManifest)) {
@@ -92,7 +93,7 @@ export function commandProjection(value: any, actor: Actor): any {
   if (value.kind === 'item-review' && !costsVisible(actor)) value = { ...value,
     checks: value.checks.filter((check: any) => check.kind !== 'cost'),
     actions: value.actions.filter((action: any) => action.kind !== 'supplier-price'), ai: undefined };
-  return Object.fromEntries(Object.entries(value).filter(([key]) => !(privateCosts.has(key) && !costsVisible(actor) || moneyFields.has(key) && !costsVisible(actor) && !pricesVisible(actor))).map(([key, entry]) => [key, commandProjection(entry, actor)]));
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !(privateCredit.has(key) || privateCosts.has(key) && !costsVisible(actor) || moneyFields.has(key) && !costsVisible(actor) && !pricesVisible(actor))).map(([key, entry]) => [key, commandProjection(entry, actor)]));
 }
 
 export function physicalResult(s: State, actor: Actor, result: any) {

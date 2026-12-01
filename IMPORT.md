@@ -100,6 +100,8 @@ The full `rer export` archive is the installation backup and restore contract. T
 
 For an approved supplier short shipment, native CSV exports the remaining quantities, USD unit prices and dates of the open original and follow-on commitments as separate purchase orders. It omits the receiving warehouse, original 856 and digest, promise comparison, approval and the link between the two orders. Use the full archive to restore those fields and their history.
 
+Use the complete archive to retain customer credit policies, order hold snapshots and override history. Native CSV omits these fields and refuses to export an active credit hold because a zero reservation in CSV would restore as an ordinary backorder that staff could allocate.
+
 ## Native exit snapshot
 
 `GET /api/pier/native-export` returns the six established CSV kinds plus `reservations.csv`, optional `customFieldDefinitions.csv` and cutover metadata. Its generated metadata currently uses namespace `pier-exit`, source version `pier-native-v1`, mapping revision `1`, currency `USD` and cutoff timezone `Australia/Brisbane`. The CSV headers are the ones listed above, with the optional final metadata cells on items, parties and orders. Item, location and party keys are record IDs; position keys combine item ID, location ID and status; order and PO row keys are line IDs, grouped by document IDs; reservation rows identify the order line and bin.

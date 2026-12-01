@@ -1,5 +1,6 @@
 import { exitMetadata } from './native-catalogue';
 import { decimal, fail, format, positions, type State } from "./model";
+import { isCreditHeld } from './customers/credit';
 const csv = (columns: string[], rows: Record<string, unknown>[]) =>
   [columns, ...rows.map((r) => columns.map((k) => r[k] ?? ""))]
     .map((r) =>
@@ -7,6 +8,8 @@ const csv = (columns: string[], rows: Record<string, unknown>[]) =>
     )
     .join("\r\n") + "\r\n";
 export function nativeExport(s: State) {
+  if (s.orders.some(isCreditHeld))
+    fail('NATIVE_CREDIT_HOLD', 'Native CSV cannot preserve active credit holds. Use the complete installation archive to preserve holds and prevent these orders from reserving stock after cutover.');
   if(s.dropships?.some(drop=>drop.status!=='cancelled'))fail('NATIVE_DROPSHIP','Native CSV cannot preserve direct supplier commitments, shipments and credits without turning them into warehouse stock. Use the complete archive and owner business JSON export.');
   if(s.items.some(item=>item.tracePolicy&&s.movements.filter(m=>m.itemId===item.id).reduce((n,m)=>n+BigInt(m.quantity),0n)>0n))fail('NATIVE_TRACE','The native CSV shape cannot retain stocked lot/serial identities. Use the complete archive and business JSON export rather than losing traceability.');
   if (s.orders.some(o=>o.lines.some((l:any)=>l.kit && decimal(l.quantity)>decimal(l.dispatched)+decimal(l.cancelled)))) fail('NATIVE_KITS', 'The native CSV shape cannot preserve open kit definitions and component allocations. Use the complete installation archive and business export; do not cut over these orders as single-SKU demand.');
@@ -171,7 +174,7 @@ export function nativeExport(s: State) {
     sourceVersion: "pier-native-v1",
     exportedAt: new Date().toISOString(),
     filters:
-      "current positions and remaining documents; receipt-cost history in business export; transit requires completed transfer before cutover",
+      "current positions and remaining documents; credit policies, hold and override history, and receipt-cost history require the complete installation archive; transit requires completed transfer before cutover",
     cutoffTimezone: "Australia/Brisbane",
     currency: "USD",
     mappingRevision: "1",
