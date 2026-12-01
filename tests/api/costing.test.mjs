@@ -335,13 +335,21 @@ test('native shipment and prepay invoices retain terms, charge tax, credits and 
     invoice = await h.command('invoice.review', { invoiceId: invoice.id, version: invoice.version });
     return h.command('invoice.authorize', { invoiceId: invoice.id, version: invoice.version });
   };
+  const cancelDefaultDraft = async shipment => {
+    const draft = (await h.state()).invoices.find(i => i.shipmentId === shipment.id && i.status === 'draft');
+    assert.ok(draft, 'Dispatch prepares a draft before the owner reviews shipment-specific charges');
+    await h.command('invoice.cancel', { invoiceId: draft.id, version: draft.version, reason: 'Prepare a draft with reviewed shipment charges' });
+  };
+  await cancelDefaultDraft(first);
   let invoice = await h.command('invoice.draft', { orderId: order.id, shipmentId: first.id, invoiceDate: '2026-10-01', charges: [{ kind: 'freight', amount: '3', taxable: true }, { kind: 'handling', amount: '1', taxable: false }, { kind: 'surcharge', amount: '1', taxable: false }, { kind: 'discount', amount: '1', taxable: true }] });
   assert.equal(invoice.lines[0].quantity, '2'); assert.equal(invoice.subtotal, '24.000000000000'); assert.equal(invoice.tax.amount, '1.760000000000'); assert.equal(invoice.total, '25.760000000000'); assert.equal(invoice.dueDate, '2026-10-31');
   invoice = await authorize(invoice);
   assert.deepEqual(invoice.original.lines, invoice.lines);
   await h.command('invoice.draft', { orderId: order.id, shipmentId: first.id }, { error: 'INVOICE_EXISTS' });
   await h.command('invoice.revise', { invoiceId: invoice.id, version: invoice.version, total: '1' }, { error: 'INVOICE_IMMUTABLE' });
-  const second = await ship('1'); let other = await authorize(await h.command('invoice.draft', { orderId: order.id, shipmentId: second.id, invoiceDate: '2026-10-02', charges:[{kind:'freight',amount:'2.00',taxable:false}] }));
+  const second = await ship('1');
+  await cancelDefaultDraft(second);
+  let other = await authorize(await h.command('invoice.draft', { orderId: order.id, shipmentId: second.id, invoiceDate: '2026-10-02', charges:[{kind:'freight',amount:'2.00',taxable:false}] }));
   assert.equal(other.total, '12.800000000000');assert.equal(other.charges[0].kind,'freight'); assert.equal(other.dueDate, '2026-11-01');
   const returned = await h.command('return.create', { shipmentId: first.id, shipmentLineId: first.lines[0].id, locationId: b.source.id, quantity: '1', reason: 'Customer returned one' });
   let credit = await h.command('invoice.credit.draft', { invoiceId: invoice.id, kind: 'return', returnId: returned.id, reason: 'Return one invoiced item', lines: [{ invoiceLineId: invoice.lines[0].id, quantity: '1' }] });

@@ -38,6 +38,7 @@ import { printedDocuments, generateDocument } from './print/commands';
 import { printRead } from './print/routes';
 import { deliveryWebhook } from './print/delivery-events';
 import { invoices, nativeBalance, customerBalance } from './invoices/index';
+import { prepareShipmentInvoice } from './invoices/draft';
 import { paymentResponse, performPayment } from './payments/index';
 import { salesImports } from './sales-imports';
 import { salesQuotes } from './sales-quotes';
@@ -59,6 +60,7 @@ import {
   collections,
   Problem,
   fail,
+  get,
   positions,
   type Actor,
   type Context,
@@ -329,6 +331,10 @@ export async function execute(
       invalidatePurchaseSends(c);
     }
     if (type === 'itemAgent.bulkApply') result.sourceDigest = bulkInputDigest(c);
+    if (type === 'dispatch.create' || type === 'pack.dispatch') {
+      const shipment = type === 'dispatch.create' ? result : get(s, 'shipments', result.shipmentId);
+      prepareShipmentInvoice(c, shipment);
+    }
     captureOrderWebhooks(c, before);
     const visibleResult = physicalResult(s, actor, result);
     c.audit = auditEvent(c, before, type, payload, result, type.endsWith(".failed") ? "failed" : "accepted");

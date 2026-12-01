@@ -2,7 +2,7 @@ import { fail, fresh, get, requireRole, row, text, type Context, type Row } from
 import { currentTax } from '../tax-rules';
 import { amount } from '../money';
 import type { Bindings } from '../../auth.server';
-import { draftInvoice, invoicePolicy, noLegacyInvoice } from './draft';
+import { draftInvoice, invoiceTaxWarehouse, noLegacyInvoice, prepareShipmentInvoice, shipmentOrderDigest } from './draft';
 import { creditCommands } from './credits';
 import { expireLinks, find, records, requireNoCollection } from './state';
 import { paymentCommands } from '../payments/commands';
@@ -11,9 +11,12 @@ export { invoicePolicy } from './draft';
 
 function currentSource(c: Context, invoice: Row) {
   const order = get(c.s, 'orders', invoice.orderId), source = invoice.shipmentId ? get(c.s, 'shipments', invoice.shipmentId) : order;
-  if (source.version !== invoice.sourceVersion || order.version !== invoice.sourceOrderVersion) fail('INVOICE_SOURCE_CHANGED', 'The source changed after this draft. Cancel it and prepare a new invoice.');
+  const sameOrder = invoice.shipmentId && invoice.shipmentOrderDigest
+    ? shipmentOrderDigest(order, source) === invoice.shipmentOrderDigest
+    : order.version === invoice.sourceOrderVersion;
+  if (source.version !== invoice.sourceVersion || !sameOrder) fail('INVOICE_SOURCE_CHANGED', 'The source changed after this draft. Cancel it and prepare a new invoice.');
   noLegacyInvoice(c, order, invoice.shipmentId ?? undefined);
-  currentTax(c, invoice.tax, invoice.customerId, 'INVOICE_TAX_CHANGED', order.routing?.reserveWarehouses?.length>1?null:order.warehouse);
+  currentTax(c, invoice.tax, invoice.customerId, 'INVOICE_TAX_CHANGED', invoiceTaxWarehouse(order));
 }
 export async function invoices(c: Context, type: string, p: any, env?: Bindings): Promise<Row | undefined> {
   if (type.startsWith('payment.') || type === 'invoice.payLink') return paymentCommands(c, type, p, env!);
@@ -32,6 +35,12 @@ export async function invoices(c: Context, type: string, p: any, env?: Bindings)
     return old ? Object.assign(old, value, { version: old.version + 1 }) : row(c, 'salesPolicies', value);
   }
   if (type === 'invoice.draft') return draftInvoice(c, p);
+  if (type === 'invoice.retryShipment') {
+    const review = get(c.s, 'invoiceShipmentReviews', p.reviewId);
+    fresh(review, p.version);
+    return prepareShipmentInvoice(c, get(c.s, 'shipments', review.shipmentId))
+      ?? fail('INVOICE_POLICY', 'Enable shipment invoicing for this order before retrying.');
+  }
   const invoice = find(c.s, 'invoices', p.invoiceId); fresh(invoice, p.version);
   if (type === 'invoice.review') {
     if (invoice.status !== 'draft') fail('INVOICE_STATE', 'Only a draft invoice can be reviewed.');
