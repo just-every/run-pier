@@ -30,7 +30,7 @@ export function Sales({ state, run, busy, documentId = '', warehouse = '', order
   function open(id: string) { setSelected(id); setPrefill(false); window.location.hash = `sales/${id}` }
   function resolve(choice: string) {
     if (!order) return
-    if (choice === 'split') setPrefill(true)
+    if (choice === 'split') setPrefill((order.routing?.reserveWarehouses?.length ?? 0) <= 1)
     requestAnimationFrame(() => { const target = document.getElementById(`${choice === 'split' ? 'dispatch' : 'promise'}-${order.id}`); target?.scrollIntoView({ block: 'start', behavior: 'smooth' }); target?.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus({ preventScroll: true }) })
   }
   return <>

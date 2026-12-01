@@ -22,7 +22,7 @@ import { auditEvent, auditRows, refusedScan } from './audit';
 import { admitScopedCommand, allowedLocations, customerScoped, denyCustomerScope, physicalState, scoped } from './permissions';
 import { admitPhysicalEffects } from './physical-admission';
 import { admitRead, roleState, physicalResult, operationalState, commandProjection } from './role-reads';
-import { admitCommercialCommand } from './role-visibility';
+import { admitCommercialCommand, pricesVisible } from './role-visibility';
 import { commandIdentities } from './command-identities';
 import { recurringOrders } from './recurring-orders';
 import { documents } from './documents/commands';
@@ -589,6 +589,9 @@ export async function pierResponse(
         ).all()
       ).results;
       const bookConnections = await bookConnectionViews(env, s);
+      const plans = pricesVisible(actor) ? backorderDates(c, { compareShipments: true }) : [];
+      const backorders = new Map(plans.map(({ comparison, ...plan }) => [plan.orderId, plan]));
+      const shipmentComparisons = Object.fromEntries(plans.filter(plan => plan.comparison).map(plan => [plan.orderId, plan.comparison]));
       return reply(roleState(full, actor, {
         ...s,
         invoices: actor.role==='owner'?s.invoices.map(i=>({...i,balance:nativeBalance(s,i.id)})):[],
@@ -607,7 +610,8 @@ export async function pierResponse(
         backorderReleases: actor.role === 'owner' ? s.backorderReleases.map(release => receiptReleaseView(c, release)) : [],
         operationalExceptions: actor.role === "owner" ? s.operationalExceptions.map(record => operationalCaseView(c, record)) : [],
         receiptClosures: receiptBookViews(s, bookConnections.some(row => row.enabled && row.credentialPresent && !row.problem)),
-        orders: s.orders.map((o) => ({ ...orderView(c, o),...(actor.role==='owner'?{}:{creditClearance:undefined}), backorderPlan: backorderDates(c).find(r => r.orderId === o.id) })),
+        orders: s.orders.map((o) => ({ ...orderView(c, o),...(actor.role==='owner'?{}:{creditClearance:undefined}), backorderPlan: backorders.get(o.id) })),
+        shipmentComparisons,
         supplierBills: supplierBillViews(s),
         supplierReturns: actor.role === 'owner' ? supplierReturnViews(s) : s.supplierReturns,
         purchaseOrders: s.purchaseOrders.map(po => {

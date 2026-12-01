@@ -421,6 +421,63 @@ async function salesHarness(page:any,context:any){
   return {base,state,command,panel,shot,fixture,sales,saved}
 }
 
+test('sales compares split shipments with waiting at 1440 and 390', async ({ page, context }) => {
+  const h = await salesHarness(page, context);
+  const b = await h.fixture(1440);
+  const west = await h.command('location.save', { name: 'West receiving', warehouse: 'West comparison', kind: 'bin' });
+  const day = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  const purchase = async (warehouse: string, quantity: string) => {
+    const draft = await h.command('po.draft', { supplierId: b.supplier.id, destinationWarehouse: warehouse,
+      promiseDate: day(1), reason: 'Browser shipment comparison', lines: [{ itemId: b.item.id, quantity, price: '1' }] });
+    await h.command('po.approve', { poId: draft.id, version: draft.version });
+    return h.command('po.commit', { poId: draft.id, version: draft.version });
+  };
+  const supply = await purchase(west.warehouse, '100');
+  await h.command('receipt.create', { poId: supply.id, supplierReference: 'West comparison receipt',
+    lines: [{ poLineId: supply.lines[0].id, locationId: west.id, quantity: '100', cost: '1' }] });
+  let rule = await h.command('routing.save', { source: 'manual', mode: 'rules', shortage: 'split',
+    zones: [{ name: 'West only', states: ['CA'], eligible: [west.warehouse] }], defaultEligible: [b.name, west.warehouse] });
+  rule = await h.command('routing.preview', { ruleId: rule.id, version: rule.version });
+  await h.command('routing.activate', { ruleId: rule.id, version: rule.version });
+  const competitor = await h.command('party.save', { kind: 'customer', name: 'Competing buyer' });
+  await h.command('order.create', { customerId: competitor.id, shipTo: { state: 'CA' },
+    promiseDate: day(1), lines: [{ itemId: b.item.id, quantity: '95', price: '2' }] });
+  const order = await h.command('order.create', { customerId: b.customer.id,
+    promiseDate: day(2), lines: [{ itemId: b.item.id, quantity: '125', price: '2' }] });
+  const inbound = await purchase(b.name, '30');
+  await h.command('po.confirm', { poId: inbound.id, version: inbound.version, promiseDate: day(15),
+    source: 'Supplier email', body: 'Shipment is late', confirm: true });
+  const before = (await h.state()).reservations;
+  await page.goto(`${h.base}/app#sales/${order.id}`);
+  await page.reload();
+  const comparison = page.getByRole('region', { name: 'Compare shipment options' });
+  await expect(comparison.getByText(/requires a split routing rule and current customer permission/)).toBeVisible();
+  await expect(comparison.getByRole('region', { name: 'Split shipment' })).toHaveCount(0);
+  await h.command('customer.splitPolicy', { customerId: b.customer.id,
+    version: b.customer.version, allowSplit: true, reason: 'Customer accepts separate shipments' });
+  await page.reload();
+  const split = comparison.getByRole('region', { name: 'Split shipment' });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const row = (quantity: string) => split.getByRole('row').filter({ has: page.getByText(quantity, { exact: true }) });
+    await expect(row('100 each')).toContainText('100 reserved');
+    await expect(row('5 each')).toContainText(west.warehouse);
+    await expect(row('5 each')).toContainText('5 to reserve');
+    await expect(row('20 each')).toContainText('Confirmed');
+    const waiting = comparison.locator('details').filter({ has: page.locator('summary').filter({ hasText: b.name }) });
+    await expect(waiting.getByText('25 each', { exact: true })).toBeVisible();
+    const alternate = comparison.locator('summary').filter({ hasText: west.warehouse });
+    await expect(alternate).toContainText('Owner routing review required');
+    await alternate.click();
+    await expect(comparison.getByRole('cell').filter({ hasText: 'No supply date' })).toBeVisible();
+    await expect(comparison.getByText('No freight quotes recorded for this order’s open cartons.')).toBeVisible();
+    await comparison.scrollIntoViewIfNeeded();
+    await h.shot(width, 'shipment-comparison');
+    await alternate.click();
+  }
+  expect((await h.state()).reservations).toEqual(before);
+});
+
 test('commercial quotes are reviewed, revised, accepted and retain unavailable-email PDFs at 1440 and 390',async({page,context})=>{
   const h=await salesHarness(page,context)
   for(const width of[1440,390]){

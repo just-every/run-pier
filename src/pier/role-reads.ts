@@ -71,6 +71,8 @@ export function roleState(full: State, actor: Actor, view: any) {
       output.parties = full.parties.filter(party => party.kind === 'customer').map(party => pickFields(party, ['kind', 'name']));
       if (pricesVisible(actor)) {
         output.orders = view.orders.map((order: any) => order.documentType === 'quote' && order.currency === 'CAD' ? output.orders.find((physical: any) => physical.id === order.id) : order).filter(Boolean);
+        output.shipmentComparisons = Object.fromEntries(output.orders.flatMap((order: any) =>
+          order.backorderPlan && view.shipmentComparisons[order.id] ? [[order.id, view.shipmentComparisons[order.id]]] : []));
         output.priceLists = full.priceLists;
       }
     }

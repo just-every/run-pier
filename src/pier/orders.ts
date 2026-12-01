@@ -1,6 +1,6 @@
 import { repDefaults } from './customers';
 import { creditHold, isCreditHeld } from './customers/credit';
-import { route, sourceKey, routingFrontier } from './routing';
+import { canReviewReroute, customerAllowsSplit, route, sourceKey, routingFrontier } from './routing';
 import { quoteLines, quoteTerms, currentQuote, isoDay } from './sales-quotes';
 import { requireQuoteApproval } from './quote-approval';
 import { reserveTracked } from './trace';
@@ -32,7 +32,7 @@ export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   const decision:any=route(c.s,sourceKey(p),p.shipTo,p.channelLocation,p.warehouse,override);
   o.shipTo=p.shipTo??null;o.channelLocation=p.channelLocation??null;o.routing=decision;
   o.warehouse=decision.eligible[0]??null;
-  const split=decision.shortage==='split'&&get(c.s,'parties',o.customerId).allowSplit===true;
+  const split=decision.shortage==='split'&&customerAllowsSplit(c.s,o);
   if(decision.shortage==='next'||decision.shortage==='split'&&!split){
     const full=decision.eligible.find((w:string)=>{
       const trial:Context={...c,s:structuredClone(c.s)};
@@ -143,7 +143,7 @@ export function orders(c: Context, type: string, p: any, fromPack = false): Row 
   if(type==='order.reroute'||type==='order.shipTo'||type==='order.route'){
     requireRole(c,[]);
     const o=get(c.s,'orders',p.orderId);fresh(o,p.version);
-    if(o.lines.some((l:any)=>decimal(l.dispatched)>0n)||c.s.waves.some(w=>w.lines.some((l:any)=>l.orderId===o.id&&decimal(l.picked)>0n)))fail('ORDER_PICKED','Only an unpicked, unshipped order can be rerouted.');
+    if(!canReviewReroute(c.s,o))fail('ORDER_PICKED','Only an unpicked, unshipped order can be rerouted.');
     const before={warehouse:o.warehouse,routing:structuredClone(o.routing??null),shipTo:o.shipTo??null};
     if(type==='order.shipTo'&&o.documentType==='quote'){
       const revised=orders(c,'quote.revise',{orderId:o.id,version:o.version,reason:text(p.reason),shipTo:p.shipTo,validUntil:o.validUntil,discountPercent:o.discountPercent,lines:o.lines.map((l:any)=>({itemId:l.itemId,quantity:l.quantity,...(l.priceSnapshot?.source==='priceList'?{}:{price:l.listPrice??l.price})}))})!;
