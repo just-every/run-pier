@@ -6,12 +6,14 @@ import { day, ItemName, person, reference, when, words } from './display'
 
 type AmountValue = string | null
 type MarginGroup = { key: string; quantity: string; revenue: AmountValue; cost: AmountValue; margin: AmountValue }
+type RepSales = { salesRepId: string | null; salesRepName: string; currency: string; invoiceSubtotal: string; creditSubtotal: string; netSales: string }
 type Report = {
   filterBasis: string;
   kitMargins: MarginGroup[];
   lowStock: any[];
   overdueOrders: { rows: any[]; closedDays: any[] };
-  currency: 'USD'; asOf: string; method: 'fifo' | 'average'
+  currency: 'USD'; asOf: string; from: string; to: string; method: 'fifo' | 'average'
+  netInvoicedSalesByRep: { basis: string; rows: RepSales[] } | null
   methodHistory: { id: string; method: string; createdAt: string; reason: string; actorId: string }[]
   valuation: {
     rows: { itemId: string; locationId: string; status: string; quantity: string; value: AmountValue; unvaluedQuantity: string }[]
@@ -49,6 +51,33 @@ function MarginGroups({ title, rows, name, exportRows }: { title: string; rows: 
   return <section className="panel"><h2>{title}</h2>{!rows.length ? <Empty>No shipped sales in this period.</Empty> : <><button onClick={exportRows}>Download CSV</button><Table numeric={[1, 2, 3, 4]} headings={['Group', 'Shipped quantity (base units)', 'Revenue USD', 'COGS USD', 'Margin USD']}>{rows.map(row => <tr key={row.key}><td>{name(row.key)}</td><td>{row.quantity}</td><td><Amount value={row.revenue} unknown="Unpriced" /></td><td><Amount value={row.cost} /></td><td><Amount value={row.margin} unknown="Incomplete" /></td></tr>)}</Table></>}</section>
 }
 
+function NetInvoicedSales({ report, filters }: { report: Report; filters: Record<string, string> }) {
+  const sales = report.netInvoicedSalesByRep
+  const exportSales = () => {
+    if (!sales) return
+    const { warehouse, customerId, channel } = filters
+    const { asOf, from, to } = report
+    downloadCsv(`pier-net-invoiced-sales-by-rep-${asOf}`, sales.rows, { asOf, from, to, timezone: 'UTC', warehouse, customerId, channel, basis: sales.basis })
+  }
+  return <section className="panel">
+    <h2>Net invoiced sales by rep</h2>
+    {sales ? <>
+      <p className="muted">{sales.basis}</p>
+      {sales.rows.length ? <>
+        <button onClick={exportSales}>Download net invoiced sales CSV</button>
+        <Table numeric={[2, 3, 4]} headings={['Sales rep', 'Currency', 'Invoice subtotal', 'Credit subtotal', 'Net sales']}>
+          {sales.rows.map(row => <tr key={JSON.stringify([row.salesRepId, row.currency])}>
+            <td>{row.salesRepName}</td><td>{row.currency}</td>
+            <td><Amount value={row.invoiceSubtotal} currency={row.currency} /></td>
+            <td><Amount value={row.creditSubtotal} currency={row.currency} /></td>
+            <td><Amount value={row.netSales} currency={row.currency} /></td>
+          </tr>)}
+        </Table>
+      </> : <Empty>No authorized invoices or credits in this period.</Empty>}
+    </> : <Empty>Clear the variant family filter to report whole invoice subtotals.</Empty>}
+  </section>
+}
+
 export function Reports({ state, run, busy }: { state: PierState; run: RunCommand; busy: boolean }) {
   const [query, setQuery] = useState(() => ({ asOf: today(), from: `${today().slice(0, 8)}01`, to: today(), days: String(records(state, 'slowStockPolicies')[0]?.deadDays ?? 180), warehouse: '', customerId: '', channel: '', variantFamily: '' }))
   const [report, setReport] = useState<Report | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState('')
@@ -81,12 +110,13 @@ export function Reports({ state, run, busy }: { state: PierState; run: RunComman
     </>}
     <SlowStock state={state} run={run} busy={busy} />
     <Form title="Report dates" submit="Run reports" busy={loading} note="As-of stock is reconstructed at the end of the selected UTC day. The sales period includes both dates and ends no later than the as-of date." onSubmit={data => setQuery({ asOf: text(data, 'asOf'), from: text(data, 'from'), to: text(data, 'to'), days: text(data, 'days'), warehouse: text(data, 'warehouse'), customerId: text(data, 'customerId'), channel: text(data, 'channel'), variantFamily: text(data, 'variantFamily') })}>
-      <Select label="Report warehouse" name="warehouse" required={false} defaultValue={query.warehouse} rows={[...new Set(locations.map(l=>l.warehouse))].map(warehouse=>({id:warehouse,version:1,label:warehouse}))} /><Select label="Report customer (shipment margin)" name="customerId" required={false} defaultValue={query.customerId} rows={customers.filter(p=>p.kind==='customer')} /><Field label="Report channel (shipment margin)" name="channel" required={false} defaultValue={query.channel} /><Field label="Report variant family" name="variantFamily" required={false} defaultValue={query.variantFamily} />
+      <Select label="Report warehouse" name="warehouse" required={false} defaultValue={query.warehouse} rows={[...new Set(locations.map(l=>l.warehouse))].map(warehouse=>({id:warehouse,version:1,label:warehouse}))} /><Select label="Report customer" name="customerId" required={false} defaultValue={query.customerId} rows={customers.filter(p=>p.kind==='customer')} /><Field label="Report channel" name="channel" required={false} defaultValue={query.channel} /><Field label="Report variant family" name="variantFamily" required={false} defaultValue={query.variantFamily} />
       <Field label="As of (UTC)" name="asOf" type="date" defaultValue={query.asOf} max={today()} /><Field label="Sales from (UTC)" name="from" type="date" defaultValue={query.from} /><Field label="Sales through (UTC)" name="to" type="date" defaultValue={query.to} /><Field label="Dead stock inactivity (days)" name="days" type="number" min="1" max="36500" step="1" defaultValue={query.days} />
     </Form>
     {error && <p className="error" role="alert">{error}</p>}{loading && <p role="status">Loading reports…</p>}
     {report && <><p className="muted">{report.filterBasis}</p>
-      <section className="panel"><h2>Report basis</h2><Facts values={[{ label: 'As of UTC day', value: day(report.asOf) }, { label: 'Cost method', value: methodName(report.method) }, { label: 'Currency', value: report.currency }, { label: 'Sales period (UTC)', value: `${day(query.from)} – ${day(query.to)}` }]} /><p className="muted">Revenue is recognized from actual shipments at saved order prices; COGS uses the stock costs consumed by those shipments. Tax and financial refunds are excluded; financial credit notes are not built. This is operational reporting, without general-ledger reconciliation. Unknown prices and costs make affected totals incomplete; they are never treated as zero. Amounts display to cents; CSV downloads retain exact decimals.</p></section>
+      <section className="panel"><h2>Report basis</h2><Facts values={[{ label: 'As of UTC day', value: day(report.asOf) }, { label: 'Cost method', value: methodName(report.method) }, { label: 'Valuation currency', value: report.currency }, { label: 'Sales period (UTC)', value: `${day(report.from)} – ${day(report.to)}` }]} /><p className="muted">Shipment margin uses actual shipments at saved order prices and the stock costs consumed by those shipments. It excludes tax and financial credits. Unknown prices and costs make affected totals incomplete. Amounts display to cents and CSV downloads retain exact decimals.</p></section>
+      <NetInvoicedSales report={report} filters={query} />
       <section className="panel"><h2>Current low-stock report</h2><p>Current planning scope and position; this list follows the reorder list even when the valuation date is historical.</p><button onClick={() => exportRows('low-stock', report.lowStock)}>Download low-stock CSV</button><Table headings={['SKU', 'Destination', 'Position', 'Reorder point', 'Suggestion']}>{report.lowStock.map(row => <tr key={`${row.itemId}-${row.warehouse}`}><td><ItemName state={state} id={row.itemId} /></td><td>{row.scope === 'company' ? 'Company-wide → ' : ''}{row.warehouse}</td><td>{row.position}</td><td>{row.applied.reorderPoint}</td><td>{row.suggestedQuantity}</td></tr>)}</Table></section>
       <section className="panel"><h2>Overdue orders</h2><p className="muted">Unfinished orders due before the as-of day, with retained day-close misses for reconciliation. Current fulfillment state is shown; closed-day records preserve the state at closing.</p><button onClick={() => exportRows('overdue-orders', report.overdueOrders.rows)}>Download overdue orders CSV</button>{report.overdueOrders.rows.length ? <Table headings={['Order', 'Warehouse', 'Due', 'Current state', 'Reason']}>{report.overdueOrders.rows.map(row => <tr key={row.orderId}><td><a href={`#sales/${row.orderId}`}>{row.order}</a></td><td>{row.warehouse || 'Unassigned'}</td><td>{day(row.dueDate)}</td><td>{row.state}</td><td>{row.reason}</td></tr>)}</Table> : <Empty>No overdue orders.</Empty>}<h3>Retained dispatch closes</h3><button onClick={() => exportRows('dispatch-closes', report.overdueOrders.closedDays)}>Download dispatch closes CSV</button>{report.overdueOrders.closedDays.map(close => <article key={close.id}><h4>{day(close.date)} · {close.warehouse || 'All warehouses'}</h4><p>{close.ordersShipped} orders · {close.units} units · last out {close.lastShipmentAt || 'None'} ({close.timeZone})</p>{close.missed.map((miss: any) => <p key={miss.orderId}>{miss.order}: {miss.boardReason || miss.reason}</p>)}</article>)}</section>
       <section className="panel"><h2>Stock valuation</h2><p className="muted">Remaining FIFO layers or moving-average cost by SKU, location and status. Includes all owned sellable, quarantine and in-transit stock; reservations remain owned stock. Unknown cost quantities are listed separately.</p><Facts values={[{ label: 'Inventory value USD', value: <Amount value={report.valuation.total} unknown="Incomplete" /> }, { label: 'Unvalued quantity (base units)', value: report.valuation.unvaluedQuantity }]} />{!report.valuation.rows.length ? <Empty>No owned stock at this cutoff.</Empty> : <><button onClick={() => exportRows('valuation', report.valuation.rows)}>Download valuation CSV</button><Table numeric={[3, 4, 5]} headings={['Item', 'Location', 'Status', 'Quantity', 'Value USD', 'Unvalued quantity']}>{report.valuation.rows.map(row => <tr key={`${row.itemId}-${row.locationId}-${row.status}`}><td><ItemName state={state} id={row.itemId} /></td><td>{label(locations, row.locationId)}</td><td>{words(row.status)}</td><td>{row.quantity} {unit(state, row.itemId)}</td><td><Amount value={row.value} /></td><td>{row.unvaluedQuantity} {unit(state, row.itemId)}</td></tr>)}</Table></>}

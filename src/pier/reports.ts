@@ -2,7 +2,8 @@ import { returnCost } from './returns-cost';
 import { reservedKits } from './kits';
 import { forecast } from './replenishment';
 import { overdueDispatch } from "./floor/dispatch-board";
-import { decimal, fail, format, SCALE, type State } from './model';
+import { records as invoiceRecords } from './invoices/state';
+import { decimal, fail, format, SCALE, type Row, type State } from './model';
 import { stockInactivity } from './stock-inactivity';
 import { amount, extended, money } from './money';
 import { takeLayers, valuationLedger, type Layer } from './valuation-ledger';
@@ -23,6 +24,49 @@ function marginTotal(rows: Margin[]) {
   const total = (field: string) => rows.some(row => row[field] === null) ? null : rows.reduce((n, row) => n + amount(row[field]), 0n);
   const revenue = total('revenue'), cost = total('cost');
   return { quantity: format(rows.reduce((n, row) => n + decimal(row.quantity), 0n)), revenue: display(revenue), cost: display(cost), margin: display(revenue === null || cost === null ? null : revenue - cost) };
+}
+
+function netInvoicedSalesByRep(s: State, params: URLSearchParams, from: string, to: string, asOf: string) {
+  // Whole-document subtotals include charges that cannot be assigned to a variant.
+  if (params.get('variantFamily')) return null;
+  const basis = 'Invoice subtotals less credit subtotals, before tax, in each document’s currency. The period uses invoice and credit dates. Documents must be authorized and invoices unvoided at the UTC cutoff. Credits follow the rep retained on the original invoice.';
+  const warehouse = params.get('warehouse'), customerId = params.get('customerId'), channel = params.get('channel');
+  const groups = new Map<string, { salesRepId: string | null; salesRepName: string; currency: string; invoiceSubtotal: bigint; creditSubtotal: bigint }>();
+  const invoices = new Map<string, Row>();
+  const inPeriod = (day: string) => day >= from && day <= to;
+  const authorizedByCutoff = (at?: string) => Boolean(at && at.slice(0, 10) <= asOf);
+  const orders = channel ? new Map(s.orders.map(order => [order.id, order])) : undefined;
+  const groupFor = (invoice: Row) => {
+    const salesRepId = invoice.salesRepId ?? null, currency = invoice.currency;
+    const key = JSON.stringify([salesRepId, currency]);
+    const group = groups.get(key) ?? { salesRepId, salesRepName: invoice.salesRep?.name ?? salesRepId ?? 'Unassigned', currency, invoiceSubtotal: 0n, creditSubtotal: 0n };
+    groups.set(key, group);
+    return group;
+  };
+
+  for (const invoice of invoiceRecords(s, 'invoices')) {
+    const active = invoice.status === 'authorized' ||
+      (invoice.status === 'voided' && invoice.voidedAt?.slice(0, 10) > asOf);
+    if (!active || !authorizedByCutoff(invoice.authorizedAt)) continue;
+    if (customerId && invoice.customerId !== customerId) continue;
+    if (warehouse && (invoice.sourceSnapshot?.warehouse !== warehouse || invoice.sourceSnapshot?.routing?.reserveWarehouses?.length > 1)) continue;
+    if (channel && (orders?.get(invoice.orderId)?.channel ?? 'manual') !== channel) continue;
+    // Keep eligible invoices outside the period so later credits can still be attributed.
+    invoices.set(invoice.id, invoice);
+    if (inPeriod(invoice.invoiceDate ?? invoice.date)) groupFor(invoice).invoiceSubtotal += amount(invoice.subtotal);
+  }
+  for (const credit of invoiceRecords(s, 'invoiceCredits')) {
+    const invoice = invoices.get(credit.invoiceId);
+    if (invoice && credit.status === 'authorized' && authorizedByCutoff(credit.authorizedAt) && inPeriod(credit.date)) {
+      groupFor(invoice).creditSubtotal += amount(credit.subtotal);
+    }
+  }
+  const rows = [...groups.values()]
+    .sort((a, b) => a.salesRepName.localeCompare(b.salesRepName) || a.currency.localeCompare(b.currency) || (a.salesRepId ?? '').localeCompare(b.salesRepId ?? ''))
+    .map(({ invoiceSubtotal, creditSubtotal, ...group }) => ({
+      ...group, invoiceSubtotal: money(invoiceSubtotal), creditSubtotal: money(creditSubtotal), netSales: money(invoiceSubtotal - creditSubtotal),
+    }));
+  return { basis, rows };
 }
 
 export function reports(s: State, params: URLSearchParams, now = new Date().toISOString()) {
@@ -84,6 +128,7 @@ export function reports(s: State, params: URLSearchParams, now = new Date().toIS
   const t = ledger.totals, expected = t.receipts + t.openings + t.returns + t.adjustments - t.cogs;
   const lowStock = forecast({ s, now, commandId: '', actor: { id: '', name: '', role: 'viewer', sessionId: '', operatorVersion: 0 } }).filter(f => f.configured && f.low);
   return { lowStock, overdueOrders: overdueDispatch(s, asOf), currency: 'USD', asOf, from, to, timezone: 'UTC', method: ledger.method, methodHistory: ledger.history,
+    netInvoicedSalesByRep: netInvoicedSalesByRep(s, params, from, to, asOf),
     valuation: { rows: valuationRows, total: display(closing), unvaluedQuantity: format(allLayers.filter(l => l.value === null).reduce((n, l) => n + l.quantity, 0n)),
       reconciliation: { ...Object.fromEntries(Object.entries(t).map(([key, n]) => [key, ledger.incomplete.has(key as keyof typeof t) ? null : money(n)])), closing: display(closing), difference: closing === null || ledger.incomplete.size ? null : money(closing - expected) } },
     margin: { rows, bySku: group(rows, 'itemId'), byChannel: group(rows, 'channel'), byCustomer: group(rows, 'customerId'), ...marginTotal(rows),
