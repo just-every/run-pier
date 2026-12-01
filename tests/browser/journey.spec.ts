@@ -15,7 +15,7 @@ import { managedMailInstallation, managedPurchase, supplierRecipient, expectedMa
 import { ownerEntry } from './session'
 import { roleAccessJourney } from './role-access-journey'
 import { test, expect, type Page, type Locator } from '@playwright/test'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 test('current warehouse and commercial grants govern receipt, packing, documents and revocation at 1440 and 390', roleAccessJourney)
@@ -767,14 +767,28 @@ test('saved filtered analysis schedules private snapshots and downloads retained
   const supplier = await command('party.save', { name: 'Report supplier', kind: 'supplier' })
   let po = await command('po.draft', { supplierId: supplier.id, promiseDate: '2026-11-01', reason: 'Saved analysis proof', lines: [{ itemId: item.id, quantity: '10', price: '2' }] })
   await command('po.approve', { poId: po.id, version: po.version }); po = await command('po.commit', { poId: po.id, version: po.version })
-  await command('receipt.create', { poId: po.id, supplierReference: 'Report source receipt', lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '10', cost: '2' }] })
+  const receipt = await command('receipt.create', { poId: po.id, supplierReference: 'Report source receipt', lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '10', cost: '2' }] })
+  const receiptDate = receipt.createdAt.slice(0, 10)
   for (const width of [1440,390]) {
     await page.setViewportSize({ width, height:1000 }); await page.goto(`${origin}/app#reports`); await page.reload()
     const dates = section(page, 'Report dates')
     await dates.getByLabel('Report warehouse', {exact:true}).selectOption('Report warehouse')
+    await dates.getByLabel('Period from (UTC)', { exact: true }).fill(receiptDate)
+    await dates.getByLabel('Period through (UTC)', { exact: true }).fill(receiptDate)
     await dates.getByRole('button', {name:'Run reports',exact:true}).click()
     const valuation = section(page, 'Stock valuation')
     await expect(valuation).toContainText('20.00')
+    const turnover = section(page, 'Inventory turnover')
+    await expect(turnover).toContainText('Average daily closing inventory value USD')
+    await expect(turnover).toContainText('20.00')
+    await expect(turnover).toContainText('Unavailable')
+    const liveDownload = page.waitForEvent('download')
+    await turnover.getByRole('button', { name: 'Download inventory turnover CSV', exact: true }).click()
+    const liveFile = await liveDownload
+    expect(liveFile.suggestedFilename()).toBe(`pier-inventory-turnover-${receiptDate}.csv`)
+    const liveCsv = await readFile((await liveFile.path())!, 'utf8')
+    expect(liveCsv).toContain('"Report warehouse"')
+    expect(liveCsv).toContain('"1","0.000000000000","20.000000000000","0.000000000000","Unknown"')
     const save = section(page, 'Save this analysis'); await save.getByLabel('Saved report name',{exact:true}).fill(`North valuation ${width}`); await submit(page,save,'Save report')
     let state = await (await context.request.get(`${origin}/api/pier/state`)).json(); const saved = state.savedReports.find((r:any)=>r.name===`North valuation ${width}`)
     expect(saved.parameters.warehouse).toBe('Report warehouse')
@@ -782,7 +796,7 @@ test('saved filtered analysis schedules private snapshots and downloads retained
     const run = section(page,'Run saved analysis now'); await run.getByLabel('Analysis to run',{exact:true}).selectOption(saved.id); await submit(page,run,'Retain report snapshot')
     const snapshots = section(page,'Saved report snapshots'); await expect(snapshots).toContainText(`North valuation ${width}`)
     const download = page.waitForEvent('download'); await snapshots.getByRole('row').filter({hasText:`North valuation ${width}`}).getByRole('link',{name:'Download snapshot CSV',exact:true}).click(); const file = await download; expect(file.suggestedFilename()).toBe('pier-report.csv')
-    const path = await file.path(); const {readFile}=await import('node:fs/promises'); const csv = await readFile(path!,'utf8'); expect(csv).toContain('20.000000000000'); expect(csv).toContain(bin.id)
+    const path = await file.path(); const csv = await readFile(path!,'utf8'); expect(csv).toContain('20.000000000000'); expect(csv).toContain(bin.id); expect(csv).toContain('"inventory-turnover"')
     expect(await page.locator('button,a').evaluateAll(nodes=>nodes.filter(node=>!node.textContent?.trim()&&node.querySelector('svg')).length)).toBe(0)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
     if(shots){await mkdir(shots,{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:join(shots,`${width}-saved-reports.png`),fullPage:true})}

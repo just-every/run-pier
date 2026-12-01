@@ -71,7 +71,9 @@ export function shipmentLayers(consumed: Map<string, Layer[]>, shipment: any, li
   return [];
 }
 
-export function valuationLedger(s: State, end: string) {
+type SaleCost = (movement: Movement, layers: Layer[], sign: 1n | -1n) => void;
+
+export function valuationLedger(s: State, end: string, onSaleCost?: SaleCost) {
   const positions = new Map<string, Position>();
   const consumed = new Map<string, Layer[]>();
   const adjustmentLayers = new Map<string, Layer[]>();
@@ -133,6 +135,7 @@ export function valuationLedger(s: State, end: string) {
       else if (shipments.has(m.documentId)) {
         consumed.set(key, [...(consumed.get(key) ?? []), ...layers]);
         record('cogs', layers);
+        onSaleCost?.(m, layers, 1n);
       } else if (s.receipts.some(r => r.id === m.documentId)) {
         const original = receiptLines.get(m.reversalId ?? '');
         const originalValue = original ? receiptValue(original) : null;
@@ -195,6 +198,7 @@ export function valuationLedger(s: State, end: string) {
         }
         returnedQuantities.set(returned.shipmentLineId, priorReturned + q);
         record('returns', layers);
+        onSaleCost?.(m, layers, -1n);
         returnedLayers.set(returned.id,[...(returnedLayers.get(returned.id)??[]),...structuredClone(layers)]);
       } else {
         const batch = s.imports.find(b => b.id === m.importId);

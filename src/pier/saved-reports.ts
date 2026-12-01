@@ -1,6 +1,6 @@
 import { decimal, fail, format, fresh, get, requireRole, row, text, type Context, type State } from './model';
 import { amount, money } from './money';
-import { reports } from './reports';
+import { inventoryTurnover, reports } from './reports';
 
 export function reportParameters(p: any): Record<string,string> {
   if (!p || typeof p !== 'object' || Array.isArray(p)) fail('REPORT_FILTER', 'Supply explicit report parameters.');
@@ -19,7 +19,8 @@ export function filteredReports(s: State, parameters: Record<string,string>, now
   if (customerId && !s.parties.some(p=>p.id===customerId&&p.kind==='customer')) fail('REPORT_FILTER','Choose an existing customer.');
   const locations = new Set(s.locations.filter(l=>!warehouse||l.warehouse===warehouse).map(l=>l.id));
   const items = new Set(s.items.filter(i=>!variantFamily||i.variantFamily===variantFamily).map(i=>i.id));
-  const position = (r:any) => locations.has(r.locationId)&&items.has(r.itemId);
+  const position = (r: { locationId: string; itemId: string }) => locations.has(r.locationId)&&items.has(r.itemId);
+  const turnover = inventoryTurnover(s, result.from, result.to, position);
   result.valuation.rows = result.valuation.rows.filter(position);
   const total = result.valuation.rows.some(r=>r.value===null) ? null : money(result.valuation.rows.reduce((n,r)=>n+amount(r.value!),0n));
   result.valuation.total = total;
@@ -31,7 +32,7 @@ export function filteredReports(s: State, parameters: Record<string,string>, now
   result.deadStock.total = result.deadStock.rows.some(r=>r.value===null)?null:money(result.deadStock.rows.reduce((n,r)=>n+amount(r.value!),0n));
   result.lowStock = result.lowStock.filter(r=>(!warehouse||r.warehouse===warehouse)&&items.has(r.itemId));
   if (warehouse||customerId||channel||variantFamily) { result.kitMargins=[]; result.orderCosts={}; result.methodHistory=[]; result.overdueOrders={...result.overdueOrders,rows:result.overdueOrders.rows.filter((r:any)=>!warehouse||r.warehouse===warehouse)}; }
-  return { ...result, filters: parameters, generatedAt:now, sourceVersion:s.version, capacity:'PIER-SCALE-1 capacity has not been measured. No capacity guarantee is claimed.', filterBasis:'Warehouse and variant filters apply to physical positions and shipments. Customer and channel filters apply to shipment margin only. Low stock and reservations use current state. Installation-wide reconciliation and kit/order-cost summaries are unavailable for filtered reports.' };
+  return { ...result, turnover, filters: parameters, generatedAt:now, sourceVersion:s.version, capacity:'PIER-SCALE-1 capacity has not been measured. No capacity guarantee is claimed.', filterBasis:'Warehouse and variant filters apply to physical positions, shipments and inventory turnover. Customer and channel filters apply to shipment margin only. Low stock and reservations use current state. Installation-wide reconciliation and kit/order-cost summaries are unavailable for filtered reports.' };
 }
 export function savedReports(c: Context, type: string, p: any) {
   if (!type.startsWith('report.')) return;
@@ -52,8 +53,13 @@ export function savedReports(c: Context, type: string, p: any) {
   }
   fail('COMMAND','Unknown saved report command.');
 }
-export function reportCsv(result: ReturnType<typeof filteredReports>) {
-  const details = [...result.valuation.rows.map(r=>({report:'valuation',...r})),...result.margin.rows.map(r=>({report:'margin',...r})),...result.deadStock.rows.map(r=>({report:'dead-stock',...r}))];
+export function reportCsv(result: Omit<ReturnType<typeof filteredReports>, 'turnover'> & { turnover?: ReturnType<typeof inventoryTurnover> }) {
+  const details = [
+    ...result.valuation.rows.map(r => ({report:'valuation',...r})),
+    ...result.margin.rows.map(r => ({report:'margin',...r})),
+    ...result.deadStock.rows.map(r => ({report:'dead-stock',...r})),
+    ...(result.turnover ? [{report:'inventory-turnover', ...result.turnover, from:result.from, to:result.to}] : []),
+  ];
   const metadata = { currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,...result.filters,basis:result.filterBasis };
   const rows = [{report:'metadata',...metadata},...details.map(row=>({...metadata,...row}))];
   const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))], cell=(v:any)=>{let s=v===null?'Unknown':typeof v==='object'?JSON.stringify(v):String(v??'');if(/^[=+@\-\t\r]/.test(s)&&!/^[-]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};

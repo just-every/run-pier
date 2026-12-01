@@ -606,6 +606,119 @@ test('invoice-specific Stripe checkout verifies ACH success once and expires pai
 });
 
 
+test('inventory turnover reconciles dated FIFO receipts, dispatch and return through report and snapshot exports', async t => {
+  const h = await installation({ now: '2026-11-10T08:00:00.000Z' });
+  t.after(() => h.close());
+  const b = await basics(h);
+  const other = await h.command('item.save', { sku: 'OTHER', name: 'Other stock', unit: 'each', packSize: '1', variantFamily: 'Other range' });
+  const dated = day => ({ headers: { 'x-pier-test-now': `2026-11-${day}T12:00:00.000Z` } });
+  const receipt = async (item, location, quantity, cost, day) => {
+    const po = await buy(h, { ...b, item }, quantity);
+    await h.command('receipt.create', {
+      poId: po.id, supplierReference: `Delivery ${item.sku} ${day} ${cost}`,
+      lines: [{ poLineId: po.lines[0].id, locationId: location.id, quantity, cost }],
+    }, dated(day));
+  };
+  await receipt(b.item, b.source, '10', '4', 10);
+  await receipt(b.item, b.source, '5', '8', 10);
+  await receipt(other, b.destination, '2', '30', 10);
+  const order = await h.command('order.create', {
+    customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '12', price: '10' }],
+  }, dated(12));
+  const shipment = await h.command('dispatch.create', {
+    orderId: order.id, shipmentReference: 'Turnover fixture dispatch',
+    lines: [{ orderLineId: order.lines[0].id, quantity: '12' }],
+  }, dated(12));
+  const returned = await h.command('return.create', {
+    shipmentId: shipment.id, shipmentLineId: shipment.lines[0].id, locationId: b.source.id,
+    quantity: '2', reason: 'Return two units',
+  }, dated(13));
+  await h.command('return.approve', { returnId: returned.id, version: returned.version }, dated(13));
+  await h.command('return.restock', { returnId: returned.id, version: returned.version }, dated(13));
+  await receipt(b.item, b.source, '5', '10', 14);
+
+  const exported = await h.request('/api/pier/export', dated(14));
+  assert.equal(exported.status, 200);
+  const { movements, receipts } = await exported.json();
+  const receiptLayers = new Map(receipts.flatMap(receipt => receipt.lines.map(line => [line.movementId, line])));
+  const fifo = [];
+  const issue = [];
+  const closes = [];
+  let cogs = 0n;
+  for (let day = 10; day <= 13; day++) {
+    const north = movements.filter(m => m.createdAt.slice(0, 10) === `2026-11-${day}` && m.locationId === b.source.id);
+    if (day === 11) assert.deepEqual(north, []);
+    for (const m of north) {
+      let quantity = BigInt(m.quantity) / 1_000_000n;
+      const layer = receiptLayers.get(m.id);
+      if (layer) {
+        fifo.push({ quantity, cost: BigInt(layer.cost.split('.')[0]) });
+      } else if (m.documentId === shipment.id) {
+        while (quantity < 0n) {
+          const first = fifo[0];
+          const taken = first.quantity < -quantity ? first.quantity : -quantity;
+          issue.push(first.cost);
+          cogs += taken * first.cost;
+          quantity += taken;
+          first.quantity -= taken;
+          if (first.quantity === 0n) fifo.shift();
+        }
+      } else {
+        assert.equal(m.documentId, returned.id);
+        // At intake the first issued layer covers this return. Its later
+        // quarantine-to-sellable move leaves total owned value unchanged.
+        if (m.status === 'quarantine' && quantity > 0n) {
+          fifo.push({ quantity, cost: issue[0] });
+          cogs -= quantity * issue[0];
+        }
+      }
+    }
+    closes.push(fifo.reduce((total, layer) => total + layer.quantity * layer.cost, 0n));
+  }
+  assert.deepEqual(closes, [80n, 80n, 24n, 32n]);
+  assert.equal(cogs, 48n);
+
+  const parameters = { from: '2026-11-10', to: '2026-11-13', asOf: '2026-11-14', warehouse: 'North' };
+  const report = async filters => {
+    const response = await h.request('/api/pier/reports?' + new URLSearchParams({ ...parameters, ...filters }), dated(14));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const { turnover } = await report();
+  const closingSum = closes.reduce((sum, value) => sum + value, 0n);
+  const days = BigInt(closes.length);
+  const decimal12 = (numerator, denominator = 1n) => `${numerator / denominator}.${String(numerator % denominator * 1_000_000_000_000n / denominator).padStart(12, '0')}`;
+  assert.deepEqual(turnover, {
+    periodDays: closes.length, cogs: decimal12(cogs),
+    averageDailyClosingInventoryValue: decimal12(closingSum, days),
+    turnover: decimal12(cogs * days, closingSum), daysOfInventory: decimal12(closingSum, cogs),
+    definition: turnover.definition,
+  });
+  assert.equal((await report({ warehouse: '' })).turnover.averageDailyClosingInventoryValue, '114.000000000000');
+  assert.deepEqual((await report({ warehouse: '', variantFamily: 'Other range' })).turnover, {
+    ...turnover, cogs: decimal12(0n), averageDailyClosingInventoryValue: decimal12(60n), turnover: decimal12(0n), daysOfInventory: null,
+  });
+  assert.deepEqual((await report({ from: '2026-11-11', to: '2026-11-11' })).turnover, {
+    ...turnover, periodDays: 1, cogs: decimal12(0n), averageDailyClosingInventoryValue: decimal12(closes[1]), turnover: decimal12(0n), daysOfInventory: null,
+  });
+  const saved = await h.command('report.save', { name: 'North inventory turnover', parameters }, dated(14));
+  const snapshot = await h.command('report.run', { reportId: saved.id, version: saved.version }, dated(14));
+  assert.deepEqual(snapshot.result.turnover, turnover);
+  const csv = await h.request(`/api/pier/report-snapshots/${snapshot.id}.csv`, dated(14));
+  assert.equal(csv.status, 200);
+  const [header, ...rows] = (await csv.text()).split('\r\n');
+  const values = rows.find(row => row.startsWith('"inventory-turnover",')).slice(1, -1).split('","');
+  const columns = Object.fromEntries(header.slice(1, -1).split('","').map((key, index) => [key, values[index]]));
+  assert.deepEqual(
+    Object.fromEntries(Object.keys(turnover).map(key => [key, columns[key]])),
+    { ...turnover, periodDays: String(closes.length) },
+  );
+  assert.equal(columns.from, parameters.from);
+  assert.equal(columns.to, parameters.to);
+  assert.equal(columns.warehouse, 'North');
+  await h.invariant();
+});
+
 test('saved warehouse reports retain exact as-of snapshots and scheduled exports without exposing foreign stock', async t => {
   const h = await installation(); t.after(() => h.close()); const b = await basics(h);
   const po = await buy(h, b, '10'); await receive(h, b, po, '10');

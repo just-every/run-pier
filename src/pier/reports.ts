@@ -4,8 +4,8 @@ import { forecast } from './replenishment';
 import { overdueDispatch } from "./floor/dispatch-board";
 import { decimal, fail, format, SCALE, type State } from './model';
 import { stockInactivity } from './stock-inactivity';
-import { amount, extended, money } from './money';
-import { takeLayers, valuationLedger, type Layer } from './valuation-ledger';
+import { amount, extended, money, MONEY_SCALE } from './money';
+import { takeLayers, valuationLedger, type Layer, type Position } from './valuation-ledger';
 
 function date(value: string, name: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) fail('REPORT_DATE', `Choose a valid ${name} date.`);
@@ -13,6 +13,55 @@ function date(value: string, name: string) {
 }
 const valueOf = (layers: Layer[]) => layers.some(l => l.value === null) ? null : layers.reduce((n, l) => n + l.value!, 0n);
 const display = (n: bigint | null) => n === null ? null : money(n);
+const endOfDay = (day: string) => day + 'T23:59:59.999Z';
+const dayMs = 86_400_000;
+
+export function inventoryTurnover(s: State, from: string, to: string, inScope: (position: Pick<Position, 'itemId' | 'locationId'>) => boolean) {
+  const closingValue = (positions: Position[]) => valueOf(positions.filter(inScope).flatMap(p => p.layers.filter(l => l.quantity > 0n)));
+  let cost = 0n, costKnown = true;
+  const ending = valuationLedger(s, endOfDay(to), (movement, layers, sign) => {
+    if (movement.createdAt.slice(0, 10) < from || !inScope(movement)) return;
+    const value = valueOf(layers);
+    if (value === null) costKnown = false;
+    else cost += value * sign;
+  });
+
+  // Closing values stay constant between stock movements, cost method
+  // decisions and late landed-cost bills. Weight each close by that span.
+  const changeDays = new Set([from]);
+  const addDay = (createdAt: string) => {
+    const day = createdAt.slice(0, 10);
+    if (day > from && day <= to) changeDays.add(day);
+  };
+  for (const movement of s.movements) addDay(movement.createdAt);
+  for (const method of s.costingMethods) addDay(method.createdAt);
+  for (const receipt of s.receipts) for (const bill of receipt.lateBills ?? []) addDay(bill.createdAt);
+  const closes = [...changeDays].sort();
+  const afterPeriod = Date.parse(to) + dayMs;
+  const periodDays = (afterPeriod - Date.parse(from)) / dayMs;
+  let closingSum = 0n, closingKnown = true;
+  for (const [index, day] of closes.entries()) {
+    const next = index + 1 < closes.length ? Date.parse(closes[index + 1]) : afterPeriod;
+    const span = BigInt((next - Date.parse(day)) / dayMs);
+    const value = closingValue(day === to ? ending.positions : valuationLedger(s, endOfDay(day)).positions);
+    if (value === null) {
+      closingKnown = false;
+      break;
+    }
+    closingSum += span * value;
+  }
+
+  const ratioKnown = costKnown && closingKnown && closingSum !== 0n;
+  return {
+    periodDays,
+    cogs: costKnown ? money(cost) : null,
+    averageDailyClosingInventoryValue: closingKnown ? money(closingSum / BigInt(periodDays)) : null,
+    turnover: ratioKnown ? money(cost * BigInt(periodDays) * MONEY_SCALE / closingSum) : null,
+    daysOfInventory: ratioKnown && cost !== 0n ? money(closingSum * MONEY_SCALE / cost) : null,
+    definition: 'Native USD stock costs through the period end. COGS is shipment cost less physical return cost, scoped by movement bin and stock item. Average inventory uses every UTC daily close in the inclusive period, including days without movements. Turnover divides COGS by average inventory. Days of inventory divides period days by turnover.',
+  };
+}
+
 type Margin = { key?: string; quantity: string; revenue: string | null; cost: string | null; margin: string | null; [key: string]: any };
 function group(rows: Margin[], field: string) {
   const groups = new Map<string, Margin[]>();
@@ -32,7 +81,7 @@ export function reports(s: State, params: URLSearchParams, now = new Date().toIS
   if (from > to || to > asOf || asOf > today) fail('REPORT_DATE', 'Use a start date before the end date, and an end date on or before the as-of date.');
   const rawDays = params.get('days') || String(s.slowStockPolicies[0]?.deadDays ?? 180);
   if (!/^\d{1,5}$/.test(rawDays) || Number(rawDays) < 1 || Number(rawDays) > 36500) fail('REPORT_DAYS', 'Use a whole number of days between 1 and 36500.');
-  const days = Number(rawDays), end = asOf + 'T23:59:59.999Z';
+  const days = Number(rawDays), end = endOfDay(asOf);
   const ledger = valuationLedger(s, end);
   const valuationRows = ledger.positions.filter(p => p.layers.some(l => l.quantity > 0n)).map(p => {
     const layers = p.layers.filter(l => l.quantity > 0n);
