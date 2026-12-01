@@ -13,6 +13,60 @@ function date(value: string, name: string) {
 }
 const valueOf = (layers: Layer[]) => layers.some(l => l.value === null) ? null : layers.reduce((n, l) => n + l.value!, 0n);
 const display = (n: bigint | null) => n === null ? null : money(n);
+type DisplayLayer = Omit<Layer, 'quantity' | 'value' | 'parts'> & {
+  itemId?: string;
+  quantity: string;
+  value: string | null;
+  parts?: DisplayLayer[];
+};
+
+function displayLayer({ quantity, value, parts, ...layer }: Layer & { itemId?: string }): DisplayLayer {
+  return { ...layer, quantity: format(quantity), value: display(value), ...(parts ? { parts: parts.map(displayLayer) } : {}) };
+}
+
+export function agingCutoffs(raw = '') {
+  if (!raw.trim()) return [30, 60, 90, 180];
+  const parts = raw.split(',').map(part => part.trim());
+  const cutoffs = parts.map(Number);
+  if (raw.length > 200 || parts.some(part => !/^\d{1,5}$/.test(part)) ||
+      cutoffs.some((days, i) => days < 1 || days > 36500 || days <= (cutoffs[i - 1] ?? 0))) {
+    fail('REPORT_AGING_CUTOFFS', 'Enter increasing whole days between 1 and 36500, separated by commas.');
+  }
+  return cutoffs;
+}
+
+export function inventoryAging(positions: { itemId: string; layers: DisplayLayer[] }[], items: State['items'], asOf: string, cutoffs: number[]) {
+  const buckets = [...cutoffs, null].map((maxDays, i) => {
+    const minDays = i === 0 ? 0 : cutoffs[i - 1] + 1;
+    return { minDays, maxDays, label: maxDays === null ? `Over ${minDays - 1}` : `${minDays}–${maxDays}` };
+  });
+  const dayMs = 86_400_000, asOfDay = Date.parse(asOf);
+  const catalogue = new Map(items.map(item => [item.id, item]));
+  const totals = new Map<string, { itemId: string; bucketIndex: number; quantity: bigint; value: bigint; unvalued: bigint }>();
+  for (const { itemId, layers } of positions) {
+    for (const layer of layers) {
+      const age = (asOfDay - Date.parse(layer.receivedAt.slice(0, 10))) / dayMs;
+      const first = cutoffs.findIndex(days => age <= days);
+      const bucketIndex = first === -1 ? cutoffs.length : first;
+      const key = `${itemId}:${bucketIndex}`;
+      const total = totals.get(key) ?? { itemId, bucketIndex, quantity: 0n, value: 0n, unvalued: 0n };
+      const quantity = decimal(layer.quantity);
+      total.quantity += quantity;
+      if (layer.value === null) total.unvalued += quantity;
+      else total.value += amount(layer.value);
+      totals.set(key, total);
+    }
+  }
+  const rows = [...totals.values()].map(({ itemId, bucketIndex, quantity, value, unvalued }) => {
+    const item = catalogue.get(itemId);
+    const { label: bucket, minDays, maxDays } = buckets[bucketIndex];
+    return { itemId, sku: item?.sku ?? itemId, unit: item?.unit ?? '', bucket, minDays, maxDays,
+      quantity: format(quantity), value: unvalued > 0n ? null : money(value), unvaluedQuantity: format(unvalued) };
+  }).sort((a, b) => a.sku.localeCompare(b.sku) || a.minDays - b.minDays);
+  const basis = 'Owned sellable, quarantine and in-transit stock by SKU and UTC calendar days since layer receipt. Transfers keep the receipt date. Pre-assembled kits use their assembly date. Unknown costs make the affected values incomplete.';
+  return { cutoffs, buckets, rows, basis };
+}
+
 type Margin = { key?: string; quantity: string; revenue: string | null; cost: string | null; margin: string | null; [key: string]: any };
 function group(rows: Margin[], field: string) {
   const groups = new Map<string, Margin[]>();
@@ -39,7 +93,7 @@ export function reports(s: State, params: URLSearchParams, now = new Date().toIS
     return { itemId: p.itemId, locationId: p.locationId, status: p.status,
       quantity: format(layers.reduce((n, l) => n + l.quantity, 0n)), value: display(valueOf(layers)),
       unvaluedQuantity: format(layers.filter(l => l.value === null).reduce((n, l) => n + l.quantity, 0n)),
-      layers: layers.map(function displayLayer(l): any { return { ...l, quantity: format(l.quantity), value: display(l.value), ...(l.parts ? { parts: l.parts.map(displayLayer) } : {}) }; }),
+      layers: layers.map(displayLayer),
     };
   });
   const allLayers = ledger.positions.flatMap(p => p.layers).filter(l => l.quantity > 0n);

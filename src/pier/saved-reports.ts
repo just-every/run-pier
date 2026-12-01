@@ -1,10 +1,10 @@
 import { decimal, fail, format, fresh, get, requireRole, row, text, type Context, type State } from './model';
 import { amount, money } from './money';
-import { reports } from './reports';
+import { agingCutoffs, inventoryAging, reports } from './reports';
 
 export function reportParameters(p: any): Record<string,string> {
   if (!p || typeof p !== 'object' || Array.isArray(p)) fail('REPORT_FILTER', 'Supply explicit report parameters.');
-  const allowed = ['asOf','from','to','days','warehouse','customerId','channel','variantFamily'];
+  const allowed = ['asOf','from','to','days','warehouse','customerId','channel','variantFamily','itemId','agingCutoffs'];
   if (Object.keys(p).some(key => !allowed.includes(key)) || Object.values(p).some(v => typeof v !== 'string' || v.length > 200)) fail('REPORT_FILTER', 'Use supported text report parameters only.');
   return { ...p };
 }
@@ -14,31 +14,38 @@ function margins(rows: any[]) {
 }
 function groups(rows:any[],field:string) { return [...new Set(rows.map(r=>r[field]))].map(key=>({key,...margins(rows.filter(r=>r[field]===key))})); }
 export function filteredReports(s: State, parameters: Record<string,string>, now = new Date().toISOString()) {
-  const result = reports(s, new URLSearchParams(parameters), now), { warehouse,customerId,channel,variantFamily } = parameters;
+  const { warehouse,customerId,channel,variantFamily,itemId } = parameters;
+  const cutoffs = agingCutoffs(parameters.agingCutoffs);
   if (warehouse && !s.locations.some(l=>l.warehouse===warehouse)) fail('REPORT_FILTER','Choose an existing warehouse.');
   if (customerId && !s.parties.some(p=>p.id===customerId&&p.kind==='customer')) fail('REPORT_FILTER','Choose an existing customer.');
+  const item = itemId ? s.items.find(i=>i.id===itemId) : undefined;
+  if (itemId && !item) fail('REPORT_FILTER','Choose an existing SKU.');
+  const result = reports(s, new URLSearchParams(parameters), now);
   const locations = new Set(s.locations.filter(l=>!warehouse||l.warehouse===warehouse).map(l=>l.id));
-  const items = new Set(s.items.filter(i=>!variantFamily||i.variantFamily===variantFamily).map(i=>i.id));
+  const items = new Set(s.items.filter(i=>(!variantFamily||i.variantFamily===variantFamily)&&(!itemId||i.id===itemId)).map(i=>i.id));
   const position = (r:any) => locations.has(r.locationId)&&items.has(r.itemId);
   result.valuation.rows = result.valuation.rows.filter(position);
+  const aging = { ...inventoryAging(result.valuation.rows, s.items, result.asOf, cutoffs), filterSku: item?.sku ?? '' };
   const total = result.valuation.rows.some(r=>r.value===null) ? null : money(result.valuation.rows.reduce((n,r)=>n+amount(r.value!),0n));
   result.valuation.total = total;
   result.valuation.unvaluedQuantity = format(result.valuation.rows.reduce((n,r)=>n+decimal(r.unvaluedQuantity),0n));
-  if (warehouse||variantFamily) result.valuation.reconciliation = { receipts:null,openings:null,returns:null,adjustments:null,cogs:null,closing:total,difference:null } as any;
+  if (warehouse||variantFamily||itemId) result.valuation.reconciliation = { receipts:null,openings:null,returns:null,adjustments:null,cogs:null,closing:total,difference:null } as any;
   result.margin.rows = result.margin.rows.filter(r=>items.has(r.itemId)&&(!customerId||r.customerId===customerId)&&(!channel||r.channel===channel)&&(!warehouse||s.orders.find(o=>o.id===r.orderId)?.warehouse===warehouse));
   Object.assign(result.margin, margins(result.margin.rows), { bySku:groups(result.margin.rows,'itemId'),byChannel:groups(result.margin.rows,'channel'),byCustomer:groups(result.margin.rows,'customerId'),unpricedLines:result.margin.rows.filter(r=>r.revenue===null).length,unvaluedLines:result.margin.rows.filter(r=>r.cost===null).length });
   result.inactivity = result.inactivity.filter(position); result.deadStock.rows = result.deadStock.rows.filter(position);
   result.deadStock.total = result.deadStock.rows.some(r=>r.value===null)?null:money(result.deadStock.rows.reduce((n,r)=>n+amount(r.value!),0n));
   result.lowStock = result.lowStock.filter(r=>(!warehouse||r.warehouse===warehouse)&&items.has(r.itemId));
-  if (warehouse||customerId||channel||variantFamily) { result.kitMargins=[]; result.orderCosts={}; result.methodHistory=[]; result.overdueOrders={...result.overdueOrders,rows:result.overdueOrders.rows.filter((r:any)=>!warehouse||r.warehouse===warehouse)}; }
-  return { ...result, filters: parameters, generatedAt:now, sourceVersion:s.version, capacity:'PIER-SCALE-1 capacity has not been measured. No capacity guarantee is claimed.', filterBasis:'Warehouse and variant filters apply to physical positions and shipments. Customer and channel filters apply to shipment margin only. Low stock and reservations use current state. Installation-wide reconciliation and kit/order-cost summaries are unavailable for filtered reports.' };
+  if (warehouse||customerId||channel||variantFamily||itemId) { result.kitMargins=[]; result.orderCosts={}; result.methodHistory=[]; result.overdueOrders={...result.overdueOrders,rows:result.overdueOrders.rows.filter((r:any)=>!warehouse||r.warehouse===warehouse)}; }
+  return { ...result, inventoryAging: aging, filters: parameters, generatedAt:now, sourceVersion:s.version, capacity:'PIER-SCALE-1 capacity has not been measured. No capacity guarantee is claimed.', filterBasis:'Warehouse, SKU and variant filters apply to physical positions and shipments. Customer and channel filters apply to shipment margin only. Low stock and reservations use current state. Installation-wide reconciliation and kit/order-cost summaries are unavailable for filtered reports.' };
 }
 export function savedReports(c: Context, type: string, p: any) {
   if (!type.startsWith('report.')) return;
   requireRole(c, []);
   if (type === 'report.save') {
     const old = p.id ? get(c.s,'savedReports',p.id) : undefined; if(old)fresh(old,p.version);
-    const parameters = reportParameters(p.parameters); filteredReports(c.s, parameters, c.now);
+    const parameters = reportParameters(p.parameters);
+    const result = filteredReports(c.s, parameters, c.now);
+    parameters.agingCutoffs = result.inventoryAging.cutoffs.join(',');
     const data={name:text(p.name),parameters,approvedBy:c.actor.id,updatedAt:c.now};
     return old?Object.assign(old,data,{version:old.version+1}):row(c,'savedReports',data);
   }
@@ -53,8 +60,11 @@ export function savedReports(c: Context, type: string, p: any) {
   fail('COMMAND','Unknown saved report command.');
 }
 export function reportCsv(result: ReturnType<typeof filteredReports>) {
-  const details = [...result.valuation.rows.map(r=>({report:'valuation',...r})),...result.margin.rows.map(r=>({report:'margin',...r})),...result.deadStock.rows.map(r=>({report:'dead-stock',...r}))];
-  const metadata = { currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,...result.filters,basis:result.filterBasis };
+  const aging = result.inventoryAging;
+  const details = [...result.valuation.rows.map(r=>({report:'valuation',...r})),...result.margin.rows.map(r=>({report:'margin',...r})),...result.deadStock.rows.map(r=>({report:'dead-stock',...r})),
+    ...(aging?.rows ?? []).map(r=>({report:'inventory-aging',...r,maxDays:r.maxDays ?? ''}))];
+  const metadata = { currency:result.currency,asOf:result.asOf,from:result.from,to:result.to,timezone:result.timezone,method:result.method,sourceVersion:result.sourceVersion,generatedAt:result.generatedAt,...result.filters,basis:result.filterBasis,
+    ...(aging ? { warehouse:result.filters.warehouse ?? '', agingCutoffs:aging.cutoffs.join(','), agingBasis:aging.basis, filterSku:aging.filterSku } : {}) };
   const rows = [{report:'metadata',...metadata},...details.map(row=>({...metadata,...row}))];
   const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))], cell=(v:any)=>{let s=v===null?'Unknown':typeof v==='object'?JSON.stringify(v):String(v??'');if(/^[=+@\-\t\r]/.test(s)&&!/^[-]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
   return [keys.map(cell).join(','),...rows.map(r=>keys.map(k=>cell((r as any)[k])).join(','))].join('\r\n');
