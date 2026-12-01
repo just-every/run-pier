@@ -25,6 +25,9 @@ export function Channels(props: ChannelProps) {
     <ConnectionCards {...props} {...actions} />
     <Listings {...props} search={search} setSearch={setSearch} />
     <div className="channel-bottom"><UnmatchedListings {...props} /><div className="channel-side"><TransferHolds {...props} /><ConnectionSetup {...props} {...actions} /></div></div>
-    <ChannelOrders {...props} />
+    <ChannelOrders {...props} showListing={id => {
+      setSearch('')
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'center' }))
+    }} />
   </div>
 }

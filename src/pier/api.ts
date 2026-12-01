@@ -209,6 +209,8 @@ export async function execute(
     throw new Problem('AUTH', 'Session or role changed. Sign in again.', null, 401);
   admitScopedCommand(await load(env.DB), actor, type, payload);
   admitCommercialCommand(actor, type);
+  // Publication receipts and exact resync approvals only change connector history.
+  const publicationOnly = ['channel.resync', 'channel.publicationPrepare', 'channel.published', 'channel.failed'].includes(type);
   const digest = sha256(canonicalJson({ type, payload }));
   const previous = await saved(env.DB, commandId, digest, actor, backgroundPolicy);
   if (previous) {
@@ -315,7 +317,7 @@ export async function execute(
       return outcome;
     }
     // Retaining and reviewing untrusted evidence never triggers unrelated plans.
-    if (type !== 'proposal.prepare' && type !== 'channel.resync' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
+    if (!publicationOnly && type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
     // Immediate planning stays within the signing buyer's own approved policies.
     for (const policy of c.s.replenishmentPolicies.filter(p => p.autoDraft && p.approvedBy === actor.id && ['owner','buyer'].includes(actor.role))) {
       if (!backgroundPolicy && type !== 'po.delete' && !type.startsWith('itemAgent.') && !type.startsWith('ai.')) draftReplenishment(c, { policyId: policy.id, autoOnly: true });
@@ -325,7 +327,7 @@ export async function execute(
     refreshSlowStock(c, backgroundPolicy?.collection === "slowStockPolicies");
     markChannelPending(c, before);
     }
-    if (type !== 'proposal.prepare' && !type.startsWith('substitute.')) {
+    if (!publicationOnly && type !== 'proposal.prepare' && !type.startsWith('substitute.')) {
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }

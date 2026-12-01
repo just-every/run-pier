@@ -275,6 +275,8 @@ test('channel shortage diagnosis retains failed publication evidence and owner r
   const viewer = await h.request('/auth/dev/enter?as=member', { headers: { 'x-rer-dev-key': h.devKey } });
   assert.equal(viewer.status, 303);
   const memberCookie = viewer.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const memberState = await (await h.request('/api/pier/state', { as: memberCookie })).json();
+  assert.deepEqual(memberState.channelOrders, []);
   await h.command('channel.resync', approval, { as: memberCookie, error: 'FORBIDDEN' });
   await h.command('channel.resync', { ...approval, reviewKey: 'old evidence' }, { error: 'CHANNEL_REVIEW' });
   assert.equal(edge.mutations.length, calls);

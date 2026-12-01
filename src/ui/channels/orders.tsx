@@ -11,7 +11,7 @@ const reasons: Record<OrderDiagnosis['cause'], string> = {
   unconfirmed: 'Shortage with incomplete publication evidence',
 }
 
-function Shortage({ line, state, run, busy }: ChannelProps & { line: OrderDiagnosis }) {
+function Shortage({ line, state, run, busy, showListing }: ChannelProps & { line: OrderDiagnosis; showListing: (id: string) => void }) {
   const [message, setMessage] = useState('')
   const [review, setReview] = useState<string>()
   const locations = records(state, 'locations'), orders = records(state, 'orders')
@@ -20,7 +20,7 @@ function Shortage({ line, state, run, busy }: ChannelProps & { line: OrderDiagno
   const listing = mapping && listings(state).find(row => row.id === mapping.listingId)
   const mappedLocation = listing?.publications?.length
     ? current?.target?.locationId ?? listing.publicationLocations?.[0]?.locationId : null
-  const href = mapping && `#${listingAnchor(mapping.listingId, mappedLocation)}`
+  const anchor = mapping && listingAnchor(mapping.listingId, mappedLocation)
   const confirm = () => {
     if (!resync) return
     setMessage('')
@@ -28,14 +28,14 @@ function Shortage({ line, state, run, busy }: ChannelProps & { line: OrderDiagno
     void run('channel.resync', { channelOrderId: resync.channelOrderId, orderLineId: resync.orderLineId, reviewKey: resync.reviewKey }, {
       onRefused: refusal => setMessage(refusal.message),
       onResult: result => setMessage(result.reviewChanged ? 'Stock evidence changed. Review the refreshed listing.'
-        : result.channels?.[0]?.published ? 'The channel confirmed the reviewed availability.'
+        : result.channels?.[0]?.published ? 'The channel accepted the reviewed stock update.'
         : result.channels?.[0]?.problem || 'The resync is unconfirmed. Review current publication evidence.'),
     })
   }
   return <details className="channel-shortage">
     <summary>{itemLabel(state, line.itemId)} · {quantity(line.backorder)} backordered</summary>
     <p><strong>{reasons[line.cause]}</strong></p>
-    {mapping && <p>Listing {href && listing ? <a href={href}>{mapping.sku || mapping.externalId}</a> : mapping.sku || mapping.externalId}
+    {mapping && <p>Listing {anchor && listing ? <a href={`#${anchor}`} onClick={() => showListing(anchor)}>{mapping.sku || mapping.externalId}</a> : mapping.sku || mapping.externalId}
       {mapping.sku && mapping.sku !== mapping.externalId && <> · {mapping.externalId}</>}{mapping.matchedBy && <> · Matched by {mapping.matchedBy}</>}</p>}
     {intake ? <>
       <p>{intake.accepted ? <>Last accepted at intake {quantity(intake.accepted.quantity)} · {when(intake.accepted.acceptedAt)}</> : 'No accepted publication recorded at intake.'}</p>
@@ -59,14 +59,14 @@ function Shortage({ line, state, run, busy }: ChannelProps & { line: OrderDiagno
   </details>
 }
 
-export function ChannelOrders(props: ChannelProps) {
+export function ChannelOrders(props: ChannelProps & { showListing: (id: string) => void }) {
   const { state } = props
   const rows = records(state, 'channelOrders') as ChannelOrder[], channels = connections(state)
   const queued = rows.filter(row => !row.orderId).length
   return <section className="channel-orders" aria-labelledby="channel-orders-title"><div className="channel-section-heading"><h2 id="channel-orders-title"><span className="channel-diamond" aria-hidden="true" />Channel orders</h2><span className="muted">{queued} waiting for reservation</span></div>
-    {!rows.length ? <Empty>No channel orders received yet.</Empty> : <Table headings={['Channel', 'Order', 'Reservation', 'Reason / result']}>{rows.map(row => <tr key={row.id}><td>{channels.find(channel => channel.id === row.channelId)?.name ?? 'Removed connection'}</td><td>{row.orderId ? <a href={`#sales/${encodeURIComponent(row.orderId)}`}>{row.reference || row.externalId}</a> : row.reference || row.externalId}</td><td>{row.reservedAt ? when(row.reservedAt) : 'Queued · not reserved'}</td><td>
+    {!rows.length ? <Empty>No channel orders received yet.</Empty> : <Table headings={['Channel', 'Order', 'Reservation', 'Reason / result']}>{rows.map(row => <tr key={row.id}><td>{channels.find(channel => channel.id === row.channelId)?.name ?? 'Removed connection'}</td><td>{row.orderId ? <a href={`#sales/${encodeURIComponent(row.orderId)}`}>{row.reference || row.externalId}</a> : row.reference || row.externalId}</td><td className={row.diagnoses?.length ? 'channel-order-evidence' : undefined}><div>
       {row.problem ? <span className="channel-problem">{row.problem}</span> : !row.diagnoses?.length && (row.orderId ? 'Linked to Pier order' : 'Waiting for matching and stock checks')}
       {row.diagnoses?.map(line => <Shortage key={line.orderLineId} {...props} line={line} />)}
-    </td></tr>)}</Table>}
+    </div></td></tr>)}</Table>}
   </section>
 }

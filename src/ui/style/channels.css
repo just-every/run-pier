@@ -84,6 +84,8 @@
   .pier-app .channel-setup-row > button, .pier-app .channel-setup-row > .actions { grid-column: 2; justify-self: start; }
   .pier-app .channel-hold-list li { flex-direction: column; }
   .pier-app .channel-hold-list button { width: 100%; }
+  .pier-app .channel-order-evidence > div { grid-column: 1 / -1; }
+  .pier-app .channel-shortage summary { min-height: 44px; align-content: center; }
 }
 
 /* Location identities and retained outcomes stay readable at both viewport widths. */

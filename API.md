@@ -39,9 +39,11 @@ Unknown USD costs, legacy receipts without an explicit USD currency, non-USD ope
 
 ## Sales channels
 
-See [Sales channels](docs/channels.md). Owner commands through the existing authenticated command door are `channel.save`, `channel.sync`, `channel.match`, `channel.hold` and `channel.release`. Configuration includes a provider (`stall`, `woocommerce`, `shopify`, `amazon`), `name`, `baseUrl`, `warehouse`, decimal-string `buffer`, `enabled` and provider-specific `credentials`; updates include `id` and current `version`. Omit credentials on update to retain them. State includes channels, listings with published/available quantities and lag, source orders with native order IDs, and transfer holds. Credentials never appear in that state or business exports.
+See [Sales channels](docs/channels.md). Owner commands through the existing authenticated command door are `channel.save`, `channel.sync`, `channel.resync`, `channel.match`, `channel.hold` and `channel.release`. Configuration includes a provider (`stall`, `woocommerce`, `shopify`, `amazon`), `name`, `baseUrl`, `warehouse`, decimal-string `buffer`, `enabled` and provider-specific `credentials`; updates include `id` and current `version`. Omit credentials on update to retain them. State includes channels, listings with published/available quantities and lag, source orders with native order IDs, and transfer holds. Credentials never appear in that state or business exports.
 
 `channel.match` takes `listingId`, `version`, `itemId`; `channel.hold` takes `itemId`, `warehouse`, `quantity`, `reason`; `channel.release` takes `holdId`, `version`. A WooCommerce connection with a webhook signing secret accepts signed POST notices at `/api/pier/channels/CONNECTION_ID/webhook` without a browser session; the signature grants only canonical reconciliation, not arbitrary stock commands. Internal connector result commands are refused at the public command door.
+
+An owner can read `channelOrders[].diagnoses` in `GET /api/pier/state`. Each backordered line includes listing mapping, reservations, and intake and current publication evidence when available. If the line has a `resync` offer, approve it with `channel.resync` and the offer's `channelOrderId`, `orderLineId` and `reviewKey`. Review the returned channel result for publication confirmation. If the evidence changed, reload the order before approving any new offer.
 
 ## Books
 
