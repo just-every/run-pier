@@ -75,6 +75,7 @@ import { shippingWebhook } from './shipping/webhook';
 import { labelUrl } from './shipping/easypost';
 import { channels } from './channels/commands';
 import { channelState, markChannelPending } from './channels/availability';
+import { channelOrderDiagnoses } from './channels/oversell';
 import { syncChannels } from './channels/sync';
 import { supplierBills, supplierBillViews } from "./books/supplier-bills";
 import { receiptBookViews } from "./books/receipt-closure";
@@ -212,6 +213,8 @@ export async function execute(
     throw new Problem('AUTH', 'Session or role changed. Sign in again.', null, 401);
   admitScopedCommand(await load(env.DB), actor, type, payload);
   admitCommercialCommand(actor, type);
+  // Publication receipts and exact resync approvals only change connector history.
+  const publicationOnly = ['channel.resync', 'channel.publicationPrepare', 'channel.published', 'channel.failed'].includes(type);
   const digest = sha256(canonicalJson({ type, payload }));
   const previous = await saved(env.DB, commandId, digest, actor, backgroundPolicy);
   if (previous) {
@@ -322,7 +325,7 @@ export async function execute(
     }
     // Retaining and reviewing untrusted evidence never triggers unrelated plans.
     const reviewingHistory = type.startsWith('import.') && !!result.moveIn?.historyPeriod;
-    if (!reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
+    if (!publicationOnly && !reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
     // Immediate planning stays within the signing buyer's own approved policies.
     for (const policy of c.s.replenishmentPolicies.filter(p => p.autoDraft && p.approvedBy === actor.id && ['owner','buyer'].includes(actor.role))) {
       if (!backgroundPolicy && type !== 'po.delete' && !type.startsWith('itemAgent.') && !type.startsWith('ai.')) draftReplenishment(c, { policyId: policy.id, autoOnly: true });
@@ -332,7 +335,7 @@ export async function execute(
     refreshSlowStock(c, backgroundPolicy?.collection === "slowStockPolicies");
     markChannelPending(c, before);
     }
-    if (!reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.')) {
+    if (!publicationOnly && !reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.')) {
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }
@@ -614,6 +617,10 @@ export async function pierResponse(
         ...kitState(s),
         ...traceState(s),
         ...channelState(s, c.automationActors),
+        channelOrders: actor.role === 'owner' ? s.channelOrders.map(incoming => {
+          const order = s.orders.find(row => row.id === incoming.orderId);
+          return { ...incoming, diagnoses: order ? channelOrderDiagnoses(c, incoming, order) : [] };
+        }) : [],
         shippingUnavailable: shippingUnavailable(env),
         ...ediState(s, c.now),
         positions: positions(s),
@@ -731,6 +738,14 @@ export async function pierResponse(
     if (type === "channel.sync") {
       if (actor.role !== "owner") throw new Problem("FORBIDDEN", "Only an owner can synchronize external connections.", null, 403);
       return reply({ ok: true, result: await syncChannels(env), version: (await load(env.DB)).version });
+    }
+    if (type === 'channel.resync') {
+      if (actor.role !== 'owner') throw new Problem('FORBIDDEN', 'Only an owner can resync a channel listing.', null, 403);
+      const approval = await execute(env, actor, commandId, type, payload);
+      if (!approval) throw new Problem('BUSY', 'Resync approval was not recorded. Retry this action.', null, 409);
+      const result = await syncChannels(env, { actor, commandId, approval: approval.result });
+      if ('busy' in result) throw new Problem('BUSY', 'Channel sync is already running. Retry this action after it finishes.', null, 409);
+      return reply({ ok: true, result, version: (await load(env.DB)).version });
     }
     if (type === "dispatch.delivered")
       fail("COMMAND", "Pier records mail delivery itself.");

@@ -84,11 +84,16 @@
   .pier-app .channel-setup-row > button, .pier-app .channel-setup-row > .actions { grid-column: 2; justify-self: start; }
   .pier-app .channel-hold-list li { flex-direction: column; }
   .pier-app .channel-hold-list button { width: 100%; }
+  .pier-app .channel-order-evidence > .cell-value { grid-column: 1 / -1; }
+  .pier-app .channel-shortage summary { min-height: 44px; align-content: center; }
 }
 
 /* Location identities and retained outcomes stay readable at both viewport widths. */
 .pier-app .channels-page small, .pier-app .channels-page code, .pier-app .channels-page th,
 .pier-app .channels-page td[data-label]::before { font-size: 13px; }
 .pier-app .channel-inventory details p { overflow-wrap: anywhere; }
+.pier-app .channel-shortage { overflow-wrap: anywhere; max-width: 34rem; }
+.pier-app .channel-shortage + .channel-shortage { margin-top: 8px; }
+.pier-app .channel-shortage summary { cursor: pointer; }
 .pier-app [aria-label="Routing settings"] small, .pier-app [aria-label="Routing settings"] th,
 .pier-app [aria-label="Routing settings"] td[data-label]::before { font-size: 13px; }

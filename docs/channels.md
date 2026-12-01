@@ -25,6 +25,10 @@ After a committed stock or reservation change, Pier immediately synchronizes con
 
 Shopify publication retains its target, quantity, routing revision and idempotency identity before sending. **Location outcomes** preserves accepted and uncertain results, including earlier mappings and stock frontiers. **Sync now** reads provider stock before recovery: an already accepted quantity is confirmed without another mutation. A changed mapping or revoked approving owner invalidates pending authority; no default location is substituted. Reauthorize the connection or activate a fresh current-owner rule before work resumes. These protocol journeys supply no live merchant account qualification.
 
+Under **Channel orders**, expand a backordered line to see its listing match, the last accepted quantity and publishable quantity at intake, any unconfirmed stock update, and the current bin reservations. Pier flags stale availability when the accepted quantity for the same scope covered the order but the quantity Pier could publish had already fallen below demand. An ordinary shortage can occur even when the published quantity was accurate. Orders received before intake evidence was recorded can still show their current reservations.
+
+For Shopify and WooCommerce, a higher last accepted quantity for the affected listing and location can be reconciled with **Review resync** and **Approve resync**. Shopify orders need a single assigned location that matches a publication target. Pier checks the reviewed order, reservations and publication target, then reads provider stock before changing that listing and location. The original diagnosis stays visible while the order is backordered. Amazon submission acceptance can precede the inventory change, so an owner investigates that connector’s publication outcomes under Activity.
+
 ## Stall
 
 Stall is the online shop from the same family; it sells from Pier's stock. No Stall yet? Start one on this computer with `rer dev just-every/run-stall` ([Run Stall and Pantry beside Pier](run-beside.md)). The connection has two halves, both made from the two apps' own pages:

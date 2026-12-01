@@ -40,7 +40,8 @@ export function createAmazonAdapter(config: ChannelConfig): Adapter {
             const product = object(line.product)
             const price = product.price === undefined ? undefined : object(object(product.price).unitPrice)
             if (price && price.currencyCode !== currency) throw new Error('Amazon item currency differs from order currency')
-            return [{ externalId: string(line.orderItemId), sku: product.sellerSku === undefined ? '' : string(product.sellerSku, 'Amazon order SKU', true), quantity: String(quantity), ...(price ? { price: decimal(price.amount) } : {}) }]
+            const sku = product.sellerSku === undefined ? '' : string(product.sellerSku, 'Amazon order SKU', true)
+            return [{ externalId: string(line.orderItemId), ...(sku ? { listingExternalId: sku } : {}), sku, quantity: String(quantity), ...(price ? { price: decimal(price.amount) } : {}) }]
           })
           unique(lines, line => line.externalId)
           if (!lines.length) continue

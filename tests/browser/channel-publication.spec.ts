@@ -136,6 +136,40 @@ test('owners map Shopify locations, preview affected orders and recover distinct
 
     await capture('shopify-removed-location-uncertain');
 
+    edge.reject.add(loc1);
+    await command('channel.hold', { itemId: item.id, warehouse: 'East', quantity: '17', reason: 'Protect the East transfer allocation' });
+    await expect.poll(async () => (await state()).channelListings.find((row: any) => row.channelId === channel.id)
+      ?.publicationLocations.find((target: any) => target.locationId === loc1)?.publication).toMatchObject({ quantity: '0', status: 'uncertain' });
+    edge.orders.push({ ...edge.orders[0], id: 'gid://shopify/Order/102', name: 'Stale availability order',
+      fulfillmentOrders: pageOf([{ assignedLocation: { location: { id: loc1 } } }]) });
+    await submit(page.locator('main'), 'Sync now');
+    const shortage = page.locator('.channel-orders tr').filter({ hasText: 'Stale availability order' });
+    await expect(shortage.getByRole('cell')).toHaveCount(4);
+    await expect(shortage.locator('[data-label="Reservation"]')).not.toHaveText('');
+    await shortage.locator('summary').click();
+    await expect(shortage).toContainText('Stale channel availability at intake');
+    await expect(shortage).toContainText('Last accepted at intake 17 each');
+    await expect(shortage).toContainText('Reserved now 1 each');
+    await expect(shortage).toContainText('synthetic-pier-East');
+    const listingLink = shortage.getByRole('link', { name: item.sku, exact: true });
+    const listingId = (await listingLink.getAttribute('href'))!.slice(1);
+    await page.getByRole('textbox', { name: 'Search by SKU, title or channel' }).fill('does not match');
+    await listingLink.click();
+    await expect(east).toHaveAttribute('id', listingId);
+    await capture('shopify-order-shortage-evidence');
+    await page.setViewportSize({ width: 390, height: 1000 });
+    const stockBeforeResync = await state();
+    await shortage.getByRole('button', { name: 'Review resync' }).click();
+    await expect(shortage).toContainText('Send 0 each for this listing');
+    edge.reject.delete(loc1);
+    await submit(shortage, 'Approve resync');
+    await expect(shortage.getByRole('status')).toHaveText('The channel accepted the reviewed stock update.');
+    await expect(shortage).toContainText('Last accepted at intake 17 each');
+    await expect(shortage.getByRole('button', { name: 'Review resync' })).toHaveCount(0);
+    const stockAfterResync = await state();
+    for (const kind of ['orders', 'movements', 'reservations', 'channelHolds']) expect(stockAfterResync[kind]).toEqual(stockBeforeResync[kind]);
+    await capture('shopify-order-shortage-resynced');
+    await page.setViewportSize({ width: 390, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });

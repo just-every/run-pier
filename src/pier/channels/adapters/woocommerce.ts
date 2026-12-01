@@ -67,7 +67,10 @@ export function createWooCommerceAdapter(config: ChannelConfig): Adapter {
           const quantity = integer(line.quantity)
           // WooCommerce encodes price as a JSON number; convert only its exact JSON decimal representation.
           const price = typeof line.price === 'number' && Number.isFinite(line.price) ? String(line.price) : line.price
-          return { externalId: id(line.id), sku: string(line.sku, 'WooCommerce order SKU', true), quantity: String(quantity), price: decimal(price) }
+          const productId = line.product_id ? id(line.product_id) : undefined
+          const listingExternalId = productId && (line.variation_id ? `${productId}:${id(line.variation_id)}` : productId)
+          return { externalId: id(line.id), ...(listingExternalId ? { listingExternalId } : {}),
+            sku: string(line.sku, 'WooCommerce order SKU', true), quantity: String(quantity), price: decimal(price) }
         }).filter(line => line.quantity !== '0')
         if (!lines.length) continue
         const address=order.shipping?object(order.shipping):null;
@@ -75,14 +78,21 @@ export function createWooCommerceAdapter(config: ChannelConfig): Adapter {
       }
       return orders
     },
-    async stock(listing, quantity) {
+    async stock(listing, quantity, admission) {
       const match = /^(\d+)(?::(\d+))?$/.exec(listing.externalId)
       if (!match) throw new Error('Invalid WooCommerce listing identity')
       const path = match[2] ? `products/${match[1]}/variations/${match[2]}` : `products/${match[1]}`
       const count = stockQuantity(quantity)
-      const { body } = await request(new URL(path, root), { method: 'PUT', headers, body: JSON.stringify({ manage_stock: true, stock_quantity: count }) }, 'WooCommerce stock update')
+      const url = new URL(path, root), expectedId = match[2] ?? match[1]
+      if (admission) {
+        const current = object((await request(url, { headers }, 'WooCommerce stock readback')).body)
+        if (id(current.id) !== expectedId) throw new Error('WooCommerce returned a different listing identity')
+        await admission.beforeWrite()
+        if (current.manage_stock === true && current.stock_quantity === count) return
+      }
+      const { body } = await request(url, { method: 'PUT', headers, body: JSON.stringify({ manage_stock: true, stock_quantity: count }) }, 'WooCommerce stock update')
       const result = object(body)
-      if (id(result.id) !== (match[2] ?? match[1]) || result.manage_stock !== true || result.stock_quantity !== count) {
+      if (id(result.id) !== expectedId || result.manage_stock !== true || result.stock_quantity !== count) {
         throw new Error('WooCommerce did not confirm the requested listing stock quantity')
       }
     },

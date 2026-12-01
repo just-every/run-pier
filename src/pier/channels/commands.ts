@@ -1,8 +1,9 @@
 import type { Bindings } from '../../auth.server';
 import { available, decimal, fail, format, fresh, get, id, item, min, requireRole, row, text, type Context, type Row } from '../model';
 import { activeRule } from '../routing';
-import { orders } from '../orders';
+import { orders, orderView } from '../orders';
 import { preparePublication, publicationTargets } from './publications';
+import { channelOrderDiagnoses, intakeStock, orderListing, stockAtIntake } from './oversell';
 import { priceUnpricedLines } from '../pricing';
 import { seal } from './secrets';
 import { recordChannelPayment } from '../channel-payment';
@@ -30,14 +31,16 @@ function importOrders(c: Context, channel: Row) {
       recordChannelPayment(c, existing, source.payment);
       incoming.orderId = existing.id; incoming.reservedAt = existing.createdAt; incoming.problem = null; incoming.version++; continue;
     }
-    const lines = source.lines.map(line => ({ ...line, listing: c.s.channelListings.find(l => l.channelId === channel.id && l.externalId === line.externalId) ?? c.s.channelListings.find(l => l.channelId === channel.id && l.sku && l.sku === line.sku) }));
-    incoming.problem = source.currency !== 'USD' ? 'Currency needs review: only USD orders can reserve stock.' : lines.some(l => !l.listing?.itemId) ? 'Awaiting SKU match. Match every order line to import and reserve.' : null;
+    const lines = source.lines.map(line => ({ ...line, listing: orderListing(c.s, channel.id, line) }));
+    incoming.problem = source.currency !== 'USD' ? 'Currency needs review: only USD orders can reserve stock.' : lines.some(l => !l.listing?.itemId) ? 'Awaiting SKU match. Each order line needs one unambiguous listing before stock can be reserved.' : null;
     if (incoming.problem) continue;
     let customer = c.s.parties.find(p => p.channelId === channel.id && p.channelCustomer === source.customer);
     if (!customer) customer = row(c, 'parties', { name: source.customer || channel.name, kind: 'customer', channelId: channel.id, channelCustomer: source.customer });
+    const stock = lines.map(line => intakeStock(c.s, channel, line.listing!, source.channelLocation));
     const order = orders(c, 'order.create', { customerId: customer.id, warehouse: channel.warehouse, channelId:channel.id,shipTo:source.shipTo,channelLocation:source.channelLocation, currency: 'USD', channel: channel.provider, lines: lines.map(l => ({ itemId: l.listing!.itemId, quantity: l.quantity, ...(l.price !== undefined ? { price: l.price } : {}) })) })!;
     const saved = get(c.s, 'orders', order.id);
     Object.assign(saved, { channelId: channel.id, channelOrderId: source.externalId, channelReference: source.reference });
+    incoming.stockAtIntake = stockAtIntake(stock, orderView(c, saved).lines, saved.routing?.reserveWarehouses ?? []);
     incoming.orderId = order.id;incoming.problem=saved.routing?.status==='waiting'?saved.routing.reason:null; incoming.reservedAt = c.now; incoming.version++;
   }
 }
@@ -81,9 +84,20 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
     requireRole(c, []);
     const listing = get(c.s, 'channelListings', p.listingId); fresh(listing, p.version);
     const channel = get(c.s, 'channels', listing.channelId);
-    if (c.s.channelOrders.some(o => o.orderId && o.channelId === channel.id && o.source.lines.some((l: any) => (l.externalId === listing.externalId || (l.sku && l.sku === listing.sku))))) fail('CHANNEL_MATCH', 'An imported order already uses this listing. Keep its established SKU mapping.');
+    if (c.s.channelOrders.some(o => o.orderId && o.channelId === channel.id && (o.stockAtIntake
+      ? o.stockAtIntake.some((snapshot: any) => snapshot.listingId === listing.id)
+      : (o.source as ChannelOrder).lines.some(l => (l.listingExternalId ?? l.externalId) === listing.externalId || (!l.listingExternalId && l.sku && l.sku === listing.sku)))))
+      fail('CHANNEL_MATCH', 'An imported order already uses this listing. Keep its established SKU mapping.');
     listing.itemId = item(c.s, p.itemId).id; listing.matchedBy = 'Owner'; listing.version++;
     importOrders(c, channel); return listing;
+  }
+  if (type === 'channel.resync') {
+    requireRole(c, []);
+    const incoming = get(c.s, 'channelOrders', p.channelOrderId);
+    const order = incoming.orderId && c.s.orders.find(row => row.id === incoming.orderId);
+    const repair = order && channelOrderDiagnoses(c, incoming, order).find(line => line.orderLineId === p.orderLineId)?.resync;
+    if (!repair || repair.reviewKey !== p.reviewKey) fail('CHANNEL_REVIEW', 'Stock evidence changed. Review the current channel order before resyncing.');
+    return { id: incoming.id, version: incoming.version, channelId: incoming.channelId, ...repair };
   }
   if (type === 'channel.stallLink' || type === 'channel.stallUnlink') {
     requireRole(c, []);
@@ -106,7 +120,7 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
     for (const source of p.listings as Listing[]) {
       let listing = c.s.channelListings.find(l => l.channelId === channel.id && l.externalId === source.externalId);
       if (!listing) listing = row(c, 'channelListings', { ...source, channelId: channel.id, itemId: null, publishedQuantity: null, pendingSince: c.now });
-      else Object.assign(listing, source);
+      else { Object.assign(listing, source); delete listing.orderOnly; }
       match(c, listing);
     }
     for (const source of p.orders as ChannelOrder[]) {
@@ -122,8 +136,9 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
       if (!source.lines.length) fail('CHANNEL_ORDER', 'The channel returned an order without lines.');
       for (const line of source.lines) { decimal(line.quantity, true); if (line.price !== undefined) decimal(line.price); }
       for (const line of source.lines) {
-        if (!c.s.channelListings.some(l => l.channelId === channel.id && (l.externalId === line.externalId || (line.sku && l.sku === line.sku)))) {
-          row(c, 'channelListings', { channelId: channel.id, externalId: line.externalId, sku: line.sku, title: `Order ${source.reference} line`, itemId: null, publishedQuantity: null, pendingSince: c.now, orderOnly: true });
+        const externalId = line.listingExternalId ?? line.externalId;
+        if (!c.s.channelListings.some(l => l.channelId === channel.id && (l.externalId === externalId || (!line.listingExternalId && l.sku && l.sku === line.sku)))) {
+          row(c, 'channelListings', { channelId: channel.id, externalId, sku: line.sku, title: `Order ${source.reference} line`, itemId: null, publishedQuantity: null, pendingSince: c.now, orderOnly: true });
         }
       }
       row(c, 'channelOrders', { channelId: channel.id, externalId: text(source.externalId), reference: text(source.reference), source, orderId: null });
@@ -149,7 +164,12 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
       if (!publicationTargets(c.s, channel, listing).some(target => target.key === publication.key)) fail('CHANNEL_MAPPING', 'Publication mapping or quantity changed before confirmation.');
       Object.assign(publication, { status: 'accepted', acceptedAt: c.now, acceptanceMs: p.acceptanceMs, problem: null });
     }
-    Object.assign(listing, { publishedQuantity: p.publicationId && activeRule(c.s, `channel:${channel.id}`)?.mode === 'channel-location' ? null : p.quantity, acceptedAt: c.now, acceptanceMs: p.acceptanceMs, problem: null, pendingSince: c.now, version: listing.version + 1 });
+    if (!p.publicationId) {
+      if (p.reviewed && !publicationTargets(c.s, channel, listing).some(target => target.key === p.target?.key))
+        fail('CHANNEL_MAPPING', 'Publication mapping or quantity changed before confirmation.');
+      listing.acceptedTarget = p.target ?? null;
+    }
+    Object.assign(listing, { publishedQuantity: p.publicationId && activeRule(c.s, `channel:${channel.id}`)?.mode === 'channel-location' ? null : p.quantity, acceptedAt: c.now, acceptanceMs: p.acceptanceMs, problem: null, stockProblemAt: null, pendingSince: c.now, version: listing.version + 1 });
     return listing;
   }
   if (type === 'channel.failed') {
@@ -160,7 +180,7 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
         const publication = listing.publications?.find((entry: any) => entry.id === p.publicationId);
         if (publication) { publication.status = 'uncertain'; publication.problem = text(p.problem); }
       }
-      listing.problem = text(p.problem); listing.version++;
+      listing.problem = text(p.problem); listing.stockProblemAt = c.now; listing.version++;
     } else { channel.problem = text(p.problem); channel.failedAt = c.now; }
     return channel;
   }
