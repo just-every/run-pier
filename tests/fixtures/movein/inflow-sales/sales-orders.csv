@@ -1,0 +1,22 @@
+OrderNumber,InventoryStatus,PaymentStatus,Customer,ContactName,Phone,Email,BillingAddress1,BillingAddress2,BillingCity,BillingState,BillingCountry,BillingPostalCode,BillingAddressRemarks,,ShippingAddress1,ShippingAddress2,ShippingCity,ShippingState,ShippingCountry,ShippingPostalCode,ShippingAddressRemarks,CurrencyCode,ExchangeRate,NonCustomerCost,OrderDate,OrderRemarks,Freight,InvoicedDate,DueDate,DatePaid,AmountPaid,RequestedShipDate,PONumber,SalesRep,Location,PricingScheme,PaymentTerms,PaymentMethod,TaxingScheme,Tax1Rate,Tax2Rate,CalculateTax2OnTax1,Tax1Name,Tax2Name,Tax1OnShipping,Tax2OnShipping,Custom1,Custom2,Custom3,Custom4,Custom5,Custom6,Custom7,Custom8,Custom9,Custom10,ProductName,ProductDescription,ProductQuantity,ProductQuantityUoM,ProductUnitPrice,ProductDiscount,ProductSubtotal,ProductSerials,SpecialTaxRate,IsQuote,IsCancelled
+SO-62001,Unfulfilled,Unpaid,"Atelier ""Éclat"", Québec",,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,"Call at receiving, use door ""B"".
+Leave with dispatch.",,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,"Blue cap, 4"" thread",2,ea,4.50,,,,,,FALSE
+SO-62001,Unfulfilled,Unpaid,"Atelier ""Éclat"", Québec",,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,oil,Machine oil,0.75,kg,4.50,,,,,,FALSE
+SO-62002,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/8/2026 12:00:00 AM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,Blue cap for line A,3,ea,4.50,,,,,,FALSE
+SO-62002,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/8/2026 12:00:00 AM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,Blue cap for line B,3,ea,4.50,,,,,,FALSE
+SO-62003,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/9/2026,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,4.5,,4.50,,,,,,FALSE
+SO-62004,Unfulfilled,Unpaid,"Atelier ""Éclat"", Québec",,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/10/2026 12:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,oil,,1.25,kg,4.50,,,,,,FALSE
+SO-62005,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/11/2026 14:30,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,2,ea,4.50,,,,,,FALSE
+SO-62006,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/12/2026 08:00:00,,,,,,,,,,,,,,,,,,,,,,,,,oil,,1,kg,4.50,,,,,,FALSE
+SO-62001,Unfulfilled,Unpaid,"Atelier ""Éclat"", Québec",,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,"Call at receiving, use door ""B"".
+Leave with dispatch.",,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,"Blue cap, 4"" thread",2,ea,4.50,,,,,,FALSE
+SO-62007,Fulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,,,,FALSE
+SO-62008,Started,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,,,,FALSE
+SO-62009,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,,,TRUE,FALSE
+SO-62010,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,,,,TRUE
+SO-62011,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,12/30/2026 9:00:00 AM,,,,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,,,,FALSE
+SO-62012,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,oil,,1,,4.50,,,,,,FALSE
+SO-62013,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,case,4.50,,,,,,FALSE
+SO-62014,Unfulfilled,Unpaid,Out-of-file Trading,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,,,,FALSE
+SO-62015,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 13:15 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,,,,FALSE
+SO-62016,Unfulfilled,Unpaid,Cedar Workshop,,,,,,,,,,,,,,,,,,,USD,1,,12/1/2026 9:15:00 AM,,,,,,,12/7/2026 4:05:00 PM,,,,,,,,,,,,,,,,,,,,,,,,,cap-blue,,1,ea,4.50,,,X-162,,,FALSE

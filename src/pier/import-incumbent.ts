@@ -1,3 +1,4 @@
+import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem, type InflowSalesFile } from './import-inflow-sales';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
@@ -5,7 +6,7 @@ import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type Ex
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
 
-type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number } };
+type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number }; inflowSale?: boolean };
 export function incumbentSource(p: any) {
   if (!providerNames[p.provider]) fail('IMPORT_PROVIDER', 'Choose Cin7 Core, inFlow Inventory or Fishbowl Warehouse.');
   if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20) fail('FILES', 'Supply 1–20 original CSV files.');
@@ -23,7 +24,10 @@ export function incumbentSource(p: any) {
       if (all.length > 1002) fail('CSV_ROWS', 'At most 1000 data rows per export file.');
       const mixed = file.layout === 'fishbowl-purchase';
       if (mixed && (p.provider !== 'fishbowl' || file.kind !== 'purchaseOrders')) fail('CSV_LAYOUT', 'Fishbowl purchase layout requires a Fishbowl purchase-order file.');
-      const header = all[0] ?? [];
+      const originalHeader = all[0] ?? [];
+      const inflowHeaders = p.provider === 'inflow' ? inflowSalesHeaders(originalHeader) : undefined;
+      const inflowSale = !!inflowHeaders && file.kind === 'orders';
+      const header = inflowHeaders ?? originalHeader;
       if (!mixed && (!header.length || new Set(header).size !== header.length || header.some(h => !h))) fail('CSV_HEADERS', 'Provide unique non-empty column names.');
       const rows: ExportRow[] = mixed ? fishbowlPurchase(all) : all.slice(1).map((cells, i) => {
         if (cells.length !== header.length) fail('CSV_COLUMNS', `Row ${i + 2} has ${cells.length} cells; expected ${header.length}.`);
@@ -49,7 +53,17 @@ export function incumbentSource(p: any) {
       for (const [number, reason] of Object.entries(file.excludedRows ?? {})) {
         if (!rows.some(row => String(row.row) === number) || !reason.trim()) issue('ROW_RETENTION', 'A retained-only row must name an existing CSV row and a non-empty reason.', { artifact: name, row: Number(number) || 1 });
       }
+      const salesFile: InflowSalesFile = file;
+      const promiseDates = Object.keys(salesFile.inflowPromiseDates ?? {});
+      if (promiseDates.length) {
+        const ordersMissingDates = inflowSale ? inflowOrdersMissingDates(file, rows) : new Set<string>();
+        for (const order of promiseDates) {
+          if (!ordersMissingDates.has(order)) issue('DATE', `Remove the reviewed promise date for ${order}: it has no included inFlow sales lines with a blank mapped promise date.`, { artifact: name, row: 1 });
+        }
+      }
       const documentLines = new Map<string, number>();
+      const salesRows = new Map<string, number>();
+      const blockedSales = inflowSale ? inflowBlockedOrders(rows) : undefined;
       for (const row of rows) {
         const location = { artifact: name, row: row.row };
         const documentField = file.kind === 'purchaseOrders' ? 'poKey' : file.kind === 'orders' ? 'orderKey' : null;
@@ -62,9 +76,19 @@ export function incumbentSource(p: any) {
         if (file.kind === 'archive') { excluded.push({ location, reason: text(file.archiveReason), original: row.values }); continue; }
         if (row.values['@record'] === 'PO') continue;
         try {
+          if (inflowSale) {
+            const problem = inflowSalesStatusProblem(row.values);
+            if (problem) fail('OPEN_DOCUMENT', problem);
+            const blocked = blockedSales?.get(row.values.OrderNumber);
+            if (blocked) fail('OPEN_DOCUMENT', `CSV row ${blocked.row} has an incompatible status for this inFlow order. ${blocked.problem}`);
+            const fingerprint = JSON.stringify(row.values);
+            const previousRow = salesRows.get(fingerprint);
+            if (previousRow !== undefined) fail('DUPLICATE', `This inFlow sales line repeats CSV row ${previousRow}. Reconcile the two rows and retain any confirmed duplicate with a reason.`);
+            salesRows.set(fingerprint, row.row);
+          }
           if (mixed && row.values.Status !== '20') fail('OPEN_DOCUMENT', 'Only issued Fishbowl POs (Status 20) may become expected receipts.');
           if (mixed && row.values.POItemTypeID !== '10') fail('UNSUPPORTED_ROW', 'Only Fishbowl purchase item type 10 maps to an open stock purchase line. Retain other line types separately.');
-          if (row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
+          if (!inflowSale && row.values.InventoryStatus && row.values.InventoryStatus !== 'Unfulfilled' && file.quantityMeaning !== 'ordered-less-fulfilled') fail('OPEN_DOCUMENT', 'This inFlow row is not wholly unfulfilled. Map ordered and fulfilled quantities from reviewed evidence, or retain this row without importing it and record why.');
           if (p.provider === 'inflow' && row.values.IsCancelled?.trim().toUpperCase() === 'TRUE') fail('OPEN_DOCUMENT', 'A cancelled inFlow line cannot become expected stock. Retain this row without importing it and record the cancellation.');
           if (row.values.PartType && row.values.PartType !== 'Inventory' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only inventory parts are supported in this opening-stock mapping.');
           if (row.values.ItemType && row.values.ItemType !== 'Stockable' && file.kind === 'items') fail('UNSUPPORTED_ROW', 'Only stockable inFlow products are supported in this opening-stock mapping.');
@@ -93,14 +117,16 @@ export function incumbentSource(p: any) {
               payload.quantity = format(remaining);
             }
             if (decimal(payload.quantity) <= 0n) fail('OPEN_DOCUMENT', 'This line has no remaining open quantity. Retain it without importing it and record that it is complete.');
-            payload.promiseDate = sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
+            payload.promiseDate = inflowSale
+              ? inflowSalesPromiseDate(file, row.values, payload.promiseDate ?? '')
+              : sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
           }
-          mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location });
+          mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location, inflowSale });
         } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, location); }
       }
     } catch (error) { issue((error as any).code ?? 'CSV', (error as Error).message, { artifact: name, row: 1 }); }
   }
-  const items = new Map(mapped.filter(r => r.kind === 'items').map(r => [r.payload.key, r.payload]));
+  const items = new Map(mapped.filter(r => r.kind === 'items').map(r => [r.payload.key, r]));
   const seen = new Set<string>(), positions = new Set<string>();
   const derivedLocations = new Set<string>();
   for (const row of mapped.filter(r => r.kind === 'positions' && r.payload.warehouse && r.payload.bin)) {
@@ -116,8 +142,9 @@ export function incumbentSource(p: any) {
       if (kind === 'purchaseOrders') payload.supplierKey = `suppliers:${text(payload.supplierKey)}`;
       if (kind === 'orders') payload.customerKey = `customers:${text(payload.customerKey)}`;
       if (['positions', 'orders', 'purchaseOrders'].includes(kind)) {
-        const item = items.get(payload.itemKey);
+        const product = items.get(payload.itemKey), item = product?.payload;
         // Unit/cost joins are exact source-key joins, never SKU/name fuzzy matches.
+        if (row.inflowSale && payload.unit === '') payload.unit = inflowSalesBaseUnit(product);
         if (!('unit' in payload) && item) payload.unit = item.unit;
         if (item && payload.unit !== item.unit) fail('UNIT', `Source unit “${payload.unit}” for ${payload.itemKey} does not match its base unit “${item.unit}”. Provide reviewed quantities and per-base-unit prices in that base unit, or retain this row without importing it. Pier does not infer purchase-pack conversions.`);
         if (kind === 'positions' && !('cost' in payload) && item?.openingCost !== undefined) payload.cost = item.openingCost;

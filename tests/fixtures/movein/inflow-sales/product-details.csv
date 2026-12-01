@@ -1,0 +1,3 @@
+ProductName,Description,SKU,Category,ItemType,TrackSerials,SerialPrefix,SerialNextNumber,SerialSuffix,UnitPrice,Markup,IsFixedMarkup,IsTaxInclusivePrice,Cost,SpecialTaxRate,LastVendor,VendorProductCode,VendorPrice,BarCode,ReorderPoint,ReorderQuantity,DefaultLocation,DefaultSublocation,Uom,SalesUom,SalesUomRatio1,SalesUomRatio2,PurchasingUom,PurchasingUomRatio1,PurchasingUomRatio2,ProductLength,ProductWidth,ProductHeight,ProductWeight,Remarks,Custom1,Custom2,Custom3,Custom4,Custom5,Custom6,Custom7,Custom8,Custom9,Custom10,IsActive
+cap-blue,"Blue cap, 4"" thread",CAP-B,,Stockable,FALSE,,,,,,,,1.50,,,,,001012,,,,,ea,,1,1,,,,,,,,,,,,,,,,,,,TRUE
+oil,Machine oil,OIL,,Stockable,FALSE,,,,,,,,4,,,,,001013,,,,,kg,drum,1,20,,,,,,,,,,,,,,,,,,,TRUE

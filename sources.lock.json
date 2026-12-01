@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "ffd5fadb298bd5164f3c6cff25bc0f4e9176386d28802f09d681c073ceddea5b",
+      "sha256": "b0f9b6037c9115e1e1e4df69a7e17ab9aed77edb4a33be588184f07c75e9826d",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -3835,7 +3835,11 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "53349bcf9c0089fb7885c2fdbb0d839892a94630aec78f7057ef390796cf674a",
+      "sha256": "f19ab5868cf0c68ad181882148b9ca6e41dab5f73e4c60aee654c27f24aeab0a",
+      "executable": false
+    },
+    "src/pier/import-inflow-sales.ts": {
+      "sha256": "47317140ac6660fc94f8d9bbd075cdb0b45b3b037ccf27322312e12fdb8a0d4c",
       "executable": false
     },
     "src/pier/import-kit.ts": {
@@ -3847,11 +3851,11 @@
       "executable": false
     },
     "src/pier/import-normalize.ts": {
-      "sha256": "15c7a6c1a76717962bfa7aa17dc5ce6a567cf5350893c6f2b2bb95d77a5144e6",
+      "sha256": "ef79632f81b7932b4a0f843e6a28c0e23630312980383569e0bf0115d671190a",
       "executable": false
     },
     "src/pier/import-presets.ts": {
-      "sha256": "fa7efe2ce646110ff35c60b3a478e200e2c26ffe05b6b06e59b52c889a72814d",
+      "sha256": "d25671f07604b8136606d7d1c6768de56c266df04cf512de375281af67fe4bb8",
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
@@ -4854,8 +4858,12 @@
       "sha256": "2042e10ef5b360fe90e54e3a851be1645e5ed52a850a8f6fd7d4e5d6f8e1e96c",
       "executable": false
     },
+    "src/ui/import-inflow-sales.tsx": {
+      "sha256": "9759f24e0eda2dba81ee97433780e6814d6e8d448e09aa1fed0fa1f27a48cc91",
+      "executable": false
+    },
     "src/ui/import-movein.tsx": {
-      "sha256": "fbf7e6bba3f6bed44e40415fb25873f2998b051bb3688f25e6f200b8572500fd",
+      "sha256": "eb4917d912cae24beb36c17baf7d8cf58b6763aba9cd7d35fd5b617ce98e1d60",
       "executable": false
     },
     "src/ui/import-revision.tsx": {
@@ -4871,7 +4879,7 @@
       "executable": false
     },
     "src/ui/import-summary.tsx": {
-      "sha256": "19437aa39057aa1afd549d6c0aaf60e0257f9d98487af924f95c5ed27a42fc91",
+      "sha256": "b0ee119b9861c17cb29c227a5ce126ff03eef428d51b8ab4507204ff1203400a",
       "executable": false
     },
     "src/ui/import-words.ts": {
@@ -5223,7 +5231,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "cb108c4b6ad219482475154536e13f4a0befd94130db5c55dddb78130b6dd296",
+      "sha256": "d9eb70f90a89339b7488eca04544364d840221e979d7d4c1b4db17a06d436c60",
       "executable": false
     },
     "tests/api/books-fixtures.mjs": {
@@ -5292,6 +5300,10 @@
     },
     "tests/api/inbound-asn-fixture.mjs": {
       "sha256": "b4581ef79e27d80547f489627c3ac7189782b1e9d26fe0f46f3c2c64dc3390e6",
+      "executable": false
+    },
+    "tests/api/inflow-sales-import.test.mjs": {
+      "sha256": "4cca40c41b88d6892234bab12d235605330ea866b82b61b1849af17cd65a003c",
       "executable": false
     },
     "tests/api/item-agent.test.mjs": {
@@ -5468,6 +5480,10 @@
     },
     "tests/browser/dispatch.spec.ts": {
       "sha256": "93c81114613508441306bc57349f9f3c6d9517b0d2a974f577fda8de2ef04453",
+      "executable": false
+    },
+    "tests/browser/inflow-sales-import.spec.ts": {
+      "sha256": "c838065ccde4f32726e92db07b042979fc61f15f692addc7ad58f5efeb7c55d8",
       "executable": false
     },
     "tests/browser/integration-health.spec.ts": {
@@ -5768,6 +5784,22 @@
     },
     "tests/fixtures/movein/fishbowl/vendors.csv": {
       "sha256": "d4bb260deef6508c66431face1cc3f621f9639395572fc6cf9c1409d950e507c",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/customers.csv": {
+      "sha256": "c1b85e6c77cd99746ca80a7ecebd3cc07883f4a61cfbcf5973839c9f7769263b",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/product-details.csv": {
+      "sha256": "f28367a49addea43c58649dc9be401407c08862afccef247d0e2dee60b50be44",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/sales-orders.csv": {
+      "sha256": "172347b5a58dc6b1df6ac449a668deb39bb8adddeb9c2075da4ca1938d612516",
+      "executable": false
+    },
+    "tests/fixtures/movein/inflow-sales/stock-check.csv": {
+      "sha256": "b8d0a774afb49f81663a082c43e5ad04bd609777946e109e5e5e803ef9622e99",
       "executable": false
     },
     "tests/fixtures/movein/inflow/customers.csv": {
