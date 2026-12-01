@@ -1,4 +1,5 @@
 import { authenticatorCode } from './api/strong-auth-fixture.mjs';
+import { shortShipScenario } from './api/purchase-short-ship-fixture.mjs';
 // Full public-command portability proof. Runs sequential fresh installations;
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
@@ -386,6 +387,10 @@ try {
   const securityGrant=await running.request('/auth/strong-auth/grant','POST',{delegateId:securityAdmin.session.operator.id,operatorId:securityTarget.session.operator.id,minutes:1440});
   assert.equal(securityGrant.status,200,await securityGrant.clone().text());
   assert.equal((await securityGrant.json()).grants.length,1,'source has a live human security grant');
+  const shortShip = await shortShipScenario({ command: (type, payload) => running.cmd(type, payload) });
+  const reviewed = await running.cmd('po.shortShip.prepare', shortShip.upload);
+  const approved = await running.cmd('po.shortShip.approve', { poId: reviewed.id, version: reviewed.version,
+    reviewId: reviewed.shortShipReview.id, confirm: true });
   let orderWebhook = await running.cmd('webhook.save', { name: 'Portable order receiver', destination: 'https://receiver.example.com/orders', fields: ['status'], secret: 'synthetic-pier-19-private-signing-material' });
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
@@ -441,6 +446,12 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  const restoredShortShip = after.purchaseOrders.find(po => po.id === approved.id);
+  const followOnId = approved.shortShipReview.approval.poId;
+  assert.equal(restoredShortShip.shortShipReview.originalX12, shortShip.upload.x12);
+  assert.deepEqual(restoredShortShip.shortShipReview, approved.shortShipReview);
+  assert.deepEqual(after.purchaseOrders.find(po => po.id === followOnId),
+    before.purchaseOrders.find(po => po.id === followOnId));
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

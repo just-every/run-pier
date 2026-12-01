@@ -108,6 +108,10 @@ Use the saved policy version for each edit. `supplierId: null` is the general sc
 
 `po.confirm` remains the explicit human date-confirmation door; `po.reply` retains acknowledgments. Reviewed supplier ASN intake remains `receiving.notice` followed by the confirmed SSCC receiving command. A timeout or uncertain mail outcome is retained for reconciliation; neither a fresh command identity nor scheduled mail processing silently retries it.
 
+`po.shortShip.prepare` takes `{poId,version,x12,senderId,receiverId,promiseDate}` from a current owner or unrestricted buyer with cost visibility. Use a committed PO with an assigned receiving warehouse, an original X12 004010 856 for listed untracked each-unit items, and an explicit follow-on delivery date. The result compares open customer commitments before and after the notice using reservations and dated inbound supply. If the exact shortfall falls below the supplier minimum, the comparison remains available with the purchase refusal. The notice and its digest are retained, with the original visible to owners. Intake does not post stock.
+
+`po.shortShip.approve` takes `{poId,version,reviewId,confirm:true}`. Use the PO version returned by preparation. Approval rechecks the reviewed evidence and current spend routes for both purchases. It atomically reduces the original commitment and creates one linked, dated follow-on for the shortfall. Repeating the approval recovers the existing split. Receive goods through the existing receiving commands and approve any supplier send separately.
+
 
 ## Incremental stock changes and acknowledged resume
 

@@ -3,7 +3,7 @@ import { readReply, readState } from './wire'
 import { bindFloorActor, durableCommand, floorCommand, floorFrontier, scanLink, settleScan, type ScanLink } from './floor/task-storage'
 
 export type RecordData = { id: string; version: number; [key: string]: any }
-export type PierState = { version: number; actor: { id: string; name: string; role: string }; [key: string]: any }
+export type PierState = { version: number; actor: { id: string; name: string; role: string; permissions?: unknown; visibility?: { costs?: boolean } }; [key: string]: any }
 // `onRefused` keeps a refused command's message beside the control that sent it instead of the page banner.
 export type Refusal = { code: string; message: string }
 export type RunCommand = (type: string, payload: object, options?: { onRefused?: (refusal: Refusal) => void; onResult?: (result: any) => void }) => Promise<boolean>

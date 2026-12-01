@@ -15,6 +15,8 @@ export function parseVisibility(value: any, role: string): Visibility | undefine
 
 export function admitCommercialCommand(actor: Actor, type: string) {
   if (actor.role === 'owner') return;
+  if (type.startsWith('po.shortShip.') && actor.role !== 'buyer')
+    throw new Problem('FORBIDDEN', 'Only a current buyer can review a supplier short shipment.', null, 403);
   if (type.startsWith('substitute.') && (type !== 'substitute.prepare' || actor.role !== 'agent' || actor.permissions))
     throw new Problem('FORBIDDEN', 'Only a current owner can configure or review substitute recommendations.', null, 403);
   if (type === 'quote.approve' && actor.visibility?.prices === false)

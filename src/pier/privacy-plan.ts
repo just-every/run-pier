@@ -24,7 +24,10 @@ export function subjectPlan(s: State, kind: string, id: string, native?: NativeS
   while (changed) {
     changed = false;
     for (const collection of dependent) for (const record of s[collection]) {
-      const ownedOriginal = kind === 'operator' && (collection === 'evidenceDocuments' && record.source?.actorId === id || collection === 'documentExtractions' && record.requestedBy === id);
+      const ownedOriginal = kind === 'operator' && (collection === 'evidenceDocuments' && record.source?.actorId === id ||
+        collection === 'documentExtractions' && record.requestedBy === id ||
+        collection === 'purchaseOrders' && (record.shortShipReview?.preparedBy === id || record.shortShipReview?.approval?.actorId === id) ||
+        collection === 'receivings' && record.notices?.some((notice: Row) => notice.registeredBy === id));
       const nestedPolicy = kind === 'operator' && ['promisePolicy','sendPolicy','chasePolicy','creditClearance'].some(field => record[field]?.approvedBy === id);
       const authoredPolicy = nestedPolicy || kind === 'operator' && ['webhookSubscriptions','recurringOrders','workflowRules','replenishmentPolicies','replenishmentSettings','slowStockPolicies','savedReports','channels','bookConnections','paymentConnections','shippingSettings','documentSettings','businessTemplates','aiSettings'].includes(collection) && (record.approvedBy === id || record.updatedBy === id || record.consent?.actorId === id);
       const linkedAttachment = collection === 'evidenceDocuments' && record.links?.some((link: any) => ids.has(link.id));
@@ -51,13 +54,20 @@ export function subjectPlan(s: State, kind: string, id: string, native?: NativeS
   for (const batch of s.imports) if (contains(batch, ids) || kind === 'operator' && contains(batch, new Set([id])) || !['committed','undone'].includes(batch.status)) block('imports', batch, 'Native import originals, staging and journal custody require a dedicated erasure operation.');
   for (const batch of s.salesImports) if (contains(batch, ids) || kind === 'operator' && batch.stagedBy === id || batch.status !== 'applied') block('salesImports', batch, 'Customer file originals and reviewed source rows require a dedicated custody erasure operation.');
   for (const node of nodes) if (['ediOrders','ediDocuments','ediPartners','channelOrders'].includes(node.kind)) block(node.kind, node.row, 'Retained channel or EDI source payload requires a dedicated custody erasure operation.');
+  let noticeOriginals = 0;
+  for (const { kind: collection, row } of nodes) {
+    const count = collection === 'purchaseOrders' ? Number(!!row.shortShipReview?.originalX12) :
+      collection === 'receivings' ? (row.notices ?? []).filter((notice: Row) => notice.x12).length : 0;
+    if (count) block(collection, row, 'Retained X12 shipment notices require a dedicated custody erasure operation.');
+    noticeOriginals += count;
+  }
   for (const extraction of s.documentExtractions) if (ids.has(extraction.id) && extraction.status === 'requesting') block('documentExtractions', extraction, 'Reconcile the unfinished extraction before erasure.');
   for (const session of s.invoicePaymentSessions) if (ids.has(session.id) && !['expired','succeeded','failed','cancelled'].includes(session.status)) block('invoicePaymentSessions', session, 'Expire or reconcile the active remote payment before erasure.');
   for (const job of s.shippingJobs) if (ids.has(job.id) && (['buying','uncertain'].includes(job.status) || ['sending','uncertain'].includes(job.mail?.status))) block('shippingJobs', job, 'Reconcile the label purchase or tracking message before erasure.');
   for (const job of s.bookJobs) if (ids.has(job.id) && job.attempted && !['posted','reconciled','skipped'].includes(job.status)) block('bookJobs', job, 'Reconcile the remote accounting request before erasure.');
   for (const delivery of s.webhookDeliveries) if (ids.has(delivery.id) && ['sending','uncertain'].includes(delivery.status)) block('webhookDeliveries', delivery, 'Reconcile the remote webhook event before erasure.');
   const dependencies = nodes.map(n => ({ kind:n.kind, id:n.row.id, version:n.row.version, action:removals.has(n.row.id) ? 'delete-private-copy' : 'anonymize-and-pause' }));
-  const counts = { originals: documents.length, extractions: nodes.filter(n => n.kind === 'documentExtractions').length, inboxCopies: nodes.filter(n => n.kind === 'documentInbox').length,
+  const counts = { originals: documents.length + noticeOriginals, extractions: nodes.filter(n => n.kind === 'documentExtractions').length, inboxCopies: nodes.filter(n => n.kind === 'documentInbox').length,
     pendingRequests: blockers.filter(b => b.reason.startsWith('Reconcile') || b.reason.startsWith('Expire')).length,
     orders: s.orders.filter(o => ids.has(o.id)).length, purchases: s.purchaseOrders.filter(po => ids.has(po.id)).length, retainedRecords: nodes.length - removals.size };
   const retained = ['Opaque business and actor IDs, exact stock quantities, reservations, movements, document lines, financial amounts, tax rates, dates and append-only audit remain. Personal names, contacts, addresses and local private copies in supported dependencies are anonymized.',
