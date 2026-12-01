@@ -36,7 +36,7 @@ test('shipment comparison uses eligible stock and dated supply without changing 
   const tentative = await purchase('South', '2');
   let delayed = await confirm(await purchase('North', '4.5'), 14);
   const before = await h.state();
-  const plan = state => state.orders.find(row => row.id === order.id).backorderPlan.comparison;
+  const plan = state => state.shipmentComparisons[order.id];
   assert.equal(plan(before).routedWarehouse, 'North');
   assert.equal(plan(before).split, null);
   const [north, alternate] = plan(before).wait;

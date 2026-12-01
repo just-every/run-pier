@@ -557,7 +557,9 @@ export async function pierResponse(
         ).all()
       ).results;
       const bookConnections = await bookConnectionViews(env, s);
-      const backorders = new Map(pricesVisible(actor) ? backorderDates(c, true).map(plan => [plan.orderId, plan]) : []);
+      const plans = pricesVisible(actor) ? backorderDates(c, true) : [];
+      const backorders = new Map(plans.map(({ comparison, ...plan }) => [plan.orderId, plan]));
+      const shipmentComparisons = Object.fromEntries(plans.filter(plan => plan.comparison).map(plan => [plan.orderId, plan.comparison]));
       return reply(roleState(full, actor, {
         ...s,
         invoices: actor.role==='owner'?s.invoices.map(i=>({...i,balance:nativeBalance(s,i.id)})):[],
@@ -576,6 +578,7 @@ export async function pierResponse(
         operationalExceptions: actor.role === "owner" ? s.operationalExceptions.map(record => operationalCaseView(c, record)) : [],
         receiptClosures: receiptBookViews(s, bookConnections.some(row => row.enabled && row.credentialPresent && !row.problem)),
         orders: s.orders.map((o) => ({ ...orderView(c, o),...(actor.role==='owner'?{}:{creditClearance:undefined}), backorderPlan: backorders.get(o.id) })),
+        shipmentComparisons,
         supplierBills: supplierBillViews(s),
         supplierReturns: actor.role === 'owner' ? supplierReturnViews(s) : s.supplierReturns,
         purchaseOrders: s.purchaseOrders.map(po => {

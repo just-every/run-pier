@@ -54,7 +54,7 @@ export function Exception({ state, order, run, busy, resolve }: { state: PierSta
   const short = shortage(state, order)
   if (!short || !isOpen(order)) return null
   const { line, po, poLine, expectedDate, estimated } = short
-  const comparison: ShipmentComparison | undefined = order.backorderPlan?.comparison
+  const comparison: ShipmentComparison | undefined = state.shipmentComparisons?.[order.id]
   const item = records(state, 'items').find(row => row.id === line.itemId), u = unit(state, line.itemId), where = orderWarehouses(state, order)[0] || ''
   const stock = onHand(state, line.itemId, where), parties = records(state, 'parties')
   const reserved = sum(order.lines.map((row: any) => row.reserved))

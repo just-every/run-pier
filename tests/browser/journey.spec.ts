@@ -459,17 +459,17 @@ test('sales compares split shipments with waiting at 1440 and 390', async ({ pag
   const split = comparison.getByRole('region', { name: 'Split shipment' });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
-    const row = (quantity: string) => split.getByRole('row').filter({ has: split.getByRole('cell', { name: quantity, exact: true }) });
+    const row = (quantity: string) => split.getByRole('row').filter({ has: page.getByText(quantity, { exact: true }) });
     await expect(row('100 each')).toContainText('100 reserved');
     await expect(row('5 each')).toContainText(west.warehouse);
     await expect(row('5 each')).toContainText('5 to reserve');
     await expect(row('20 each')).toContainText('Confirmed');
     const waiting = comparison.locator('details').filter({ has: page.locator('summary').filter({ hasText: b.name }) });
-    await expect(waiting.getByRole('cell', { name: '25 each', exact: true })).toBeVisible();
+    await expect(waiting.getByText('25 each', { exact: true })).toBeVisible();
     const alternate = comparison.locator('summary').filter({ hasText: west.warehouse });
     await expect(alternate).toContainText('Owner routing review required');
     await alternate.click();
-    await expect(comparison.getByText('No supply date', { exact: true })).toBeVisible();
+    await expect(comparison.getByRole('cell').filter({ hasText: 'No supply date' })).toBeVisible();
     await expect(comparison.getByText('No freight quotes recorded for this order’s open cartons.')).toBeVisible();
     await comparison.scrollIntoViewIfNeeded();
     await h.shot(width, 'shipment-comparison');

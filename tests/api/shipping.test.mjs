@@ -15,7 +15,7 @@ test('a short order comparison shows recorded freight for its rated carton only'
     job = await h.command(type, { jobId: job.id, version: job.version, ...extra });
   }
   const before = await h.state();
-  const comparison = before.orders.find(row => row.id === order.id).backorderPlan.comparison;
+  const comparison = before.shipmentComparisons[order.id];
   assert.deepEqual(comparison.wait.map(row => row.warehouse), ['North'], 'picked stock cannot be rerouted');
   assert.deepEqual(comparison.quotes, [{ jobId: job.id, warehouse: 'North', carton: 1, mode: 'test',
     contents: [{ itemId: order.lines[0].itemId, quantity: '4' }],
@@ -23,7 +23,7 @@ test('a short order comparison shows recorded freight for its rated carton only'
   const other = await h.command('order.create', { customerId: order.customerId,
     lines: [{ itemId: order.lines[0].itemId, quantity: '1', price: '2' }] });
   const after = await h.state();
-  assert.deepEqual(after.orders.find(row => row.id === other.id).backorderPlan.comparison.quotes, []);
+  assert.deepEqual(after.shipmentComparisons[other.id].quotes, []);
   assert.deepEqual(after.reservations, before.reservations);
   assert.equal(edge.calls.filter(call => call.path.endsWith('/buy')).length, 0);
 });
