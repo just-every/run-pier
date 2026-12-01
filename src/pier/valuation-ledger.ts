@@ -2,7 +2,7 @@ import { decimal, SCALE, type Movement, type State } from './model';
 import { usdRate } from './import-currency';
 import { allocate, amount, extended, money, share, toCents } from './money';
 
-export type Layer = { quantity: bigint; value: bigint | null; sourceId: string; receivedAt: string; traceId?: string; parts?: (Layer & { itemId: string })[] };
+export type Layer = { quantity: bigint; value: bigint | null; sourceId: string; receivedAt: string; assembledAt?: string; traceId?: string; parts?: (Layer & { itemId: string })[] };
 export type Position = { itemId: string; locationId: string; status: string; layers: Layer[] };
 const sumValue = (layers: Layer[]) => layers.reduce((n, layer) => n + (layer.value ?? 0n), 0n);
 // Cost layers carry whole cents, so every COGS, return and valuation amount is postable.
@@ -165,7 +165,7 @@ export function valuationLedger(s: State, end: string) {
       if (task) {
         const issued = kitIssues.get(task.id) ?? [];
         if (task.direction === 'assemble') {
-          const base:Layer[] = [{ quantity: q, value: issued.some(l => l.value === null) ? null : sumValue(issued), sourceId: m.id, receivedAt: m.createdAt, parts: structuredClone(issued) }];
+          const base:Layer[] = [{ quantity: q, value: issued.some(l => l.value === null) ? null : sumValue(issued), sourceId: m.id, receivedAt: m.createdAt, assembledAt: m.createdAt, parts: structuredClone(issued) }];
           const traces=(s.traceEvents??[]).filter(e=>e.movementId===m.id&&BigInt(e.quantity)>0n);
           layers=traces.length?traces.flatMap(e=>takeLayers(base,BigInt(e.quantity)).map(layer=>({...layer,traceId:e.identityId}))):base;
         } else {

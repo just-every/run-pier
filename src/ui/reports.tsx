@@ -13,6 +13,7 @@ type Report = {
   lowStock: any[];
   overdueOrders: { rows: any[]; closedDays: any[] };
   currency: 'USD'; asOf: string; from: string; to: string; method: 'fifo' | 'average'
+  generatedAt: string; sourceVersion: number
   filters: Record<string, string>
   inventoryAging: ReturnType<typeof filteredReports>['inventoryAging']
   methodHistory: { id: string; method: string; createdAt: string; reason: string; actorId: string }[]
@@ -37,7 +38,7 @@ const today = () => new Date().toISOString().slice(0, 10)
 function downloadCsv(name: string, rows: object[], parameters: object) {
   const data = rows.map(row => ({ ...parameters, ...row }))
   if (!data.length) return
-  const keys = Object.keys(data[0])
+  const keys = [...new Set(data.flatMap(Object.keys))]
   const cell = (value: unknown) => {
     let valueText = value === null ? 'Unknown' : typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')
     if (/^[=+@\-\t\r]/.test(valueText) && !/^-?\d+(?:\.\d+)?$/.test(valueText)) valueText = `'${valueText}`
@@ -53,10 +54,11 @@ function MarginGroups({ title, rows, name, exportRows }: { title: string; rows: 
 }
 
 function InventoryAging({ state, report }: { state: PierState; report: Report }) {
-  const { asOf, currency, filters, inventoryAging: aging, method } = report
+  const { asOf, currency, filters, inventoryAging: aging, method, generatedAt, sourceVersion } = report
   function download() {
-    downloadCsv(`pier-inventory-aging-${asOf}`, aging.rows.map(row => ({ ...row, maxDays: row.maxDays ?? '' })), {
-      asOf, timezone: 'UTC', currency, method, warehouse: filters.warehouse, filterSku: aging.filterSku,
+    const rows = [{ report: 'metadata' }, ...aging.rows.map(row => ({ report: 'inventory-aging', ...row, maxDays: row.maxDays ?? '' }))]
+    downloadCsv(`pier-inventory-aging-${asOf}`, rows, {
+      asOf, timezone: 'UTC', currency, method, generatedAt, sourceVersion, warehouse: filters.warehouse, filterSku: aging.filterSku,
       variantFamily: filters.variantFamily, agingCutoffs: aging.cutoffs.join(','), agingBasis: aging.basis,
     })
   }
@@ -69,15 +71,15 @@ function InventoryAging({ state, report }: { state: PierState; report: Report })
       { label: 'SKU', value: aging.filterSku || 'All SKUs' },
       { label: 'Age buckets (days)', value: aging.buckets.map(bucket => bucket.label).join(', ') },
     ]} />
-    {!aging.rows.length ? <Empty>No owned stock matches these filters at this cutoff.</Empty> : <>
-      <button onClick={download}>Download inventory aging CSV</button>
+    <button onClick={download}>Download inventory aging CSV</button>
+    {!aging.rows.length ? <Empty>No owned stock matches these filters at this cutoff.</Empty> :
       <Table numeric={[2, 3, 4]} headings={['Item', 'Age (days)', 'Quantity', 'Value USD', 'Unvalued quantity']}>
         {aging.rows.map(row => <tr key={`${row.itemId}-${row.minDays}`}>
           <td><ItemName state={state} id={row.itemId} /></td><td>{row.bucket}</td><td>{row.quantity} {row.unit}</td>
           <td><Amount value={row.value} unknown="Incomplete" /></td><td>{row.unvaluedQuantity} {row.unit}</td>
         </tr>)}
       </Table>
-    </>}
+    }
   </section>
 }
 

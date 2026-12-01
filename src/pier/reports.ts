@@ -45,7 +45,8 @@ export function inventoryAging(positions: { itemId: string; layers: DisplayLayer
   const totals = new Map<string, { itemId: string; bucketIndex: number; quantity: bigint; value: bigint; unvalued: bigint }>();
   for (const { itemId, layers } of positions) {
     for (const layer of layers) {
-      const age = (asOfDay - Date.parse(layer.receivedAt.slice(0, 10))) / dayMs;
+      const start = layer.assembledAt ?? layer.receivedAt;
+      const age = (asOfDay - Date.parse(start.slice(0, 10))) / dayMs;
       const first = cutoffs.findIndex(days => age <= days);
       const bucketIndex = first === -1 ? cutoffs.length : first;
       const key = `${itemId}:${bucketIndex}`;

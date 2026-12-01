@@ -20,7 +20,7 @@ function csvRecords(text) {
 test('REPORT-002: dated FIFO layers, transferred stock and assembled kits reconcile to aging, valuation and saved CSV', async t => {
   const h = await installation();
   t.after(() => h.close());
-  const { item, source, destination, transit, supplier } = await basics(h);
+  const { item, source, destination, transit, supplier, customer } = await basics(h);
   const kit = await h.command('item.save', { sku: 'BOLT-KIT', name: 'Bolt kit', unit: 'kit', packSize: '1' });
   const washer = await h.command('item.save', { sku: 'WASHER', name: 'Washer', unit: 'each', packSize: '1' });
   const today = new Date().toISOString().slice(0, 10);
@@ -63,6 +63,20 @@ test('REPORT-002: dated FIFO layers, transferred stock and assembled kits reconc
     quantity: '2.5', reason: 'Move the oldest bolts to South',
   }, at(5));
   await h.command('transfer.receive', { transferId: transfer.id }, at(4));
+  const kitOrder = await h.command('order.create', {
+    customerId: customer.id, warehouse: source.warehouse, lines: [{ itemId: kit.id, quantity: '1', price: '8' }],
+  }, at(3));
+  const kitShipment = await h.command('dispatch.create', {
+    orderId: kitOrder.id, shipmentReference: 'Aging kit shipment',
+    lines: [{ orderLineId: kitOrder.lines[0].id, quantity: '1' }],
+  }, at(3));
+  const returnedKit = await h.command('return.create', {
+    shipmentId: kitShipment.id, shipmentLineId: kitShipment.lines[0].id, locationId: source.id,
+    quantity: '1', reason: 'Customer returned the assembled kit',
+    inspection: [{ itemId: item.id, condition: 'sellable', reason: 'Intact' }],
+  }, at(2));
+  await h.command('return.approve', { returnId: returnedKit.id, version: returnedKit.version }, at(1));
+  await h.command('return.restock', { returnId: returnedKit.id, version: returnedKit.version }, at(1));
   await receive(0, washer, destination, '1', '7');
   await receive(-1, item, source, '2', '100');
 
@@ -138,6 +152,12 @@ test('REPORT-002: dated FIFO layers, transferred stock and assembled kits reconc
   }
   const inTransit = await report({ asOf: dated(5).slice(0, 10), warehouse: transit.warehouse, itemId: item.id });
   assert.deepEqual(inTransit.inventoryAging.rows.map(row => [row.bucket, row.quantity, cents(row.value)]), [['Over 180', '2.5', 500n]]);
+  const kitFilters = { itemId: kit.id, agingCutoffs: '10,30,360' };
+  assert.deepEqual((await report({ ...kitFilters, asOf: dated(3).slice(0, 10) })).inventoryAging.rows, []);
+  for (const age of [2, 1, 0]) {
+    const kitAging = await report({ ...kitFilters, asOf: dated(age).slice(0, 10) });
+    assert.deepEqual(kitAging.inventoryAging.rows.map(row => [row.bucket, row.quantity, cents(row.value)]), [['11–30', '1', 400n]]);
+  }
   assert.deepEqual((await report({ warehouse: 'South', itemId: kit.id })).inventoryAging.rows, []);
   for (const input of ['30,30', '90,30', '0,30', '30,', '1.5,30']) {
     const invalid = await h.request('/api/pier/reports?' + new URLSearchParams({ agingCutoffs: input }));
