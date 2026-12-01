@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { records, type PierState, type RunCommand } from './api'
+import { label, records, type PierState, type RunCommand } from './api'
 import { Empty, Field, Form, Table, text } from './controls'
 import { words } from './display'
 import { CommercialVisibility, OperatorRoleForm, roleLabel } from './operator-grants'
@@ -16,6 +16,7 @@ export function Operators({ state, run, busy, refresh }: Props) {
   const canInvite = operators.some(operator => operator.id === state.actor.id && operator.role === 'owner' && operator.status === 'active')
   const grantFor = (id: string) => records(state, 'roles').find(role => role.id === id)?.permissions
   const assignable = operators.filter(operator => operator.id !== state.actor.id && operator.role !== 'owner')
+  const customers = records(state, 'parties').filter(party => party.kind === 'customer')
 
   async function reload() {
     if (inFlight.current) return
@@ -55,12 +56,16 @@ export function Operators({ state, run, busy, refresh }: Props) {
   }
 
   return <section className="panel"><h2>Operator roles</h2><p><a href="/security">Security settings</a></p>
-    <Table headings={['Operator', 'Status', 'Pier role', 'Commercial visibility', 'Physical stock grant']}>{operators.map(operator => <tr key={operator.id}>
+    <Table headings={['Operator', 'Status', 'Pier role', 'Commercial visibility', 'Physical stock grant']}>{operators.map(operator => {
+      const assigned = records(state, 'roles').find(role => role.id === operator.id)
+      return <tr key={operator.id}>
       <td>{operator.name || operator.email}<small>{operator.email}</small></td><td>{words(operator.status)}</td>
-      <td>{roleLabel(records(state, 'roles').find(role => role.id === operator.id)?.role || (operator.role === 'owner' ? 'owner' : 'viewer'))}</td>
-      <td><CommercialVisibility role={records(state, 'roles').find(role => role.id === operator.id)} nativeOwner={operator.role === 'owner'} /></td>
+      <td>{roleLabel(assigned?.role || (operator.role === 'owner' ? 'owner' : 'viewer'))}</td>
+      <td><CommercialVisibility role={assigned} nativeOwner={operator.role === 'owner'} />
+        {assigned?.customerGrant && <small>{assigned.customerGrant.customerIds.map((id: string) => label(customers, id)).join(', ') || 'No customer access'}</small>}
+      </td>
       <td>{grantFor(operator.id) ? <>{grantFor(operator.id).warehouses.join(', ') || 'No warehouses'}<small>{grantFor(operator.id).locationIds.length ? `Locations: ${grantFor(operator.id).locationIds.map((id: string) => records(state, 'locations').find(location => location.id === id)?.name || 'Removed location').join(', ')}` : 'All locations in these warehouses'}</small><small>{grantFor(operator.id).expiresAt ? `Expires ${grantFor(operator.id).expiresAt}` : 'No expiry'}</small></> : 'No physical stock restriction'}</td>
-    </tr>)}</Table>
+    </tr>})}</Table>
     {notice && <p className="notice" role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
     <button disabled={busy || pending} onClick={() => void reload()}>Reload operators</button>

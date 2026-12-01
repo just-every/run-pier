@@ -8,7 +8,7 @@ import { customFieldCommands, customFieldRead, customFieldProjection, privateFie
 import { stockFeed } from './stock-feed';
 import { purchaseChanges } from './purchase-changes';
 import { purchaseApproval, purchaseApprovalRoute } from './purchase-approval';
-import { customers, customerViews } from './customers';
+import { customers, customerViews, customerSalesState } from './customers';
 import { releaseBackorders } from './backorder-release';
 import { stocktakes, stocktakeView, enforceStocktakeFreeze } from './stocktakes';
 import { savedReports, filteredReports, reportCsv } from './saved-reports';
@@ -18,7 +18,7 @@ import { providerOperation } from './provider-audit';
 import { bulkInputDigest } from './item-agent/bulk';
 import { liveQuestion } from './item-agent/questions';
 import { auditEvent, auditRows, refusedScan } from './audit';
-import { admitScopedCommand, allowedLocations, physicalState, scoped } from './permissions';
+import { admitScopedCommand, allowedLocations, customerScoped, denyCustomerScope, physicalState, scoped } from './permissions';
 import { admitPhysicalEffects } from './physical-admission';
 import { admitRead, roleState, physicalResult, operationalState, commandProjection } from './role-reads';
 import { admitCommercialCommand } from './role-visibility';
@@ -136,18 +136,16 @@ async function current(request: Request, env: Bindings): Promise<Actor> {
     .first<{
       data: string;
     }>();
+  const assigned = role ? JSON.parse(role.data) : undefined;
   return {
     id: session.operator.id,
     name: session.operator.displayName,
-    role: role
-      ? JSON.parse(role.data).role
-      : session.operator.role === "owner"
-        ? "owner"
-        : "viewer",
-    permissionVersion: role ? JSON.parse(role.data).version : 0,
-    permissions: role ? JSON.parse(role.data).permissions : undefined,
-    visibility: role ? JSON.parse(role.data).visibility : undefined,
-    preparationGrant: role ? JSON.parse(role.data).preparationGrant : undefined,
+    role: assigned?.role ?? (session.operator.role === 'owner' ? 'owner' : 'viewer'),
+    permissionVersion: assigned?.version ?? 0,
+    permissions: assigned?.permissions,
+    customerGrant: assigned?.customerGrant,
+    visibility: assigned?.visibility,
+    preparationGrant: assigned?.preparationGrant,
     sessionId: session.id,
     operatorVersion: session.operator.version,
   };
@@ -168,8 +166,9 @@ async function approver(env: Bindings, c: Context, type: string, p: any) {
   )
     .bind(record.approval.actorId)
     .first<any>();
-  const role = a?.data
-    ? (JSON.parse(a.data).role !== 'owner' && (JSON.parse(a.data).permissions || JSON.parse(a.data).role === 'buyer' && JSON.parse(a.data).visibility?.costs === false || ['operator', 'sales'].includes(JSON.parse(a.data).role) && JSON.parse(a.data).visibility?.prices === false) ? "viewer" : JSON.parse(a.data).role)
+  const assigned = a?.data ? JSON.parse(a.data) : undefined;
+  const role = assigned
+    ? (assigned.role !== 'owner' && (assigned.permissions || customerScoped(assigned) || assigned.role === 'buyer' && assigned.visibility?.costs === false || ['operator', 'sales'].includes(assigned.role) && assigned.visibility?.prices === false) ? "viewer" : assigned.role)
     : a?.role === "owner"
       ? "owner"
       : "viewer";
@@ -381,6 +380,14 @@ export async function pierResponse(
     const stall = await stallLink(request, env);
     if (stall) return stall;
     const actor = await current(request, env);
+    if (customerScoped(actor)) {
+      if (request.method !== 'GET' || url.pathname !== '/api/pier/state') denyCustomerScope();
+      const view = customerSalesState(await load(env.DB), actor);
+      const gate = authority(actor);
+      if (!(await env.DB.prepare(`SELECT CASE WHEN (${gate.sql}) THEN 1 ELSE 0 END AS ok`).bind(...gate.params).first<{ ok: number }>())?.ok)
+        throw new Problem('AUTH', 'Session or role changed. Reload current records.', null, 401);
+      return json(view);
+    }
     let privateFields = false;
     const reply = (body:unknown,status=200) => json(customFieldProjection(commandProjection(body,actor),actor,privateFields),status);
     if (preparationScoped(actor) && !['/api/pier/state', '/api/pier/scope-export', '/api/pier/commands'].includes(url.pathname)) throw new Problem('SCOPE', 'This door is outside your current preparation grant.', null, 403);

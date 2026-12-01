@@ -29,7 +29,7 @@ export const authority = (a: Actor) => ({
   ],
 });
 const effectiveRole = `CASE WHEN r.data IS NOT NULL THEN json_extract(r.data,'$.role') WHEN o.role='owner' THEN 'owner' ELSE 'viewer' END`;
-const delegationScope = `(json_type(r.data,'$.permissions') IS NULL OR ${effectiveRole}='owner') AND NOT (${effectiveRole}='buyer' AND COALESCE(json_extract(r.data,'$.visibility.costs'),1)=0) AND NOT (${effectiveRole} IN ('operator','sales') AND COALESCE(json_extract(r.data,'$.visibility.prices'),1)=0)`;
+const delegationScope = `(json_type(r.data,'$.permissions') IS NULL OR ${effectiveRole}='owner') AND NOT (${effectiveRole}='buyer' AND COALESCE(json_extract(r.data,'$.visibility.costs'),1)=0) AND NOT (${effectiveRole} IN ('operator','sales') AND COALESCE(json_extract(r.data,'$.visibility.prices'),1)=0) AND NOT (${effectiveRole}='sales' AND json_extract(r.data,'$.customerGrant') IS NOT NULL)`;
 export function currentOwnerAuthority(operatorId: string) {
   return { sql: `EXISTS(SELECT 1 FROM oa_operators o LEFT JOIN pier_records r ON r.kind='roles' AND r.id=o.id WHERE o.id=? AND o.status='active' AND ${delegationScope} AND ${effectiveRole}='owner')`, params: [operatorId] };
 }

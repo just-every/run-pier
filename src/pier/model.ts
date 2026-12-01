@@ -187,6 +187,7 @@ export type Actor = {
   permissionVersion?: number;
   preparationGrant?: import("./preparation-scope").PreparationGrant;
   permissions?: import("./permissions").Permissions;
+  customerGrant?: import("./permissions").CustomerGrant;
   visibility?: import("./role-visibility").Visibility;
 };
 export type Context = {

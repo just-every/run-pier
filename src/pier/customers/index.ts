@@ -1,7 +1,56 @@
-import { fresh, get, requireRole, row, text, fail, type Context, type Row, type State } from '../model';
+import { collections, fresh, get, requireRole, row, text, fail, type Actor, type Context, type Row, type State } from '../model';
 import { amount, money } from '../money';
 import { nativeBalance, customerBalance } from '../invoices/state';
 import { invoiceTerms } from '../invoices/terms';
+import { pickFields } from '../physical-documents';
+
+export function customerSalesState(s: State, actor: Actor) {
+  const granted = new Set(actor.customerGrant?.customerIds);
+  const parties = s.parties.filter(party => party.kind === 'customer' && granted.has(party.id)).map(party => {
+    const { paymentTerms } = party;
+    return {
+      ...pickFields(party, ['kind', 'name', 'email', 'contacts']),
+      paymentTerms: paymentTerms ? {
+        kind: paymentTerms.kind,
+        ...(paymentTerms.kind === 'earlyDiscount' ? {
+          discountPercent: paymentTerms.earlyDiscount?.percent,
+          withinDays: Number(paymentTerms.withinDays),
+          netDays: Number(paymentTerms.netDays),
+        } : {}),
+      } : null,
+    };
+  });
+  const customerIds = new Set(parties.map(party => party.id));
+  const orders = s.orders
+    .filter(order => customerIds.has(order.customerId) && (order.documentType !== 'quote' || order.acceptedAt))
+    .map(order => ({
+      ...pickFields(order, ['customerId', 'reference', 'promiseDate']),
+      lines: order.lines.map((line: Row) => pickFields(line, ['itemId', 'quantity', 'dispatched', 'cancelled'])),
+    }));
+  const orderIds = new Set(orders.map(order => order.id));
+  const shipments = s.shipments.filter(shipment => orderIds.has(shipment.orderId)).map(shipment => ({
+    ...pickFields(shipment, ['orderId', 'reference']),
+    lines: shipment.lines.map((line: Row) => pickFields(line, ['orderLineId', 'itemId', 'quantity'])),
+  }));
+  for (const drop of s.dropships.filter(drop => orderIds.has(drop.orderId))) {
+    for (const shipment of drop.shipments) {
+      shipments.push({
+        id: shipment.id, version: drop.version, createdAt: shipment.shipDate,
+        reference: shipment.reference, orderId: drop.orderId,
+        lines: shipment.lines.map((line: Row) => ({
+          id: line.orderLineId, version: drop.version, orderLineId: line.orderLineId, itemId: line.itemId, quantity: line.quantity,
+        })),
+      });
+    }
+  }
+  const itemIds = new Set<string>([...orders, ...shipments].flatMap(document => document.lines.map((line: Row) => line.itemId)));
+  const items = s.items.filter(item => itemIds.has(item.id)).map(item => pickFields(item, ['name', 'sku', 'unit']));
+  return {
+    ...Object.fromEntries(collections.map(collection => [collection, []])),
+    version: s.version, actor: { id: actor.id, name: actor.name, role: actor.role }, customerScoped: true,
+    parties, orders, shipments, items, positions: [], movements: [], reservations: [], commands: [], operators: [], people: [],
+  };
+}
 
 export function repDefaults(s: State, customerId: string) {
   const rep = s.salesReps.find(r => r.id === s.parties.find(p => p.id === customerId)?.salesRepId);

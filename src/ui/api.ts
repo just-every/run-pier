@@ -3,7 +3,7 @@ import { readReply, readState } from './wire'
 import { bindFloorActor, durableCommand, floorCommand, floorFrontier, scanLink, settleScan, type ScanLink } from './floor/task-storage'
 
 export type RecordData = { id: string; version: number; [key: string]: any }
-export type PierState = { version: number; actor: { id: string; name: string; role: string }; [key: string]: any }
+export type PierState = { version: number; actor: { id: string; name: string; role: string }; customerScoped?: boolean; [key: string]: any }
 // `onRefused` keeps a refused command's message beside the control that sent it instead of the page banner.
 export type Refusal = { code: string; message: string }
 export type RunCommand = (type: string, payload: object, options?: { onRefused?: (refusal: Refusal) => void; onResult?: (result: any) => void }) => Promise<boolean>
@@ -25,17 +25,30 @@ export function usePier() {
   // A lost response keeps the identity for the exact request. Editing any input
   // produces a new request; a retry cannot post the same command twice.
   const pending = useRef<PendingCommand | null>(null)
+  const refreshSequence = useRef(0), appliedSequence = useRef(0)
+  const customerScopeRef = useRef(false)
   const refresh = useCallback(async (commandId?: string) => {
+    const sequence = ++refreshSequence.current
     try {
       const response = await fetch('/api/pier/state' + (commandId ? `?commandId=${encodeURIComponent(commandId)}` : ''), { credentials: 'same-origin', cache: 'no-store' })
       const body = await response.json()
       if (!response.ok) { const failure = readReply(body); throw Object.assign(new Error(!failure.ok ? failure.error.message : 'Stock could not be loaded. Sign in again or retry.'), { status: response.status }) }
       const current = readState(body)
+      if (sequence < appliedSequence.current) return current
+      appliedSequence.current = sequence
+      if (current.customerScoped || customerScopeRef.current) setError('')
+      customerScopeRef.current = Boolean(current.customerScoped)
       try { bindFloorActor(current.actor.id) } catch { /* A write will refuse if its exact intent cannot be retained. */ }
       setState(current); setConnected(true); setNetworkError('')
       return current
     } catch (cause) {
-      if (!(cause as { status?: number }).status) { setConnected(false); setNetworkError(disconnected) }
+      if (sequence >= appliedSequence.current) {
+        appliedSequence.current = sequence
+        if (customerScopeRef.current) {
+          setState(null)
+          setError('Customer access could not be confirmed. Reload current records or sign in again.')
+        } else if (!(cause as { status?: number }).status) { setConnected(false); setNetworkError(disconnected) }
+      }
       throw cause
     }
   }, [])
@@ -53,9 +66,19 @@ export function usePier() {
     const offline = () => { setConnected(false); setNetworkError(disconnected) }
     const online = () => { void refresh().then(() => setNotice('Connection restored. Review retained work and recover it explicitly; no queued action was sent.')).catch(() => {}) }
     window.addEventListener('offline', offline); window.addEventListener('online', online)
-    const timer = window.setInterval(() => { if (!inFlight.current) void refresh().catch(() => {}) }, 15000)
-    return () => { window.clearInterval(timer); window.removeEventListener('offline', offline); window.removeEventListener('online', online) }
+    return () => { window.removeEventListener('offline', offline); window.removeEventListener('online', online) }
   }, [refresh])
+  useEffect(() => {
+    let checking = false
+    const check = () => {
+      if (checking || inFlight.current || document.hidden) return
+      checking = true
+      void refresh().catch(() => {}).finally(() => { checking = false })
+    }
+    const timer = window.setInterval(check, state?.customerScoped ? 3000 : 15000)
+    document.addEventListener('visibilitychange', check)
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check) }
+  }, [refresh, state?.customerScoped])
   const run: RunCommand = async (type, payload, options) => {
     if (type.endsWith('.scan') && !Object.hasOwn(payload, "device")) payload = { ...payload, device: navigator.userAgent.slice(0, 120) }
     if (inFlight.current) { settleScan(scanLink(), false); return false }

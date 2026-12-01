@@ -1,8 +1,45 @@
-import { records, label, type PierState, type RunCommand } from './api'
-import { Amount, Field, Form, Select, Table, text } from './controls'
+import { itemLabel, records, label, type PierState, type RecordData, type RunCommand } from './api'
+import { Amount, Empty, Field, Form, Select, Table, text } from './controls'
+
+const termsLabels: Record<string, string> = { dueReceipt: 'Due on receipt', net15: 'Net 15', net30: 'Net 30', net60: 'Net 60', eom: 'End of month' }
+
+function paymentTerms(terms: RecordData['paymentTerms']) {
+  if (!terms) return 'No payment terms on file'
+  if (terms.kind === 'earlyDiscount') return `${terms.discountPercent}% within ${terms.withinDays} days, net ${terms.netDays}`
+  return termsLabels[terms.kind] ?? 'No payment terms on file'
+}
+
+function CustomerHistory({ state, customer }: { state: PierState; customer: RecordData }) {
+  const orders = records(state, 'orders').filter(order => order.customerId === customer.id)
+  const ordersById = new Map(orders.map(order => [order.id, order]))
+  const shipments = records(state, 'shipments').filter(shipment => ordersById.has(shipment.orderId))
+  const contacts = [...new Set<string>([customer.email, ...(customer.contacts ?? [])].filter(Boolean))]
+  return <details>
+    <summary>{customer.name}</summary>
+    <h2>Contacts</h2>
+    {contacts.length ? <ul>{contacts.map(contact => <li key={contact}>{contact}</li>)}</ul> : <Empty>No contacts on file.</Empty>}
+    <h2>Payment terms</h2>
+    <p>{paymentTerms(customer.paymentTerms)}</p>
+    <h2>Order history</h2>
+    {orders.length ? <ul>{orders.map(order => <li key={order.id}>
+      <strong>{order.reference}</strong>{order.createdAt && <> · {order.createdAt.slice(0, 10)}</>}{order.promiseDate && <> · Promised {order.promiseDate}</>}
+      <ul>{order.lines.map((line: RecordData) => <li key={line.id}>{itemLabel(state, line.itemId)} · {line.quantity} ordered · {line.dispatched} shipped{line.cancelled !== '0' && <> · {line.cancelled} cancelled</>}</li>)}</ul>
+    </li>)}</ul> : <Empty>No orders on file.</Empty>}
+    <h2>Shipment history</h2>
+    {shipments.length ? <ul>{shipments.map(shipment => <li key={shipment.id}>
+      <strong>{shipment.reference}</strong> · {ordersById.get(shipment.orderId)?.reference}{shipment.createdAt && <> · {shipment.createdAt.slice(0, 10)}</>}
+      <ul>{shipment.lines.map((line: RecordData) => <li key={line.id}>{itemLabel(state, line.itemId)} · {line.quantity} shipped</li>)}</ul>
+    </li>)}</ul> : <Empty>No shipments on file.</Empty>}
+  </details>
+}
+
 export function Customers({ state, run, busy }: { state: PierState; run: RunCommand; busy: boolean }) {
-  if (state.actor.role !== 'owner') return null
   const customers = records(state, 'parties').filter(c => c.kind === 'customer'), reps = records(state, 'salesReps')
+  if (state.customerScoped) return <section className="panel customer-workbench">
+    <h1>Customers</h1>
+    {customers.length ? customers.map(customer => <CustomerHistory key={customer.id} customer={customer} state={state} />) : <Empty>No customers are assigned to you.</Empty>}
+  </section>
+  if (state.actor.role !== 'owner') return null
   return <section className="panel customer-workbench"><h2>Customers and receivables</h2><p>Native invoice balances, credit notes and verified payments, grouped by currency. Aging uses UTC dates and counts an invoice due today as current. Negative balances are current customer credit. Connected ledger reconciliation and refunds remain pending.</p>
     <Form title="Customer contacts and terms" submit="Save customer profile" busy={busy} onSubmit={data => { const customer = customers.find(c => c.id === text(data, 'customerId'))!; return run('customer.profile', { customerId: customer.id, version: customer.version, contacts: text(data, 'contacts').split('\n').filter(Boolean), addresses: text(data, 'addresses').split('\n').filter(Boolean), paymentTerms: { kind: text(data, 'terms') }, reason: text(data, 'reason') }) }}><Select label="Profile customer" name="customerId" rows={customers} /><label className="field"><span>Contacts (one per line)</span><textarea name="contacts" /></label><label className="field"><span>Addresses (one per line)</span><textarea name="addresses" /></label><label className="field"><span>Default payment terms</span><select name="terms"><option value="dueReceipt">Due on receipt</option><option value="net15">Net 15</option><option value="net30">Net 30</option><option value="net60">Net 60</option><option value="eom">End of month</option></select></label><Field label="Customer profile reason" name="reason" /></Form>
     <Form title="Add sales representative" submit="Save sales representative" busy={busy} onSubmit={data => run('salesRep.save', { name: text(data, 'name'), kind: text(data, 'kind'), operatorId: text(data, 'operatorId') })}><Field label="Representative name" name="name" /><label className="field"><span>Representative kind</span><select name="kind"><option value="outside">Outside rep without sign-in</option><option value="operator">Pier operator</option></select></label><Select label="Pier operator (for operator reps)" name="operatorId" rows={state.people || []} required={false} /></Form>
