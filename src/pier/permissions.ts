@@ -4,6 +4,24 @@ import { physicalDocuments } from './physical-documents';
 import { admitPhysicalCommand } from './physical-admission';
 
 export type Permissions = { warehouses: string[]; locationIds: string[]; expiresAt?: string };
+export type CustomerGrant = { customerIds: string[] };
+export const customerScoped = (actor: Pick<Actor, 'role' | 'customerGrant'>) => actor.role === 'sales' && actor.customerGrant != null;
+
+export function denyCustomerScope(): never {
+  throw new Problem('CUSTOMER_SCOPE', 'Your current sales grant only permits reading assigned customers.', null, 403);
+}
+
+export function parseCustomerGrant(value: unknown, role: string, s: State): CustomerGrant | undefined {
+  if (value === undefined) return;
+  const customerIds = (value as CustomerGrant | null)?.customerIds;
+  const customers = new Set(s.parties.filter(party => party.kind === 'customer').map(party => party.id));
+  if (role !== 'sales' || !value || Object.keys(value).length !== 1 ||
+      !Array.isArray(customerIds) || !customerIds.every(id => customers.has(id))) {
+    throw new Problem('CUSTOMER_SCOPE', 'Choose existing customers for a Sales role.', null, 403);
+  }
+  return { customerIds: [...new Set(customerIds)] };
+}
+
 const denied = () => { throw new Problem('SCOPE', 'Your current warehouse grant does not authorize this operation.', null, 403); };
 export function parsePermissions(value: any, s: State): Permissions | undefined {
   if (value === undefined) return;
@@ -42,6 +60,7 @@ export function physicalState(s: State, actor: Actor): State {
   return result;
 }
 export function admitScopedCommand(s: State, actor: Actor, type: string, p: any) {
+  if (customerScoped(actor)) denyCustomerScope();
   admitPreparationCommand(s, actor, type, p);
   if (!scoped(actor)) return;
   admitPhysicalCommand(s, actor, allowedLocations(s, actor), type, p);

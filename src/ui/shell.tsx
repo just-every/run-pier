@@ -16,6 +16,7 @@ export const tabs: { id: string; title: string; icon: IconName; foot?: boolean }
 ]
 
 export function Rail({ tab, state, warehouse }: { tab: string; state: PierState | null; warehouse: string }) {
+  if (state?.customerScoped) return <nav className="rail" aria-label="Sales"><div className="rail-main"><a href="#customers" aria-current="page"><Icon name="orders" /><span>Customers</span></a></div></nav>
   const open = state ? records(state, 'orders').filter(order => isOpen(order) && inWarehouse(state, order, warehouse)).length : 0
   const link = (row: typeof tabs[number]) => <a key={row.id} href={`#${row.id}`} aria-current={row.id === tab ? 'page' : undefined}><Icon name={row.icon} /><span>{row.title}</span>{row.id === 'sales' && open > 0 && <b className="rail-count" aria-hidden="true">{open}</b>}</a>
   return <nav className="rail" aria-label="Stock operations"><div className="rail-main">{tabs.filter(row => !row.foot).map(link)}</div><div className="rail-foot">{tabs.filter(row => row.foot).map(link)}</div></nav>
@@ -25,10 +26,10 @@ export function TopBar({ state, warehouse, setWarehouse, signOut }: { state: Pie
   const names = state ? warehouses(state) : []
   const name = state?.actor.name || 'Your session', role = state ? words(state.actor.role) : ''
   return <header className="topbar">
-    <a className="wordmark" href="#sales"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span data-rer-name>Pier</span></a>
+    <a className="wordmark" href={state?.customerScoped ? '#customers' : '#sales'}><img src="/brand/mark.svg" alt="" width="40" height="40" /><span data-rer-name>Pier</span></a>
     {names.length > 0 && <div className="switcher" role="group" aria-label="Warehouse">{[...names, ''].map(value => <button key={value || 'all'} type="button" aria-pressed={warehouse === value} onClick={() => setWarehouse(value)}>{value || 'All'}</button>)}</div>}
-    {state && <GlobalSearch state={state} />}
-    {state && <SyncLine state={state} />}
+    {state && !state.customerScoped && <GlobalSearch state={state} />}
+    {state && !state.customerScoped && <SyncLine state={state} />}
     {state && <div className="account"><span className="avatar" aria-hidden="true">{initials(name)}</span><span className="account-name"><span title={name}>{name}</span>{role.toLowerCase() !== name.trim().toLowerCase() && <small>{role}</small>}</span><button type="button" onClick={signOut}>Sign out</button></div>}
   </header>
 }

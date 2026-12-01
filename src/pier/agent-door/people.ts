@@ -2,6 +2,7 @@ import { operatorAuthPeople, ToolRefusal, type PeopleAdapter, type Person } from
 import { authConfig, operatorAuth, type Bindings } from '../../auth.server'
 import { requireAssurance } from '../../strong-auth/assurance'
 import { preparationScoped } from '../preparation-scope'
+import { customerScoped } from '../permissions'
 import type { Actor } from '../model'
 
 interface NativeRow { version: number; operatorRole: string; status: string; displayName: string; data: string | null; enrolled: number; required: number }
@@ -21,10 +22,10 @@ function actorOf(id: string, row: NativeRow): Actor | null {
   const data = row.data ? JSON.parse(row.data) : null
   const actor: Actor = { id, name: row.displayName, sessionId: '', operatorVersion: row.version,
     role: data?.role ?? (row.operatorRole === 'owner' ? 'owner' : 'viewer'), permissionVersion: data?.version ?? 0,
-    permissions: data?.permissions, visibility: data?.visibility, preparationGrant: data?.preparationGrant }
+    permissions: data?.permissions, visibility: data?.visibility, preparationGrant: data?.preparationGrant, customerGrant: data?.customerGrant }
   const now = new Date().toISOString()
   // Expired grants and preparation-only grants are not door sponsors (their native doors are narrower than reads).
-  if (actor.role !== 'owner' && (actor.permissions?.expiresAt && actor.permissions.expiresAt <= now || preparationScoped(actor))) return null
+  if (actor.role !== 'owner' && (actor.permissions?.expiresAt && actor.permissions.expiresAt <= now || preparationScoped(actor) || customerScoped(actor))) return null
   return actor
 }
 

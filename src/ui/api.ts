@@ -3,7 +3,7 @@ import { readReply, readState } from './wire'
 import { bindFloorActor, durableCommand, floorCommand, floorFrontier, scanLink, settleScan, type ScanLink } from './floor/task-storage'
 
 export type RecordData = { id: string; version: number; [key: string]: any }
-export type PierState = { version: number; actor: { id: string; name: string; role: string; permissions?: object; visibility?: { costs?: boolean } }; [key: string]: any }
+export type PierState = { version: number; actor: { id: string; name: string; role: string; permissions?: object; visibility?: { costs?: boolean } }; customerScoped?: boolean; [key: string]: any }
 // `onRefused` keeps a refused command's message beside the control that sent it instead of the page banner.
 export type Refusal = { code: string; message: string }
 export type RunCommand = (type: string, payload: object, options?: { onRefused?: (refusal: Refusal) => void; onResult?: (result: any) => void }) => Promise<boolean>
@@ -25,20 +25,42 @@ export function usePier() {
   // A lost response keeps the identity for the exact request. Editing any input
   // produces a new request; a retry cannot post the same command twice.
   const pending = useRef<PendingCommand | null>(null)
+  const refreshSequence = useRef(0), appliedSequence = useRef(0)
+  const customerScopeRef = useRef(false)
+  const customerScoped = Boolean(state?.customerScoped ?? customerScopeRef.current)
+  const hideCustomerRecords = useCallback(() => {
+    setState(null)
+    setConnected(false)
+    setNetworkError('')
+    setError('Customer access could not be confirmed. Reload current records or sign in again.')
+  }, [])
   const refresh = useCallback(async (commandId?: string) => {
+    const sequence = ++refreshSequence.current
     try {
-      const response = await fetch('/api/pier/state' + (commandId ? `?commandId=${encodeURIComponent(commandId)}` : ''), { credentials: 'same-origin', cache: 'no-store' })
+      const response = await fetch('/api/pier/state' + (commandId ? `?commandId=${encodeURIComponent(commandId)}` : ''), {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: customerScopeRef.current ? AbortSignal.timeout(5000) : undefined,
+      })
       const body = await response.json()
       if (!response.ok) { const failure = readReply(body); throw Object.assign(new Error(!failure.ok ? failure.error.message : 'Stock could not be loaded. Sign in again or retry.'), { status: response.status }) }
       const current = readState(body)
+      if (sequence < appliedSequence.current) return current
+      appliedSequence.current = sequence
+      if (current.customerScoped || customerScopeRef.current) setError('')
+      customerScopeRef.current = Boolean(current.customerScoped)
       try { bindFloorActor(current.actor.id) } catch { /* A write will refuse if its exact intent cannot be retained. */ }
       setState(current); setConnected(true); setNetworkError('')
       return current
     } catch (cause) {
-      if (!(cause as { status?: number }).status) { setConnected(false); setNetworkError(disconnected) }
+      if (sequence >= appliedSequence.current) {
+        appliedSequence.current = sequence
+        if (customerScopeRef.current) hideCustomerRecords()
+        else if (!(cause as { status?: number }).status) { setConnected(false); setNetworkError(disconnected) }
+      }
       throw cause
     }
-  }, [])
+  }, [hideCustomerRecords])
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(pendingKey)
@@ -50,12 +72,32 @@ export function usePier() {
     } catch { sessionStorage.removeItem(pendingKey) }
     // Without a session the app has nothing to show: go to sign-in and come back here.
     refresh().catch(cause => { if (cause.status === 401) window.location.replace('/signin?returnTo=%2Fapp'); else setError(cause.message) })
-    const offline = () => { setConnected(false); setNetworkError(disconnected) }
-    const online = () => { void refresh().then(() => setNotice('Connection restored. Review retained work and recover it explicitly; no queued action was sent.')).catch(() => {}) }
+    const offline = () => {
+      setConnected(false)
+      if (customerScopeRef.current) {
+        appliedSequence.current = ++refreshSequence.current
+        hideCustomerRecords()
+      } else setNetworkError(disconnected)
+    }
+    const online = () => {
+      void refresh().then(current => {
+        if (!current.customerScoped) setNotice('Connection restored. Review retained work and recover it explicitly; no queued action was sent.')
+      }).catch(() => {})
+    }
     window.addEventListener('offline', offline); window.addEventListener('online', online)
-    const timer = window.setInterval(() => { if (!inFlight.current) void refresh().catch(() => {}) }, 15000)
-    return () => { window.clearInterval(timer); window.removeEventListener('offline', offline); window.removeEventListener('online', online) }
-  }, [refresh])
+    return () => { window.removeEventListener('offline', offline); window.removeEventListener('online', online) }
+  }, [hideCustomerRecords, refresh])
+  useEffect(() => {
+    let checking = false
+    const check = () => {
+      if (checking || inFlight.current || document.hidden) return
+      checking = true
+      void refresh().catch(() => {}).finally(() => { checking = false })
+    }
+    const timer = window.setInterval(check, customerScoped ? 3000 : 15000)
+    document.addEventListener('visibilitychange', check)
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check) }
+  }, [refresh, customerScoped])
   const run: RunCommand = async (type, payload, options) => {
     if (type.endsWith('.scan') && !Object.hasOwn(payload, "device")) payload = { ...payload, device: navigator.userAgent.slice(0, 120) }
     if (inFlight.current) { settleScan(scanLink(), false); return false }
@@ -127,7 +169,7 @@ export function usePier() {
   // Messages belong to the page that raised them; an interrupted command keeps its banner until recovered.
   const dismiss = useCallback(() => { if (pending.current) return; setError(''); setDetails(null); setNotice('') }, [])
   const reload = useCallback(async () => { await refresh() }, [refresh])
-  return { state, run, refresh: reload, error: networkError || error, details, busy, notice, recoverable, recover, dismiss, connected }
+  return { state, run, refresh: reload, error: networkError || error, details, busy, notice, recoverable: customerScoped ? null : recoverable, recover, dismiss, connected }
 }
 
 export const records = (state: PierState, key: string): RecordData[] => Array.isArray(state[key]) ? state[key] : []
