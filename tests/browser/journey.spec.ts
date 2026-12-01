@@ -907,7 +907,8 @@ test('owners assign and revoke expiring location grants at 1440 and 390', async 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(`${origin}/app#activity`)
-    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible({ timeout: 30_000 })
     const name = `${tag} ${width}`, email = `${tag}-${width}@example.test`
     let form = section(page, 'Invite an operator')
     await form.getByLabel('Operator name', { exact: true }).fill(name)

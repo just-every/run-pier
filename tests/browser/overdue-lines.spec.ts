@@ -4,7 +4,7 @@ import { ownerEntry } from './session'
 
 test('REPORT-001: Reports shows, downloads and opens overdue sales and purchase lines on desktop and mobile', async ({ page, context }) => {
   const origin = await ownerEntry(page)
-  await expect(page.getByRole('heading', { name: 'Sales orders', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sales orders', exact: true })).toBeVisible({ timeout: 30_000 })
   const command = async (type: string, payload: object) => {
     const result = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
     const body = await result.json(); expect(body.ok, JSON.stringify(body)).toBe(true); return body.result

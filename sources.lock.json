@@ -5619,7 +5619,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "b5a7ce4ca867dd7323ee0e036a64864cc1cc87ddaed0ea24840bb0d8ceb47e57",
+      "sha256": "3bf2be70b4b571dbc0838f28bf3a9852171054dbc390da5e19bd6932e13d84bb",
       "executable": false
     },
     "tests/browser/movein-history.spec.ts": {
@@ -5639,7 +5639,7 @@
       "executable": false
     },
     "tests/browser/overdue-lines.spec.ts": {
-      "sha256": "cca3a0d6edcffe8aae64c8f2d4835350334a51be2cdc38fb2be6431ce17fd2db",
+      "sha256": "3b11cd34c1c19ae5b26063ccbb3c66b19f2895588b051d5cc0d3ee51951240a5",
       "executable": false
     },
     "tests/browser/pallet-freight.spec.ts": {
