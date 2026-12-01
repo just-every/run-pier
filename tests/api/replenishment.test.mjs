@@ -399,11 +399,28 @@ test('owner-enabled receipt rules reserve new stock once in priority order and r
   const remaining = await h.command('backorder.prepare', { receiptId: changed.id, warehouse: 'North', reason: 'Review after movement' });
   assert.equal(remaining.orders[0].allocations[0].quantity, '500000', 'later bin outflow reduces the receipt cap');
   await h.command('transfer.send', { itemId: b.item.id, fromLocationId: b.source.id, toLocationId: b.destination.id, transitLocationId: b.transit.id, quantity: '0.5', reason: 'Remaining receipt allowance left the bin' });
-  await post(await buy(h, b, '1'), '1', 'Different delivery to the same bin');
+  const later = await post(await buy(h, b, '1'), '1', 'Different delivery to the same bin');
   const depleted = await h.command('backorder.prepare', { releaseId: remaining.id, version: remaining.version, receiptId: changed.id, warehouse: 'North', reason: 'Review after a later delivery' });
   assert.deepEqual(depleted.orders, [], 'later arrivals cannot replenish the allowance of an earlier receipt');
   await h.command('backorder.release', { releaseId: depleted.id, version: depleted.version }, { error: 'BACKORDER_EMPTY' });
   assert.deepEqual((await h.invariant()).reservations, reservedBeforeTransfer);
+
+  const laterReview = (await h.state()).backorderReleases.find(r => r.receiptId === later.id);
+  const manual = await h.command('backorder.release', { releaseId: laterReview.id, version: laterReview.version });
+  assert.equal(manual.status, 'released');
+  const afterManual = await h.invariant();
+  assert.deepEqual(afterManual.workflowJobs.find(j => j.releaseId === manual.id).result, { releaseId: manual.id, manual: true });
+  await tick(90);
+  assert.deepEqual((await h.state()).reservations, afterManual.reservations, 'the worker cannot replay a manually completed job');
+
+  const separate = await installation({ now }); t.after(() => separate.close());
+  await basics(separate);
+  await separate.command('workflow.preview', { ruleId: rule.id, version: rule.version }, { error: 'NOT_FOUND' });
+  await separate.command('backorder.prepare', { receiptId: later.id, warehouse: 'North', reason: 'Another installation has a North warehouse' }, { error: 'NOT_FOUND' });
+  const separateState = await separate.state();
+  assert.deepEqual(separateState.workflowJobs, []);
+  assert.deepEqual(separateState.backorderReleases, []);
+  assert.deepEqual(separateState.reservations, []);
 });
 
 test('captured channel demand retains stockout exposure, reviewed seasonal bounds and a held-out backtest', async t => {
