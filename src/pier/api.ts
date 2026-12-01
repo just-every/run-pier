@@ -6,6 +6,7 @@ import { trade, tradeResponse } from './trade';
 import { integrationHealth } from './integration-health';
 import { customFieldCommands, customFieldRead, customFieldProjection, privateFieldCustody } from './custom-fields';
 import { stockFeed } from './stock-feed';
+import { purchaseShortShip } from './purchase-short-ship';
 import { purchaseChanges } from './purchase-changes';
 import { purchaseApproval, purchaseApprovalRoute } from './purchase-approval';
 import { customers, customerViews } from './customers';
@@ -242,6 +243,7 @@ export async function execute(
       customFieldCommands,
       purchaseApproval,
       purchaseChanges,
+      purchaseShortShip,
       supplierSubstitutes,
       savedReports,
       workflowRules,
@@ -314,7 +316,7 @@ export async function execute(
       return outcome;
     }
     // Retaining and reviewing untrusted evidence never triggers unrelated plans.
-    if (type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
+    if (type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
     // Immediate planning stays within the signing buyer's own approved policies.
     for (const policy of c.s.replenishmentPolicies.filter(p => p.autoDraft && p.approvedBy === actor.id && ['owner','buyer'].includes(actor.role))) {
       if (!backgroundPolicy && type !== 'po.delete' && !type.startsWith('itemAgent.') && !type.startsWith('ai.')) draftReplenishment(c, { policyId: policy.id, autoOnly: true });
@@ -324,7 +326,7 @@ export async function execute(
     refreshSlowStock(c, backgroundPolicy?.collection === "slowStockPolicies");
     markChannelPending(c, before);
     }
-    if (type !== 'proposal.prepare' && !type.startsWith('substitute.')) {
+    if (type !== 'proposal.prepare' && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.')) {
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }
@@ -723,7 +725,7 @@ export async function pierResponse(
       if (error instanceof Problem) await refusedScan(env.DB, actor, commandId, type, payload, error.code, await load(env.DB));
       throw error;
     }
-    if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
+    if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('po.shortShip.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
     if(outcome && ['quote.send','order.confirm','print.send'].includes(type)) await deliverDocument(env,actor,outcome.result.id);
     if (outcome && type === 'print.send' && outcome.result.kind === 'purchase-order') await deliverCorrespondence(env, new Date().toISOString(), outcome.result.id, actor);
     if (outcome && type === 'edi.receive' && outcome.result?.acknowledgmentDocumentId) {

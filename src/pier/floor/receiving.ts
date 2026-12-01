@@ -37,6 +37,27 @@ function bin(c: Context, locationId: string) {
   return l;
 }
 
+export function mapSupplierNotice(c: Context, po: Row, p: { x12: string; senderId: string; receiverId: string }) {
+  let notice: ReturnType<typeof parse856>;
+  try { notice = parse856(p.x12); } catch (error) { return fail('ASN', error instanceof Error ? error.message : 'Invalid supplier notice.'); }
+  if (notice.senderId !== text(p.senderId, 'Supplier sender ID') || notice.receiverId !== text(p.receiverId, 'Pier receiver ID'))
+    fail('ASN_IDS', 'The notice envelope differs from the reviewed supplier and receiver.');
+  const cartons = notice.cartons.map(carton => ({
+    ...carton,
+    lines: carton.lines.map(line => {
+      if (line.poNumber !== po.reference) fail('ASN_PO', 'The notice order reference differs from this purchase order.');
+      const matches = po.lines.filter((candidate: Row) => {
+        const item = get(c.s, 'items', candidate.itemId);
+        return line.identifiers.every(identifier => identifier.qualifier === 'SK' ? same(identifier.value, item.sku) : identifier.qualifier === 'UP' ? same(identifier.value, item.barcode) : false);
+      });
+      if (matches.length !== 1 || line.unit !== 'EA' || get(c.s, 'items', matches[0].itemId).unit !== 'each')
+        fail('ASN_MAPPING', 'Resolve every item identifier and unit before using this notice. Only exact each-unit notices are supported.');
+      return { ...line, poLineId: matches[0].id as string, itemId: matches[0].itemId as string };
+    }),
+  }));
+  return { ...notice, cartons };
+}
+
 export function receiving(c: Context, type: string, p: any): Row | undefined {
   if (type === "receiving.start") {
     const po = get(c.s, "purchaseOrders", p.poId);
@@ -58,22 +79,10 @@ export function receiving(c: Context, type: string, p: any): Row | undefined {
   const po = get(c.s, "purchaseOrders", r.poId);
   if (type === 'receiving.notice') {
     fresh(r, p.version);
-    let notice: ReturnType<typeof parse856>;
-    try { notice = parse856(p.x12); } catch (error) { return fail('ASN', error instanceof Error ? error.message : 'Invalid supplier notice.'); }
-    if (notice.senderId !== text(p.senderId, 'Supplier sender ID') || notice.receiverId !== text(p.receiverId, 'Pier receiver ID')) fail('ASN_IDS', 'The notice envelope differs from the reviewed supplier and receiver.');
-    const cartons = notice.cartons.map(carton => {
-      if (codeOwners(c.s, carton.sscc).length) fail('DUPLICATE', 'This SSCC already belongs to another stock code or notice.');
-      return {...carton, lines: carton.lines.map(line => {
-        if (line.poNumber !== po.reference) fail('ASN_PO', 'The notice order reference differs from this purchase order.');
-        const matches = po.lines.filter((candidate: any) => {
-          const item = get(c.s, 'items', candidate.itemId);
-          return line.identifiers.every(identifier => identifier.qualifier === 'SK' ? same(identifier.value, item.sku) : identifier.qualifier === 'UP' ? same(identifier.value, item.barcode) : false);
-        });
-        if (matches.length !== 1 || line.unit !== 'EA' || get(c.s, 'items', matches[0].itemId).unit !== 'each') fail('ASN_MAPPING', 'Resolve every item identifier and unit before receiving this notice. Only exact each-unit notices are supported.');
-        return {...line, poLineId: matches[0].id, itemId: matches[0].itemId};
-      })};
-    });
-    (r.notices ??= []).push({...notice, cartons, x12: p.x12, registeredBy: c.actor.id, registeredAt: c.now, consumedLines: []});
+    const notice = mapSupplierNotice(c, po, p);
+    if (notice.cartons.some(carton => codeOwners(c.s, carton.sscc).length))
+      fail('DUPLICATE', 'This SSCC already belongs to another stock code or notice.');
+    (r.notices ??= []).push({...notice, x12: p.x12, registeredBy: c.actor.id, registeredAt: c.now, consumedLines: []});
     r.version++; return r;
   }
   if (type === "receiving.link") {
