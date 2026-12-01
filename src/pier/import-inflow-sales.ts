@@ -1,4 +1,6 @@
 import { fail } from './model';
+import type { ExportFile, ExportRow } from './import-layouts';
+import { sourcePromiseDate } from './import-normalize';
 
 const unnamedColumn = 'Unnamed inFlow address column';
 const signature = ['OrderNumber', 'InventoryStatus', 'Customer', 'ProductName', 'ProductQuantity', 'IsQuote', 'IsCancelled'];
@@ -39,14 +41,40 @@ export function inflowSalesHeaders(header: string[]): string[] | undefined {
   );
 }
 
-export function checkInflowSalesLine(values: Record<string, string>) {
+export function inflowSalesStatusProblem(values: Record<string, string>) {
   for (const [field, description] of [['IsQuote', 'quoted'], ['IsCancelled', 'cancelled']]) {
     const flag = values[field].trim().toUpperCase();
-    if (flag === 'TRUE') fail('OPEN_DOCUMENT', `A ${description} inFlow order cannot become open demand. Retain the row with a reason.`);
-    if (flag && flag !== 'FALSE') fail('OPEN_DOCUMENT', `${field} must be TRUE, FALSE or blank. Check the order in inFlow.`);
+    if (flag === 'TRUE') return `A ${description} inFlow order cannot become open demand. Retain it with a reason.`;
+    if (flag && flag !== 'FALSE') return `${field} must be TRUE, FALSE or blank. Check the order in inFlow.`;
   }
   if (values.InventoryStatus.trim() !== 'Unfulfilled')
-    fail('OPEN_DOCUMENT', 'Only Unfulfilled inFlow sales orders can use ProductQuantity as remaining demand. Retain started or fulfilled rows with a reason.');
+    return 'Only Unfulfilled inFlow sales orders can use ProductQuantity as remaining demand. Retain started or fulfilled orders with a reason.';
+}
+
+export function inflowBlockedOrders(rows: ExportRow[]) {
+  const blocked = new Map<string, { row: number; problem: string }>();
+  for (const { values, row } of rows) {
+    const problem = inflowSalesStatusProblem(values);
+    if (problem && values.OrderNumber.trim() && !blocked.has(values.OrderNumber)) blocked.set(values.OrderNumber, { row, problem });
+  }
+  return blocked;
+}
+
+export function inflowSalesPromiseDate(file: ExportFile, values: Record<string, string>, mappedDate: string) {
+  const dates = file.inflowPromiseDates;
+  const reviewed = dates && Object.hasOwn(dates, values.OrderNumber) ? dates[values.OrderNumber] : '';
+  if (!mappedDate.trim() && reviewed) return sourcePromiseDate(reviewed);
+  return sourcePromiseDate(mappedDate, file.dateFormat);
+}
+
+export function inflowOrdersMissingDates(file: ExportFile, rows: ExportRow[]) {
+  const column = file.columns?.promiseDate ?? '';
+  return new Set(rows.filter(({ row, values }) =>
+    !file.excludedRows?.[row]?.trim() && values.OrderNumber?.trim() &&
+    !(file.constants?.promiseDate ?? values[column] ?? '').trim() &&
+    values.InventoryStatus?.trim() === 'Unfulfilled' &&
+    ![values.IsQuote, values.IsCancelled].some(flag => flag?.trim().toUpperCase() === 'TRUE'),
+  ).map(({ values }) => values.OrderNumber));
 }
 
 export function inflowSalesBaseUnit(product: { payload: Record<string, string>; original: Record<string, string> } | undefined) {

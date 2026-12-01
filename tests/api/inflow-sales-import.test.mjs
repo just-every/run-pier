@@ -12,7 +12,6 @@ const retainedRows = {
   12: 'Started in inFlow. Reconcile the remaining shipment separately.',
   13: 'Quotation only.',
   14: 'Cancelled in inFlow.',
-  15: 'No agreed ship date at the cutoff.',
   16: 'No reviewed conversion from the sales unit.',
   17: 'Case conversion will be reviewed separately.',
   18: 'Customer identity needs source review.',
@@ -64,6 +63,7 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   t.after(() => h.close());
   const payload = await input();
   const sale = payload.files.find(f => f.name === salesName);
+  sale.csv = '\uFEFF' + sale.csv;
   assert.equal(sale.kind, 'orders');
   assert.equal(sale.columns.promiseDate, 'RequestedShipDate');
   const blocked = await h.command('import.stage', payload);
@@ -87,9 +87,23 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   await h.command('import.review', { batchId: blocked.id, version: blocked.version, stage: 'mapped', reason: 'Unresolved source errors' }, { error: 'IMPORT_ERRORS' });
   assert.deepEqual((await h.state()).orders, []);
 
+  const fulfilledLine = sale.csv.split('\n').find(line => line.startsWith('SO-62007,Fulfilled,'));
+  const mixedStatus = structuredClone(payload);
+  const mixedSale = mixedStatus.files.find(f => f.name === salesName);
+  mixedSale.csv += fulfilledLine.replace('SO-62007', 'SO-62001') + '\n';
+  mixedSale.excludedRows = { ...retainedRows, 21: 'Marked fulfilled in the source.' };
+  const mixed = await h.command('import.stage', mixedStatus);
+  assert.ok(mixed.errors.some(e => e.code === 'OPEN_DOCUMENT' && e.location?.row === 2 && /row 21/.test(e.message)));
+
   sale.excludedRows = retainedRows;
+  sale.inflowPromiseDates = { 'SO-62011': '2026-02-30', 'SO-62001': '2026-12-06' };
+  const invalidDates = await h.command('import.stage', payload);
+  assert.ok(invalidDates.errors.some(e => e.code === 'DATE' && e.location?.row === 15));
+  assert.ok(invalidDates.errors.some(e => e.code === 'DATE' && /SO-62001/.test(e.message)));
+
+  sale.inflowPromiseDates = { 'SO-62011': '2026-12-16' };
   const frozen = await freeze(h, await h.command('import.stage', payload));
-  assert.equal(frozen.moveIn.excluded.length, expected.length);
+  assert.equal(frozen.moveIn.excluded.length, expected.length - 1);
   assert.ok(frozen.moveIn.coverage.some(c => c.artifact === salesName && /unnamed/i.test(c.column) && c.disposition === 'retained only'));
   assert.equal(frozen.moveIn.controls.every(c => c.matched), true);
   const firstRow = frozen.moveIn.sourceRows.find(r => r.kind === 'orders');
@@ -97,18 +111,21 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   assert.equal(firstRow.original.ProductDescription, 'Blue cap, 4" thread');
   assert.equal(firstRow.original.OrderRemarks, 'Call at receiving, use door "B".\nLeave with dispatch.');
   assert.equal(firstRow.original.RequestedShipDate, '12/7/2026 4:05:00 PM');
+  const reviewedDateRow = frozen.moveIn.sourceRows.find(r => r.kind === 'orders' && r.location.row === 15);
+  assert.equal(reviewedDateRow.original.RequestedShipDate, '');
+  assert.equal(reviewedDateRow.mapped.promiseDate, '2026-12-16');
 
   const committed = await h.command('import.commit', { batchId: frozen.id, version: frozen.version });
   const original = frozen.source.artifacts.find(a => a.name === salesName);
   const download = `/api/pier/imports/${frozen.id}/originals/${original.sha256}`;
   const response = await h.request(download);
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), sale.csv);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(sale.csv));
 
   const before = await h.invariant();
-  assert.equal(before.orders.length, 6);
+  assert.equal(before.orders.length, 7);
   assert.equal(before.movements.length, 3);
-  assert.equal(committed.postedRows.filter(row => row.kind === 'orders').length, 8);
+  assert.equal(committed.postedRows.filter(row => row.kind === 'orders').length, 9);
   const linkedOrder = key => committed.links.find(link => link.kind === 'orders' && link.key === key)?.id;
   const order = before.orders.find(row => row.id === linkedOrder('SO-62001:line:1'));
   assert.ok(order);
@@ -125,6 +142,7 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   const baseUnitOrder = committed.postedRows.find(row => row.key === 'SO-62003:line:1');
   assert.equal(baseUnitOrder.payload.unit, 'ea');
   assert.equal(baseUnitOrder.payload.quantity, '4.5');
+  assert.equal(before.orders.find(row => row.id === linkedOrder('SO-62011:line:1')).promiseDate, '2026-12-16');
   assert.ok(before.reservations.some(r => r.orderId === order.id));
 
   const replay = await freeze(h, await h.command('import.stage', payload));

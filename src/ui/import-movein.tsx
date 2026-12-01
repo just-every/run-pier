@@ -6,6 +6,7 @@ import { fieldLabel } from './import-words'
 import { applyPreset, checkTemplate, exportHeaders, presets, recognise, systemGuides } from '../pier/import-presets'
 import { parseCSV } from '../pier/import-csv'
 import { RowRetention } from './import-row-retention'
+import { InflowPromiseDates } from './import-inflow-sales'
 
 type MoveFile = ExportFile & { preset?: string }
 const now = () => new Date().toISOString().slice(0, 19) + 'Z'
@@ -26,7 +27,7 @@ export function MoveIn({ run, busy }: { run: RunCommand; busy: boolean }) {
   async function load(list: FileList | null) {
     if (!list) return
     try {
-      const next = await Promise.all(Array.from(list).map(async file => prepared(provider, { name: file.name, kind: '', csv: new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(await file.arrayBuffer()), columns: {}, constants: {}, archivedColumns: {} })))
+      const next = await Promise.all(Array.from(list).map(async file => prepared(provider, { name: file.name, kind: '', csv: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()), columns: {}, constants: {}, archivedColumns: {} })))
       setFiles(previous => [...previous, ...next]); setError('')
     } catch { setError('Save every source file as UTF-8 CSV, then select it again.') }
   }
@@ -43,8 +44,8 @@ export function MoveIn({ run, busy }: { run: RunCommand; busy: boolean }) {
   </Form>
 }
 function FileMap({ file, provider, update, remove }: { file: MoveFile; provider: string; update: (patch: Partial<MoveFile>) => void; remove: () => void }) {
-  let headers: string[] = [], parseError = ''
-  try { headers = exportHeaders(parseCSV(file.csv), file.layout) } catch (e) { parseError = (e as Error).message }
+  let rows: string[][] = [], headers: string[] = [], parseError = ''
+  try { rows = parseCSV(file.csv); headers = exportHeaders(rows, file.layout) } catch (e) { parseError = (e as Error).message }
   const preset = presets[provider]?.find(p => p.id === file.preset)
   const fields = moveInFields[file.kind] ?? []
   const unmapped = headers.filter(h => h !== '@line' && !Object.values(file.columns ?? {}).includes(h))
@@ -54,6 +55,8 @@ function FileMap({ file, provider, update, remove }: { file: MoveFile; provider:
     <button type="button" onClick={remove}>Remove file</button></div>
     {['positions', 'controls'].includes(file.kind) && !file.columns?.locationKey && !file.constants?.locationKey && <Field label="Bin name for blank source sublocations" required={false} value={file.blankBin ?? ''} onChange={blankBin => update({ blankBin })} hint="If your source uses a warehouse without sublocations, enter the bin name you want in Pier, for example Main stock. Only blank bin cells use it; existing sublocations stay unchanged. Use that same name in the independent stock check." />}
     {file.kind && file.kind !== 'archive' && <RowRetention file={file} update={update} />}
+    {((provider === 'inflow' && file.layout === 'inflow-sales' && file.kind === 'orders') || Object.keys(file.inflowPromiseDates ?? {}).length > 0) &&
+      <InflowPromiseDates file={file} headers={headers} rows={rows.slice(1)} update={update} />}
     {file.kind === 'archive' ? <Field label="Why these records remain archived" value={file.archiveReason ?? ''} onChange={archiveReason => update({ archiveReason })} /> : <details open={!!file.kind && !preset}><summary>Review column mapping</summary><p className="muted">Choose a source column or enter an explicit fixed value. Leave unit blank on stock/order lines to use the matched item’s base unit. Leave unit cost blank to use the item’s opening unit cost. A blank stock row ID uses item + bin + status. Other row IDs are required unless the original document line order is explicitly selected. Map warehouse and bin together to derive stock bins when there is no separate location export. For inFlow purchase lines, map a fulfilled-quantity column only when your export actually provides one; otherwise only wholly unfulfilled lines are supported. A missing promise date needs an explicitly reviewed date, and purchase-unit quantities and prices must be converted to the base unit from your source evidence before import.</p><Table headings={['Pier field', 'Source column', 'Explicit fixed value']}>{fields.map(field => <tr key={field}><td>{fieldLabel(file.kind, field)}</td><td><select aria-label={`${file.name} ${fieldLabel(file.kind, field)} column`} value={file.columns?.[field] ?? ''} onChange={e => { const columns = { ...file.columns }, constants = { ...file.constants }; delete constants[field]; e.target.value ? columns[field] = e.target.value : delete columns[field]; update({ columns, constants }) }}><option value="">Unmapped</option>{headers.map((h, i) => <option key={`${h}-${i}`}>{h}</option>)}</select></td><td><input aria-label={`${file.name} ${fieldLabel(file.kind, field)} fixed value`} value={file.constants?.[field] ?? ''} disabled={!!file.columns?.[field]} onChange={e => { const constants = { ...file.constants }; e.target.value ? constants[field] = e.target.value : delete constants[field]; update({ constants }) }} /></td></tr>)}</Table></details>}
     {file.kind && file.kind !== 'archive' && unmapped.length > 0 && <details open={unmapped.some(column => !file.archivedColumns?.[column])}><summary>{unmapped.length} columns Pier keeps in the original, with reasons</summary>{unmapped.map((column, i) => <Field key={`${column}-${i}`} label={`${column}: reason to retain without mapping`} value={file.archivedColumns?.[column] ?? ''} onChange={reason => update({ archivedColumns: { ...file.archivedColumns, [column]: reason } })} />)}</details>}
     {parseError && <p role="alert">{parseError}</p>}<details><summary>Inspect untouched original</summary><pre>{file.csv}</pre></details>

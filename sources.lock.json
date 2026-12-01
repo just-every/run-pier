@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "06cde3836bc2b629231bca9b87176765a602df0fc1f56acaa6b210a5df6fc4df",
+      "sha256": "b0f9b6037c9115e1e1e4df69a7e17ab9aed77edb4a33be588184f07c75e9826d",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -3831,11 +3831,11 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "221c7f83230b8b9d3478b9e4a9f15164c231bd42bf5c3d5fab6db031269ff476",
+      "sha256": "2c94ec0acb1d0d8b0ab6b1607b1b4b70a3a6cc27e98e3fb78ef2e624b5ee0389",
       "executable": false
     },
     "src/pier/import-inflow-sales.ts": {
-      "sha256": "5b3aa0468f76e5d06af019223bed4372e8a42f4d180f4c99a4da8ca4a65391f8",
+      "sha256": "50a62523e13f6d128f1fac7590879fb5eabf3ac5fcba95454860d9b213640187",
       "executable": false
     },
     "src/pier/import-kit.ts": {
@@ -3843,7 +3843,7 @@
       "executable": false
     },
     "src/pier/import-layouts.ts": {
-      "sha256": "34faffb5b056401213f6f216c7037175d0af34bc2801c822113f2d7fc55cc4fe",
+      "sha256": "db304b2c610273be68f1d893e62e5b98fe5c2902eca3ae9d0006edbfe5af8434",
       "executable": false
     },
     "src/pier/import-normalize.ts": {
@@ -4854,8 +4854,12 @@
       "sha256": "2042e10ef5b360fe90e54e3a851be1645e5ed52a850a8f6fd7d4e5d6f8e1e96c",
       "executable": false
     },
+    "src/ui/import-inflow-sales.tsx": {
+      "sha256": "7fe9de9fe7d5560009bbcc1b347fe1c1a2d2576cf9aafebec25aa020e811f2f2",
+      "executable": false
+    },
     "src/ui/import-movein.tsx": {
-      "sha256": "088fd1bc76202004f0fea8100067b07782e1366aa86d014438ba1405d6943e35",
+      "sha256": "29c5690c52142a6a6a1bea1188e7ebdae0389455fdb2dee4ff5cde8803cbee77",
       "executable": false
     },
     "src/ui/import-revision.tsx": {
@@ -5291,7 +5295,7 @@
       "executable": false
     },
     "tests/api/inflow-sales-import.test.mjs": {
-      "sha256": "81c4af664e5a9bb9b3acee48bd12d5ce2a9982df2dffeb47f5eed1353be1e85a",
+      "sha256": "4cca40c41b88d6892234bab12d235605330ea866b82b61b1849af17cd65a003c",
       "executable": false
     },
     "tests/api/item-agent.test.mjs": {
@@ -5471,7 +5475,7 @@
       "executable": false
     },
     "tests/browser/inflow-sales-import.spec.ts": {
-      "sha256": "b5809ef49345bc9bc16de60e04833a5e1d0ba503fe008bd180e5411b10dd3e4f",
+      "sha256": "c838065ccde4f32726e92db07b042979fc61f15f692addc7ad58f5efeb7c55d8",
       "executable": false
     },
     "tests/browser/integration-health.spec.ts": {

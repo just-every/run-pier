@@ -1,7 +1,7 @@
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
 import { parseCSV } from './import-csv';
-import { checkInflowSalesLine, inflowSalesBaseUnit, inflowSalesHeaders } from './import-inflow-sales';
+import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem } from './import-inflow-sales';
 import { fishbowlPurchase, moveInFields, providerNames, type ExportFile, type ExportRow } from './import-layouts';
 import { reconcileMoveIn } from './import-reconcile';
 import { sourcePromiseDate } from './import-normalize';
@@ -53,8 +53,16 @@ export function incumbentSource(p: any) {
       for (const [number, reason] of Object.entries(file.excludedRows ?? {})) {
         if (!rows.some(row => String(row.row) === number) || !reason.trim()) issue('ROW_RETENTION', 'A retained-only row must name an existing CSV row and a non-empty reason.', { artifact: name, row: Number(number) || 1 });
       }
+      const promiseDates = Object.keys(file.inflowPromiseDates ?? {});
+      if (promiseDates.length) {
+        const ordersMissingDates = inflowSale ? inflowOrdersMissingDates(file, rows) : new Set<string>();
+        for (const order of promiseDates) {
+          if (!ordersMissingDates.has(order)) issue('DATE', `Remove the reviewed promise date for ${order}: it has no included inFlow sales lines with a blank mapped promise date.`, { artifact: name, row: 1 });
+        }
+      }
       const documentLines = new Map<string, number>();
       const salesRows = new Map<string, number>();
+      const blockedSales = inflowSale ? inflowBlockedOrders(rows) : undefined;
       for (const row of rows) {
         const location = { artifact: name, row: row.row };
         const documentField = file.kind === 'purchaseOrders' ? 'poKey' : file.kind === 'orders' ? 'orderKey' : null;
@@ -68,7 +76,10 @@ export function incumbentSource(p: any) {
         if (row.values['@record'] === 'PO') continue;
         try {
           if (inflowSale) {
-            checkInflowSalesLine(row.values);
+            const problem = inflowSalesStatusProblem(row.values);
+            if (problem) fail('OPEN_DOCUMENT', problem);
+            const blocked = blockedSales?.get(row.values.OrderNumber);
+            if (blocked) fail('OPEN_DOCUMENT', `CSV row ${blocked.row} has an incompatible status for this inFlow order. ${blocked.problem}`);
             const fingerprint = JSON.stringify(row.values);
             const previousRow = salesRows.get(fingerprint);
             if (previousRow !== undefined) fail('DUPLICATE', `This inFlow sales line repeats CSV row ${previousRow}. Reconcile the two rows and retain any confirmed duplicate with a reason.`);
@@ -105,7 +116,9 @@ export function incumbentSource(p: any) {
               payload.quantity = format(remaining);
             }
             if (decimal(payload.quantity) <= 0n) fail('OPEN_DOCUMENT', 'This line has no remaining open quantity. Retain it without importing it and record that it is complete.');
-            payload.promiseDate = sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
+            payload.promiseDate = inflowSale
+              ? inflowSalesPromiseDate(file, row.values, payload.promiseDate ?? '')
+              : sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
           }
           mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location, inflowSale });
         } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, location); }
