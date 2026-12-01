@@ -211,7 +211,7 @@ export function salesImports(
         const proposed = orders(trial, "order.create", {
           ...group,
           channel: "customer-file",
-        })!;
+        }, 'customer-file')!;
         for (const record of rows) {
           record.warehouse = proposed.warehouse;
           record.routing = structuredClone(proposed.routing);
@@ -265,7 +265,7 @@ export function salesImports(
     const o = orders(c, "order.create", {
       ...group,
       channel: "customer-file",
-    })!;
+    }, 'customer-file')!;
     const native = get(c.s, "orders", o.id);
     Object.assign(native, {
       customerPO: group.customerPO,

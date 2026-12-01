@@ -205,6 +205,7 @@ test('customer CSV and XLSX intake resolves 40 lines, names unknown rows and pri
   batch=await h.command('salesImport.stage',{name:'synthetic-pier-2.xlsx',xlsxBase64});assert.equal(batch.preview.flatMap(r=>r.errors).length,0);
   for(const row of batch.preview)assert.equal(row.line.price,row.source.price||String(customers.findIndex(c=>c.id===row.customerId)+2));
   batch=await h.command('salesImport.apply',{importId:batch.id,version:batch.version});assert.equal(batch.orderIds.length,3);assert.equal((await h.state()).orders.length,3);assert.ok((await h.state()).orders.every(o=>o.warehouse==='South'));
+  assert.ok((await h.state()).orders.every(o => o.tax === undefined), 'customer-file intake remains separate from manual tax estimates');
   await h.command('salesImport.apply',{importId:batch.id,version:1});const again=await h.command('salesImport.stage',{name:'renamed.xlsx',xlsxBase64});assert.equal(again.id,batch.id);assert.equal((await h.state()).orders.length,3);
   const duplicate=await h.command('salesImport.stage',{name:'changed.csv',csv:csv.replace('40 Pier Road','41 Pier Road')});assert.ok(duplicate.preview.every(r=>r.errors.some(e=>e.code==='DUPLICATE')));
   const exported=await (await h.request('/api/pier/export')).json();assert.equal(exported.salesImports.find(r=>r.id===batch.id).csv,csv);assert.equal(exported.salesImports.find(r=>r.id===batch.id).original.base64,xlsxBase64);assert.equal(exported.orders.reduce((n,o)=>n+o.lines.length,0),40);
@@ -631,6 +632,138 @@ test('saved warehouse reports retain exact as-of snapshots and scheduled exports
   await h.command('role.set',{operatorId:session.operator.id,role:'warehouse',permissions:{warehouses:['South'],locationIds:[]}});
   assert.equal((await h.request('/api/pier/reports?warehouse=North',{as:cookie})).status,403); assert.equal((await h.request('/api/pier/report-snapshots/'+snapshot.id+'.csv',{as:cookie})).status,403);
   state = await (await h.request('/api/pier/state',{as:cookie})).json(); assert.deepEqual(state.savedReports, []); assert.deepEqual(state.reportSnapshots, []);
+});
+
+test('manual orders retain exact tax estimates and flag missing or expired resale references', async t => {
+  const h = await installation({ now: '2026-10-29T12:00:00.000Z' });
+  t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '50'), '50');
+  const reduced = await h.command('item.save', { sku: 'REDUCED', name: 'Reduced-rate goods', unit: 'each', packSize: '1' });
+  await h.command('sales.taxProduct', { itemId: b.item.id, taxCode: 'standard', reason: 'Reviewed classification' });
+  await h.command('sales.taxProduct', { itemId: reduced.id, taxCode: 'reduced', reason: 'Reviewed classification' });
+  const ca = await h.command('sales.taxTable', {
+    state: 'CA', rate: '8.25', reason: 'Reviewed California table',
+    rules: { basis: 'destination', freightTaxable: false, handlingTaxable: true,
+      products: [{ code: 'standard', rate: '8.25' }, { code: 'reduced', rate: '2.5' }] },
+  });
+  const tx = await h.command('sales.taxTable', {
+    state: 'TX', rate: '6.25', reason: 'Reviewed Texas table',
+    rules: { basis: 'destination', freightTaxable: true, handlingTaxable: false,
+      products: [{ code: 'standard', rate: '6.25' }, { code: 'reduced', rate: '1' }] },
+  });
+  const input = {
+    customerId: b.customer.id, warehouse: 'North', channel: 'Phone',
+    freight: '3.33', handling: '1.01',
+    lines: [{ itemId: b.item.id, quantity: '3', price: '0.99' }, { itemId: reduced.id, quantity: '2', price: '2.07' }],
+  };
+  const create = (state, options) => h.command('order.create', { ...input, shipTo: { state, country: 'US' } }, options);
+  const dollars = cents => `0.${String(cents).padStart(2, '0')}0000000000`;
+  const verify = (order, table, cents, tax, total) => {
+    assert.equal(order.tax.status, 'estimate');
+    assert.equal(order.tax.source, 'Owner-maintained jurisdiction table');
+    assert.equal(order.tax.rateTable.id, table.id);
+    assert.equal(order.tax.rateTable.version, table.version);
+    assert.deepEqual(order.tax.lines.map(line => line.lineId), [...order.lines, ...order.charges].map(line => line.id));
+    assert.deepEqual(order.tax.lines.map(line => line.amount), cents.map(dollars));
+    assert.equal(order.tax.amount, dollars(tax));
+    assert.equal(order.tax.subtotal, '11.450000000000');
+    assert.equal(order.tax.estimatedTotal, total);
+  };
+  const commandId = randomUUID();
+  const beforeInvalidCharge = await h.state();
+  await h.command('order.create', { ...input, freight: '0.001', shipTo: { state: 'CA' } }, { error: 'ORDER_CHARGES' });
+  assert.deepEqual(await h.state(), beforeInvalidCharge);
+  const california = await create('CA', { commandId });
+  verify(california, ca, [25, 10, 0, 8], 43, '11.880000000000');
+  verify(await create('tx'), tx, [19, 4, 21, 0], 44, '11.890000000000');
+  const moved = await h.command('order.shipTo', {
+    orderId: california.id, version: california.version, reason: 'Customer changed destination', shipTo: { state: 'TX' },
+  });
+  verify(moved, tx, [19, 4, 21, 0], 44, '11.890000000000');
+
+  const unpriced = await h.command('order.create', {
+    ...input, shipTo: { state: 'CA' }, lines: [{ itemId: b.item.id, quantity: '3' }, input.lines[1]],
+  });
+  assert.equal(unpriced.tax.estimatedTotal, null);
+  assert.match(unpriced.tax.source, /Price every line/);
+  const priced = await h.command('order.price', {
+    orderId: unpriced.id, version: unpriced.version, lines: [{ orderLineId: unpriced.lines[0].id, price: '0.99' }],
+  });
+  verify(priced, ca, [25, 10, 0, 8], 43, '11.880000000000');
+
+  const fractional = await h.command('order.create', {
+    ...input, channel: 'customer-file', freight: '', handling: '', shipTo: { state: 'CA' },
+    lines: [{ itemId: b.item.id, quantity: '3', price: '0.995' }],
+  });
+  assert.equal(fractional.total, '2.985000000000');
+  assert.equal(fractional.tax.subtotal, '2.990000000000');
+  await h.command('business.save', { name: 'Harbor Wholesale', address: '30 Dock Road, San Francisco CA 94107' });
+  const confirmation = await h.command('print.generate', { kind: 'order-confirmation', sourceId: fractional.id });
+  assert.equal(confirmation.rendered.lines[0].total, fractional.tax.subtotal);
+  assert.deepEqual(confirmation.rendered.totals.at(-1), { label: 'Estimated total', value: '3.240000000000' });
+
+  await h.command('sales.taxTable', { ...ca, rate: '9', reason: 'New California table version' });
+  await h.command('customer.resaleCertificate', {
+    customerId: b.customer.id, version: b.customer.version, state: 'CA', number: 'CA-RESALE',
+    expires: '2026-10-30', reason: 'Reviewed resale reference', document: 'Owner-held reference',
+  });
+  const exempt = await create('CA');
+  verify(exempt, { ...ca, version: ca.version + 1 }, [0, 0, 0, 0], 0, '11.450000000000');
+  assert.equal(exempt.tax.certificate.number, 'CA-RESALE');
+  const entered = await h.request('/auth/dev/enter?as=member', { as: '', headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(entered.status, 303);
+  const as = entered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const { operator } = await (await h.request('/auth/session', { as })).json();
+  await h.command('role.set', { operatorId: operator.id, role: 'sales' });
+  const operatorOrder = (await (await h.request('/api/pier/state', { as })).json()).orders.find(saved => saved.id === exempt.id);
+  assert.deepEqual(operatorOrder.tax.table, { state: 'CA', version: ca.version + 1 });
+  assert.deepEqual(operatorOrder.tax.lines.map(line => line.amount), [0, 0, 0, 0].map(dollars));
+  assert.equal(operatorOrder.tax.certificate, undefined);
+  assert.equal(operatorOrder.tax.lines[0].product, undefined);
+
+  let expired;
+  for (const [state, reason] of [['TX', /Missing exemption certificate/], ['CA', /Expired exemption certificate/]]) {
+    const order = await create(state, { headers: { 'x-pier-test-now': '2026-10-31T12:00:00.000Z' } });
+    assert.equal(order.tax.status, 'review');
+    assert.match(order.tax.source, reason);
+    assert.equal(order.tax.amount, null);
+    assert.equal(order.tax.estimatedTotal, null);
+    assert.deepEqual(order.tax.lines, []);
+    assert.equal(order.lines[0].reserved, '3');
+    assert.deepEqual((await h.state()).orders.find(saved => saved.id === order.id).tax, order.tax);
+    if (state === 'CA') expired = order;
+  }
+  const international = await h.command('order.create', {
+    ...input, shipTo: { state: 'CA', country: 'CA' },
+  });
+  assert.equal(international.tax.status, 'pending');
+  assert.equal(international.tax.certificate, null);
+  const refresh = { orderId: expired.id, version: expired.version };
+  await h.command('role.set', { operatorId: operator.id, role: 'sales', visibility: { prices: false } });
+  const restrictedState = await (await h.request('/api/pier/state', { as })).json();
+  assert.ok(!restrictedState.orders.some(saved => saved.id === expired.id));
+  await h.command('order.refreshTax', refresh, { as, error: 'VISIBILITY' });
+  await h.command('role.set', { operatorId: operator.id, role: 'sales' });
+  await h.command('customer.resaleCertificate', {
+    customerId: b.customer.id, version: b.customer.version + 1, state: 'CA', number: 'CA-RENEWED',
+    expires: '2026-11-30', reason: 'Reviewed renewed resale reference', document: 'Owner-held reference',
+  });
+  const beforeRefresh = await h.state();
+  const refreshId = randomUUID();
+  const refreshed = await h.command('order.refreshTax', refresh, { as, commandId: refreshId });
+  assert.equal(refreshed.tax.estimatedTotal, '11.450000000000');
+  assert.equal(refreshed.tax.certificate, undefined);
+  assert.deepEqual(await h.command('order.refreshTax', refresh, { as, commandId: refreshId }), refreshed);
+  await h.command('order.refreshTax', refresh, { as, error: 'STALE' });
+  const afterRefresh = await h.state();
+  assert.deepEqual(afterRefresh.reservations, beforeRefresh.reservations);
+  assert.deepEqual(afterRefresh.movements, beforeRefresh.movements);
+  assert.deepEqual(afterRefresh.waves, beforeRefresh.waves);
+
+  assert.deepEqual(await create('CA', { commandId }), california);
+  assert.deepEqual((await h.state()).orders.find(saved => saved.id === california.id).tax, moved.tax);
+  assert.deepEqual((await h.state()).orders.find(saved => saved.id === priced.id).tax, priced.tax);
 });
 
 test('native tax rules retain per-line destination and origin estimates, refuse unsafe exemptions and recover after restart', async t => {

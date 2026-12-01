@@ -269,14 +269,19 @@ try {
     name: "Restore customer",
     kind: "customer",
   });
+  const table = await running.cmd('sales.taxTable', { state: 'CA', rate: '8.25', reason: 'Portable tax evidence' });
   const order = await running.cmd("order.create", {
     customerId: customer.id,
     warehouse: "Main",
     promiseDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
-    lines: [{ itemId: item.id, quantity: "0.2" }],
+    shipTo: { state: 'CA', country: 'US' },
+    freight: '0.25',
+    lines: [{ itemId: item.id, quantity: "0.2", price: "5" }],
   });
   assert.equal(order.lines[0].reserved, "0.1");
   assert.equal(order.lines[0].backorder, "0.1");
+  assert.equal(order.tax.rateTable.id, table.id);
+  assert.equal(order.tax.estimatedTotal, '1.330000000000');
   const creditCustomer = await running.cmd('party.save', { name: 'Credit restore customer', kind: 'customer' });
   const creditPolicy = await running.cmd('customer.creditPolicy', {
     customerId: creditCustomer.id, version: creditCustomer.version, creditLimit: '1',
@@ -580,6 +585,9 @@ try {
   assert.equal(restoredGrant.role, 'viewer');
   assert.equal(Object.hasOwn(restoredGrant, 'customerGrant'), false);
   assert.deepEqual(restoredGrant.archiveAuthority.customerGrant, customerGrant);
+  const restoredTaxOrder = after.orders.find(row => row.id === order.id);
+  assert.deepEqual(restoredTaxOrder.tax, order.tax);
+  assert.deepEqual(restoredTaxOrder.charges, order.charges);
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

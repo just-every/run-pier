@@ -2215,6 +2215,75 @@ test('buyers compare reviewed replenishment scenarios and follow selected receip
   await capture('replenishment-follow-through', review);
 });
 
+test('native tax rules show manual order estimates and expired certificate review', async ({page,context}) => {
+  const h = await salesHarness(page, context);
+  const fixture = await h.fixture(1440);
+  await h.command('sales.taxProduct', { itemId: fixture.item.id, taxCode: 'standard', reason: 'Reviewed product classification' });
+  const previousTable = (await h.state()).salesPolicies.find((row: any) => row.kind === 'tax-table' && row.state === 'CA');
+  const table = await h.command('sales.taxTable', {
+    state: 'CA', version: previousTable?.version, rate: '8.25', reason: 'Reviewed California table',
+    rules: { basis: 'destination', freightTaxable: true, handlingTaxable: false, products: [{ code: 'standard', rate: '8.25' }] },
+  });
+  const openOrder = async (width: number) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await h.sales();
+    const form = h.panel('New sales order');
+    const { orders } = await h.state();
+    await form.getByLabel('Customer', { exact: true }).selectOption(fixture.customer.id);
+    await form.getByLabel('Order warehouse', { exact: true }).selectOption(fixture.name);
+    await form.getByLabel('Ship-to state', { exact: true }).fill('CA');
+    await form.getByLabel('Order freight', { exact: true }).fill('3.33');
+    await form.getByLabel('Order handling', { exact: true }).fill('1.01');
+    await form.getByLabel('Item 1', { exact: true }).selectOption(fixture.item.id);
+    await form.getByLabel('Quantity (base units)', { exact: true }).fill('3');
+    await form.getByLabel('Unit price (USD)', { exact: true }).fill('0.99');
+    await h.saved(form, 'Create and reserve available stock');
+    const order = (await h.state()).orders.find((record: any) => !orders.some((old: any) => old.id === record.id));
+    expect(order.lines[0].reserved).toBe('3');
+    await page.goto(`${h.base}/app#sales/${order.id}`);
+    await page.reload();
+    const evidence = page.getByRole('region', { name: 'Sales order tax estimate', exact: true });
+    const queueRow = page.getByRole('row').filter({ has: page.getByRole('button', { name: `Open order ${order.reference}`, exact: true }) });
+    return { evidence, queueRow, order };
+  };
+  for (const width of [1440, 390]) {
+    const { evidence, queueRow } = await openOrder(width);
+    await expect(evidence).toContainText('Owner-maintained jurisdiction table');
+    await expect(evidence).toContainText(`table CA version ${table.version}`);
+    await expect(evidence.getByRole('row').filter({ hasText: fixture.item.sku }).getByRole('cell').last()).toHaveText('0.25');
+    await expect(evidence.getByRole('row').filter({ hasText: 'freight' }).getByRole('cell').last()).toHaveText('0.27');
+    await expect(evidence.getByRole('row').filter({ hasText: 'handling' })).toContainText('Not taxable');
+    await expect(evidence).toContainText('Estimated order total $7.83');
+    await expect(queueRow).toContainText('Est. $7.83');
+    await evidence.scrollIntoViewIfNeeded();
+    await h.shot(width, 'manual-order-tax');
+  }
+  const customer = await h.command('customer.resaleCertificate', {
+    customerId: fixture.customer.id, version: fixture.customer.version, state: 'CA', number: 'CA-RESALE',
+    expires: '2020-01-01', reason: 'Reviewed expired reference', document: 'Owner-held reference',
+  });
+  for (const width of [1440, 390]) {
+    const { evidence, queueRow } = await openOrder(width);
+    await expect(evidence.getByRole('status')).toHaveText('Tax pending · Needs review');
+    await expect(evidence).toContainText('Expired exemption certificate');
+    await expect(evidence).toContainText('Estimated order total Pending');
+    await expect(queueRow).toContainText('Subtotal $7.31');
+    await expect(evidence.getByRole('table')).toHaveCount(0);
+    await evidence.scrollIntoViewIfNeeded();
+    await h.shot(width, 'manual-order-tax-pending');
+  }
+  const { evidence, order } = await openOrder(390);
+  const before = (await h.state()).reservations.filter((row: any) => row.orderId === order.id);
+  await h.command('customer.resaleCertificate', {
+    customerId: customer.id, version: customer.version, state: 'CA', number: 'CA-RENEWED',
+    expires: '2099-01-01', reason: 'Reviewed renewed reference', document: 'Owner-held reference',
+  });
+  await evidence.getByRole('button', { name: 'Refresh tax estimate' }).click();
+  await expect(evidence).toContainText('Certificate CA-RENEWED');
+  await expect(evidence).toContainText('Estimated order total $7.31');
+  expect((await h.state()).reservations.filter((row: any) => row.orderId === order.id)).toEqual(before);
+});
+
 test('native tax rules show owner configuration, review recovery and retained quote and invoice calculations', async ({page,context}) => {
   test.setTimeout(240_000)
   const h=await salesHarness(page,context),b=await h.fixture(1440);

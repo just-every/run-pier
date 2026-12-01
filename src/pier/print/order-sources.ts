@@ -1,7 +1,7 @@
 import type { DocumentSource } from "./source";
 import { businessParticulars } from "./display";
 import { decimal, format, get, type Context, type Row } from '../model';
-import { money, toCents } from '../money';
+import { amount, money, toCents } from '../money';
 import type { BusinessPDFInput } from './pdf-types';
 export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['lines'][number] {
   const item=get(c.s,'items',line.itemId),quantity=line.quantity ?? '0',pack=decimal(line.packSize??item.packSize,true);
@@ -16,14 +16,19 @@ export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['l
 export function orderSource(c:Context,kind:string,sourceId:string):DocumentSource|undefined{
   if(['quote','order-confirmation','pick-list'].includes(kind)){
     const order=get(c.s,'orders',sourceId),customer=get(c.s,'parties',order.customerId);
+    const manualTax = order.tax?.estimatedTotal !== undefined ? order.tax : null;
     const lines=kind==='pick-list'?c.s.reservations.filter(r=>r.orderId===order.id).map(r=>{
       const line=order.lines.find((l:any)=>l.id===r.orderLineId),bin=get(c.s,'locations',r.locationId);
       return itemLine(c,{...line,itemId:r.itemId,quantity:format(BigInt(r.quantity)),commercialQuantity:undefined,commercialUnit:undefined,lineTotal:undefined,amount:undefined,description:`Pick ${bin.warehouse} / ${bin.name}`},customer.id);
-    }):order.lines.map((l:any)=>itemLine(c,l,customer.id));
+    }):order.lines.map((l:any)=>itemLine(c,manualTax && l.lineTotal != null
+      ? { ...l, amount: money(toCents(amount(l.lineTotal))) }
+      : l,customer.id));
     if(kind!=='pick-list')for(const charge of order.charges??[])lines.push({description:charge.kind,quantity:'1',total:charge.amount});
+    const subtotal = manualTax ? manualTax.subtotal : order.total && (order.subtotal ?? order.total);
+    const total = manualTax ? manualTax.estimatedTotal : order.total;
     return {source:order,sourceKind:'orders',reference:order.reference,recipient:customer.name,lines,
       fields:[{label:'Destination',value:businessParticulars(order.shipTo)},{label:'Customer PO',value:order.customerPO??'Not supplied'},{label:'Currency',value:order.currency??'USD'},...(order.currency==='CAD'?[{label:'USD per CAD',value:order.usdRate},{label:'USD value',value:order.usdTotal??'Unpriced'}]:[]),...(order.tax?[{label:'Tax source',value:`${order.tax.source} · ${order.tax.status} · provider not configured`},{label:'Tax table',value:order.tax.table?`${order.tax.table.state} version ${order.tax.table.version}`:'Not configured'}]:[])],
-      totals:order.total?[{label:'Subtotal',value:order.subtotal??order.total},{label:'Tax estimate',value:order.tax?.amount??'Pending'},{label:'Total',value:order.total}]:[]};
+      totals:subtotal?[{label:'Subtotal',value:subtotal},{label:'Tax estimate',value:order.tax?.amount??'Pending'},{label:manualTax?'Estimated total':'Total',value:total??'Pending'}]:[]};
   }
   if(kind==='packing-slip'){
     const pack=get(c.s,'packs',sourceId),order=get(c.s,'orders',pack.orderId),customer=get(c.s,'parties',order.customerId);

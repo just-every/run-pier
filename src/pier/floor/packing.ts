@@ -108,7 +108,7 @@ export function packing(c: Context, type: string, p: any, freightPickup = false)
       orderId: pack.orderId,
       shipmentReference: text(p.shipmentReference, "Shipment reference"),
       lines: [...quantities].map(([orderLineId, q]) => ({ orderLineId, quantity: format(q) })),
-    }, true)!;
+    }, 'pack')!;
     const labels = c.s.shippingJobs.filter(j => j.packId === pack.id);
     if (labels.length && (labels.length !== pack.cartons.length || labels.some(j => !['labelled','delivered'].includes(j.status)))) fail('LABELS', 'Buy or reconcile every carton label before dispatching this carrier shipment.');
     if (labels.length) {

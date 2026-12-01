@@ -17,7 +17,7 @@ import { amount, money, toCents } from "./money";
 import { valuationLedger } from "./valuation-ledger";
 import { kitDefinition } from "./kits";
 import { quoteApprovalPolicy, saveQuoteApprovalPolicy } from './quote-approval';
-import { currentTax, estimateTax, quoteCharges, saveTaxRules } from './tax-rules';
+import { currentTax, estimateTax, salesCharges, saveTaxRules } from './tax-rules';
 
 export function isoDay(value: unknown, name: string): string {
   const day = text(value, name);
@@ -105,7 +105,7 @@ export function quoteTerms(c: Context, p: any, lines: any[]) {
           (n: bigint, l: any) => n + decimal(l.quantity) * decimal(l.price),
           0n,
         );
-  const shipTo = p.shipTo ?? null, charges = quoteCharges(p);
+  const shipTo = p.shipTo ?? null, charges = salesCharges(p, 'QUOTE_CHARGES');
   const tax = estimateTax(c, p.customerId, shipTo, p.warehouse ?? null, lines.map(l => ({ ...l, amount: l.price === null ? null : money(toCents(decimal(l.quantity) * decimal(l.price))) })), charges);
   const subtotal = net === null ? null : lines.reduce((n, l) => n + toCents(decimal(l.quantity) * decimal(l.price)), 0n) + charges.reduce((n, l) => n + amount(l.amount), 0n);
   return {
