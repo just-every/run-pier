@@ -130,11 +130,23 @@ test('retailer 850 through line decisions, packed SSCC ASN and shipped invoice o
   ediHealth = (await (await h.request('/api/pier/integrations')).json()).connectors.find(row => row.id === partner.id);
   assert.equal(ediHealth.uncertain, 0);
   assert.ok(ediHealth.effects.find(row => row.id === uncertain.id).mapping.includes('synthetic-pier-8911'));
+  const waitingAck = await h.command('edi.acknowledge', {
+    ediOrderId: waiting.id, version: waiting.version,
+    lines: waiting.lines.map(line => ({ lineId: line.id, decision: line.blocker ? 'reject' : 'accept', quantity: line.blocker ? '0' : line.quantity, reason: 'Item unavailable' })),
+  });
+  const uncertainAck = await h.command('edi.send', { documentId: waitingAck.id, version: waitingAck.version });
+  assert.equal(uncertainAck.status, 'uncertain');
+  const external = { documentId: waitingAck.id, version: uncertainAck.version, sentAt: uncertainAck.createdAt, receiptReference: 'PORTAL-VERIFIED' };
+  await h.command('edi.send.record', external, { error: 'EDI_EXTERNAL_SEND' });
+  const verified = await h.command('edi.send.reconcile', { documentId: waitingAck.id, version: uncertainAck.version, outcome: 'not_received', reason: 'Verified absence at the bridge' });
+  const recorded = await h.command('edi.send.record', { ...external, version: verified.version });
+  assert.equal(recorded.externalSend.receiptReference, external.receiptReference);
+  assert.deepEqual(recorded.attempts, uncertainAck.attempts);
   const currentPartner=(await h.state()).ediPartners.find(row => row.id === partner.id);
   await h.command('edi.partner.save',{...currentPartner,enabled:false});
   await h.restart();
   assert.equal((await (await h.request('/api/pier/integrations')).json()).connectors.find(row => row.id === partner.id).status,'paused');
-  assert.equal(traffic.length,attempts);
+  assert.equal(traffic.length,attempts + 1);
 
   const managed=await installation({bindings:{RER_MANAGEMENT_ORIGIN:'https://runeditrun.com',EDI_BRIDGE_URL:'https://edi-edge.example.test/documents',EDI_BRIDGE_TOKEN:'synthetic-token'},outboundService:()=>{throw new Error('Managed must never make provider egress');}});
   try {
@@ -151,9 +163,10 @@ test('retailer 850 through line decisions, packed SSCC ASN and shipped invoice o
 test('owner records external 855 and 856 sends with the bridge disabled and retains one matching 997', async t => {
   const start = Date.now();
   const at = minutes => new Date(start + minutes * 60_000).toISOString();
+  const outbound = [];
   const h = await installation({
     now: at(0),
-    outboundService: () => { assert.fail('No bridge call should occur'); },
+    outboundService: request => { outbound.push(request.url); return new Response(null, { status: 500 }); },
   });
   t.after(() => h.close());
   const afterDeadline = { headers: { 'x-pier-test-now': at(5) } };
@@ -189,6 +202,7 @@ test('owner records external 855 and 856 sends with the bridge disabled and reta
   const session = await (await h.request('/auth/session', { as: member })).json();
   await h.command('role.set', { operatorId: session.operator.id, role: 'operator' });
   await h.command('edi.send.record', payload, { ...afterDeadline, as: member, error: 'FORBIDDEN' });
+  assert.equal((await h.request(`/api/pier/edi/documents/${ack.id}`, { as: member })).status, 403);
   await h.command('edi.send.record', { ...payload, version: ack.version }, { ...afterDeadline, error: 'STALE' });
   await h.command('edi.send.record', { ...payload, sentAt: at(-1) }, { ...afterDeadline, error: 'EDI_EXTERNAL_SEND' });
   await h.command('edi.send.record', { ...payload, sentAt: at(6) }, { ...afterDeadline, error: 'EDI_EXTERNAL_SEND' });
@@ -208,12 +222,22 @@ test('owner records external 855 and 856 sends with the bridge disabled and reta
 
   const reject = (await readFile('tests/fixtures/edi/997-rejected.x12', 'utf8'))
     .replace('AK1*PR*103', `AK1*PR*${ack.groupControl}`).replace('AK2*855*000000103', `AK2*855*${ack.transactionControl}`);
+  for (const [control, x12] of [
+    ['000000204', reject.replace('AK1*PR*', 'AK1*SH*')],
+    ['000000205', reject.replace('AK2*855*', 'AK2*856*')],
+  ]) {
+    const unmatched = await h.command('edi.997.receive', { partnerId: partner.id, x12: x12.replaceAll('000000202', control) }, afterDeadline);
+    assert.equal(unmatched.status, 'unmatched');
+    assert.equal(unmatched.sourceDocumentId, null);
+  }
+  assert.deepEqual(await currentDoc(ack.id), sent);
   const acknowledgment = await h.command('edi.997.receive', { partnerId: partner.id, x12: reject }, afterDeadline);
   assert.equal(acknowledgment.sourceDocumentId, ack.id);
   await h.restart();
   assert.deepEqual(await h.command('edi.997.receive', { partnerId: partner.id, x12: reject }, afterDeadline), acknowledgment);
   let state = await h.state();
-  assert.equal(state.ediDocuments.filter(doc => doc.kind === '997' && doc.direction === 'inbound').length, 1);
+  assert.equal(state.ediDocuments.filter(doc => doc.kind === '997' && doc.sourceDocumentId === ack.id).length, 1);
+  assert.equal(state.ediDocuments.filter(doc => doc.kind === '997' && doc.direction === 'inbound').length, 3);
   assert.deepEqual(await currentDoc(ack.id), { ...sent, version: sent.version + 1, functionalAcknowledgment: { documentId: acknowledgment.id, status: 'R', receivedAt: at(5) } });
   assert.equal(state.edi.exceptions.filter(exception => exception.documentId === ack.id && exception.kind === 'missed deadline').length, 1);
   assert.equal(state.edi.exceptions.filter(exception => exception.documentId === ack.id && exception.kind === 'functional acknowledgment rejected').length, 1);
@@ -239,4 +263,14 @@ test('owner records external 855 and 856 sends with the bridge disabled and reta
   state = await h.state();
   assert.equal(state.shipments.length, 0, 'recording an ASN transmission must not dispatch stock');
   assert.equal(state.packs.find(row => row.id === pack.id).status, 'packed');
+  assert.deepEqual(outbound, []);
+
+  const exported = await (await h.request('/api/pier/export')).json();
+  assert.deepEqual(exported.ediDocuments, state.ediDocuments);
+  const other = await installation();
+  t.after(() => other.close());
+  const missing = await other.request(`/api/pier/edi/documents/${ack.id}`);
+  assert.equal((await missing.json()).error.code, 'NOT_FOUND');
+  await other.command('edi.send.record', payload, { ...afterDeadline, error: 'NOT_FOUND' });
+  assert.deepEqual((await other.state()).ediDocuments, []);
 });
