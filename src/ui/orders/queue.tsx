@@ -58,7 +58,11 @@ export function Queue({ state, warehouse, filter, setFilter, selected, open }: {
         {!warehouse && <Where names={orderWarehouses(state, order)} />}
         <td className="q-channel"><ChannelMark channel={order.channel} /></td>
         {!!warehouse && <td className="q-lines num">{order.lines.length}<span className="q-unit"> lines</span></td>}
-        <td className="q-total num"><Amount value={order.total} unknown="Unpriced" dollars /></td>
+        <td className="q-total num">
+          {order.tax?.estimatedTotal !== undefined
+            ? <>{order.tax.estimatedTotal !== null ? 'Est. ' : order.tax.subtotal !== null ? 'Subtotal ' : ''}<Amount value={order.tax.estimatedTotal ?? order.tax.subtotal} unknown="Unpriced" dollars /></>
+            : <Amount value={order.total} unknown="Unpriced" dollars />}
+        </td>
         <td className={late(order) ? 'q-ship late' : 'q-ship'}>{order.promiseDate ? shipDay(order.promiseDate) : 'No date'}</td>
         <td className="q-status"><Pill order={order} /></td>
       </tr>)}</tbody></table>}

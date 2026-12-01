@@ -677,6 +677,16 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   });
   verify(moved, tx, [19, 4, 21, 0], 44, '11.890000000000');
 
+  const unpriced = await h.command('order.create', {
+    ...input, shipTo: { state: 'CA' }, lines: [{ itemId: b.item.id, quantity: '3' }, input.lines[1]],
+  });
+  assert.equal(unpriced.tax.estimatedTotal, null);
+  assert.match(unpriced.tax.source, /Price every line/);
+  const priced = await h.command('order.price', {
+    orderId: unpriced.id, version: unpriced.version, lines: [{ orderLineId: unpriced.lines[0].id, price: '0.99' }],
+  });
+  verify(priced, ca, [25, 10, 0, 8], 43, '11.880000000000');
+
   await h.command('sales.taxTable', { ...ca, rate: '9', reason: 'New California table version' });
   await h.command('customer.resaleCertificate', {
     customerId: b.customer.id, version: b.customer.version, state: 'CA', number: 'CA-RESALE',
@@ -685,6 +695,17 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   const exempt = await create('CA');
   verify(exempt, { ...ca, version: ca.version + 1 }, [0, 0, 0, 0], 0, '11.450000000000');
   assert.equal(exempt.tax.certificate.number, 'CA-RESALE');
+  const entered = await h.request('/auth/dev/enter?as=member', { as: '', headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(entered.status, 303);
+  const as = entered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const { operator } = await (await h.request('/auth/session', { as })).json();
+  await h.command('role.set', { operatorId: operator.id, role: 'operator' });
+  const operatorOrder = (await (await h.request('/api/pier/state', { as })).json()).orders.find(saved => saved.id === exempt.id);
+  assert.deepEqual(operatorOrder.tax.table, { state: 'CA', version: ca.version + 1 });
+  assert.deepEqual(operatorOrder.tax.lines.map(line => line.amount), [0, 0, 0, 0].map(dollars));
+  assert.equal(operatorOrder.tax.certificate, undefined);
+  assert.equal(operatorOrder.tax.lines[0].product, undefined);
+
   for (const [state, reason] of [['TX', /Missing exemption certificate/], ['CA', /Expired exemption certificate/]]) {
     const order = await create(state, { headers: { 'x-pier-test-now': '2026-10-31T12:00:00.000Z' } });
     assert.equal(order.tax.status, 'review');
@@ -696,6 +717,7 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   }
   assert.deepEqual(await create('CA', { commandId }), california);
   assert.deepEqual((await h.state()).orders.find(saved => saved.id === california.id).tax, moved.tax);
+  assert.deepEqual((await h.state()).orders.find(saved => saved.id === priced.id).tax, priced.tax);
 });
 
 test('native tax rules retain per-line destination and origin estimates, refuse unsafe exemptions and recover after restart', async t => {

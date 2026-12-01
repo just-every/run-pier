@@ -1978,15 +1978,18 @@ test('native tax rules show manual order estimates and expired certificate revie
     expect(order.lines[0].reserved).toBe('3');
     await page.goto(`${h.base}/app#sales/${order.id}`);
     await page.reload();
-    return page.getByRole('region', { name: 'Sales order tax estimate', exact: true });
+    const evidence = page.getByRole('region', { name: 'Sales order tax estimate', exact: true });
+    const queueRow = page.getByRole('row').filter({ has: page.getByRole('button', { name: `Open order ${order.reference}`, exact: true }) });
+    return { evidence, queueRow };
   };
   for (const width of [1440, 390]) {
-    const evidence = await openOrder(width);
+    const { evidence, queueRow } = await openOrder(width);
     await expect(evidence).toContainText('Owner-maintained jurisdiction table');
     await expect(evidence).toContainText('table CA version 1');
     await expect(evidence.getByRole('row').filter({ hasText: fixture.item.sku }).getByRole('cell').last()).toHaveText('0.25');
     await expect(evidence.getByRole('row').filter({ hasText: 'freight' }).getByRole('cell').last()).toHaveText('0.27');
     await expect(evidence).toContainText('Estimated order total $6.82');
+    await expect(queueRow).toContainText('Est. $6.82');
     await evidence.scrollIntoViewIfNeeded();
     await h.shot(width, 'manual-order-tax');
   }
@@ -1994,10 +1997,11 @@ test('native tax rules show manual order estimates and expired certificate revie
     customerId: fixture.customer.id, version: fixture.customer.version, state: 'CA', number: 'CA-RESALE',
     expires: '2020-01-01', reason: 'Reviewed expired reference', document: 'Owner-held reference',
   });
-  const evidence = await openOrder(390);
+  const { evidence, queueRow } = await openOrder(390);
   await expect(evidence.getByRole('status')).toHaveText('Tax pending · Needs review');
   await expect(evidence).toContainText('Expired exemption certificate');
   await expect(evidence).toContainText('Estimated order total Pending');
+  await expect(queueRow).toContainText('Subtotal $6.30');
   await expect(evidence.getByRole('table')).toHaveCount(0);
   await evidence.scrollIntoViewIfNeeded();
   await h.shot(390, 'manual-order-tax-pending');

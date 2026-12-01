@@ -51,7 +51,8 @@ export function salesCharges(p: any, errorCode: string) {
 /** The owner's reviewed tables are estimates, never provider validation. */
 export function estimateTax(c: Context, customerId: string, destination: any, warehouse: string | null, lines: any[], charges: any[]) {
   const state = typeof destination?.state === 'string' ? destination.state.trim().toUpperCase() : null;
-  const country = typeof destination?.country === 'string' ? destination.country.trim().toUpperCase() : 'US';
+  const countryValue = destination?.country ?? 'US';
+  const country = typeof countryValue === 'string' ? countryValue.trim().toUpperCase() : null;
   const table = c.s.salesPolicies.find(r => r.kind === 'tax-table' && r.state === state && r.country === country);
   const customer = get(c.s, 'parties', customerId), certificates = customer.resaleCertificates ?? [];
   const certificate = certificates.find((r: any) => r.state === state) ?? null;

@@ -46,10 +46,10 @@ function retainOrderTax(c: Context, order: Row) {
   };
 }
 
-function orderTaxView(tax: any) {
+function orderTaxView(tax: any, includeLines: boolean) {
   if (!tax) return undefined;
   const { status, source, amount, rate, providerCommit } = tax;
-  if (tax.estimatedTotal === undefined) return { status, source, amount, rate, providerCommit };
+  if (!includeLines || tax.estimatedTotal === undefined) return { status, source, amount, rate, providerCommit };
   return {
     status, source, amount, rate, providerCommit,
     destination: tax.destination, basis: tax.basis, originState: tax.originState,
@@ -118,7 +118,7 @@ export function reserve(c: Context, o: Row) {
 export function orderView(c: Context, o: Row, privateCommercial=c.actor.role==='owner') {
   return {
     ...o,
-    ...(privateCommercial?{}:{salesRepId:undefined,salesRep:undefined,repHistory:undefined,creditClearance:undefined,rateReview:undefined,quoteApproval:undefined,quoteHistory:undefined,tax:orderTaxView(o.tax)}),
+    ...(privateCommercial?{}:{salesRepId:undefined,salesRep:undefined,repHistory:undefined,creditClearance:undefined,rateReview:undefined,quoteApproval:undefined,quoteHistory:undefined,tax:orderTaxView(o.tax, ['operator', 'buyer'].includes(c.actor.role))}),
     lines: o.lines.map((l: any) => {
       const q = l.kit ? reservedKits(c.s, l) : c.s.reservations
         .filter((r) => r.orderLineId === l.id)
