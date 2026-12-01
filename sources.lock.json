@@ -479,7 +479,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "ec15a2bd342ca1c9bc6b153a3900560f400da88175dbc71fd64174993f43e8a9",
+      "sha256": "0f30257fb5f818759e9e5e4774d512333ace5a3d7bd27223e7924871c8dccc08",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -575,7 +575,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "b1e184e4b1bd96ffd2c4e2e109d151366cf3f0e1e347b1bd58c73622a5ceb0c2",
+      "sha256": "4d4fd0b49a284a0555b542b29b1934bb80fe941cac776a9e1da374273d31db62",
       "executable": false
     },
     "LICENSE": {
@@ -1007,7 +1007,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "da2e7d316e2e2667b7a9cabca4e67f48db739726efd506cdd4ebcfd06d6b802a",
+      "sha256": "901ab7a4f7c56c880bcb867a5f8109a0da2ace75c78203eede4e44b1c164d5a4",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -3867,7 +3867,7 @@
       "executable": false
     },
     "src/pier/import-incumbent.ts": {
-      "sha256": "9b2eccfa134bc3b29b34730e6921988ae9d74b6df986790c47fec815e013d36b",
+      "sha256": "e5d4545938d69dcf5de0c63abebd731a8d7034aba69d1da92b68f337f867b809",
       "executable": false
     },
     "src/pier/import-inflow-sales.ts": {
@@ -3879,7 +3879,7 @@
       "executable": false
     },
     "src/pier/import-layouts.ts": {
-      "sha256": "a6121df2304cdd527506df7e2f93af23162f9b305a7abbdcbe89e9a96fa57768",
+      "sha256": "37fe5a4ff683b73a3d9fd66a9659983d67af15276d20d369d05da12c6c28ebe4",
       "executable": false
     },
     "src/pier/import-normalize.ts": {
@@ -3887,7 +3887,7 @@
       "executable": false
     },
     "src/pier/import-presets.ts": {
-      "sha256": "defea44d0a7d7e427297f344c3a076a4c04ffadf6e5ab0b1051a7fc179d08934",
+      "sha256": "0f452c943a89fafe34e09b6a2972e48d5d03015efda683784d3309c8a7af550d",
       "executable": false
     },
     "src/pier/import-reconcile.ts": {
@@ -5411,7 +5411,7 @@
       "executable": false
     },
     "tests/api/movein.test.mjs": {
-      "sha256": "2b41e350553a0fe30ee0f04c133498a339bfbfe9198fa6645951218e668812f6",
+      "sha256": "645b64304a46ce997b878e9b7045ea7908acaa0daaa9c52c5e5c9d2dd15ca2be",
       "executable": false
     },
     "tests/api/native-exit.test.mjs": {

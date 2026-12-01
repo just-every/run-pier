@@ -35,7 +35,7 @@ Restore only into an empty installation running the same Pier release (commit) t
 
 `rer reset --yes` removes local installation state and is destructive. Export first if data needs to be kept. To put Pier online on your own Cloudflare account, with your real owner address, a hosted backup, restore and removal, follow [Put Pier online](docs/hosting.md). To run Stall and Pantry next to Pier, see [Run Stall and Pantry beside Pier](docs/run-beside.md).
 
-Read [the product contract](CONTRACT.md), [acceptance record](ACCEPTANCE.md), [operations](OPERATIONS.md) and [native CSV contract](IMPORT.md) before making operational changes. Moving in from Cin7 Core, inFlow or Fishbowl is described in [docs/move-in.md](docs/move-in.md). The public run site (`rer build --site`) carries the homepage, the Run page and these documents.
+Read [the product contract](CONTRACT.md), [acceptance record](ACCEPTANCE.md), [operations](OPERATIONS.md) and [native CSV contract](IMPORT.md) before making operational changes. Moving in from Cin7 Core, inFlow, Fishbowl or a Zoho Inventory item catalogue is described in [docs/move-in.md](docs/move-in.md). The public run site (`rer build --site`) carries the homepage, the Run page and these documents.
 
 ## Adapt Pier to your business
 

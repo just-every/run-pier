@@ -1,5 +1,5 @@
 import { zohoInventory } from './import-zoho';
-import type { ExportFile } from './import-layouts';
+import { fishbowlHeaders, type ExportFile } from './import-layouts';
 import { inflowSalesHeaders, inflowSalesPreset } from './import-inflow-sales';
 
 // Each incumbent system's standard exports, recognised by their header row.
@@ -99,7 +99,8 @@ export const presets: Record<string, Preset[]> = {
 export function exportHeaders(rows: string[][], layout?: string): string[] {
   if (layout === 'inflow-sales') return inflowSalesHeaders(rows[0] ?? []) ?? (rows[0] ?? []);
   if (layout !== 'fishbowl-purchase') return rows[0] ?? [];
-  return [...new Set(rows.filter(r => (r[0] === 'PO' && r[1] === 'PONum') || (r[0] === 'Item' && r[1] === 'POItemTypeID')).flat().filter(h => !['PO', 'Item'].includes(h))), '@line'];
+  const { purchase, item } = fishbowlHeaders(rows);
+  return [...new Set([...purchase.slice(1), ...item.slice(1)]), '@line'];
 }
 
 const present = (headers: string[], candidates: Candidates) => candidates.find(c => headers.includes(c));

@@ -57,6 +57,22 @@ async function checkGuidedMoveIn(h, provider) {
     assert.equal(Buffer.from(retained.source.artifacts.find(a => a.name === purchase.name).original.base64, 'base64').toString('utf8'), completed.csv);
     assert.deepEqual((await h.state()).positions, []);
   }
+  if (provider === 'fishbowl') {
+    const purchase = input.files.find(file => file.kind === 'purchaseOrders');
+    purchase.csv = purchase.csv.replace('11/1/2026,USD', '10/30/2026,USD');
+    const malformed = structuredClone(input);
+    const file = malformed.files.find(file => file.kind === 'purchaseOrders');
+    file.csv = file.csv.replace('VendorPartNumber', 'PartNumber');
+    const refused = await h.command('import.stage', malformed);
+    assert.ok(refused.errors.some(error => error.code === 'CSV_HEADERS' && error.location.artifact === file.name));
+    await h.command('import.review', { batchId: refused.id, version: refused.version, stage: 'mapped', reason: 'Ambiguous item identity' }, { error: 'IMPORT_ERRORS' });
+    const staged = await h.command('import.stage', input);
+    assert.deepEqual(staged.errors, []);
+    const line = staged.moveIn.sourceRows.find(row => row.kind === 'purchaseOrders');
+    assert.equal(line.original['PO.FulfillmentDate'], '10/30/2026');
+    assert.equal(line.mapped.promiseDate, '2026-11-01');
+    assert.equal(staged.moveIn.coverage.find(row => row.column === 'PO.FulfillmentDate').disposition, 'retained only');
+  }
   const bad = structuredClone(input);
   bad.files.find(f => f.kind === 'controls').csv = bad.files.find(f => f.kind === 'controls').csv.replace('15.75', '15.76');
   let batch = await h.command('import.stage', bad);

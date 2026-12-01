@@ -1,6 +1,6 @@
 # Native CSV import
 
-This page defines Pier's own UTF-8 CSV shape. Guided, explicitly mapped move-in adapters for documented Cin7 Core, inFlow Inventory and Fishbowl Warehouse export layouts are described in [Move into Pier](docs/move-in.md). Those adapters have synthetic Worker/D1 evidence; a production cutover still requires an authorized owner export and independent reconciliation. The native kit below reads USD by default and accepts other ISO 4217 currencies per batch or row, valued in USD only at a rate the owner enters; the incumbent move-in path requires explicit USD costs and controls. The local release acceptance scope for import and undo is recorded in [ACCEPTANCE.md](ACCEPTANCE.md).
+This page defines Pier's own UTF-8 CSV shape. Guided, explicitly mapped move-in adapters for documented Cin7 Core, inFlow Inventory, Fishbowl Warehouse and Zoho Inventory (item catalogue only) export layouts are described in [Move into Pier](docs/move-in.md). Those adapters have synthetic Worker/D1 evidence; a production cutover still requires an authorized owner export and independent reconciliation. The native kit below reads USD by default and accepts other ISO 4217 currencies per batch or row, valued in USD only at a rate the owner enters; the incumbent move-in path requires explicit USD costs and controls. The local release acceptance scope for import and undo is recorded in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Submission metadata and files
 
