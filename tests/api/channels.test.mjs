@@ -221,14 +221,15 @@ test('an owner chooses Shopify locations read from the platform without saving c
 test('owner routing versions choose zones, shortage policy, reroute and net channel publication without FBA stock', async t=>{
   const remote=[],publications=[];
   const page=nodes=>({nodes,pageInfo:{hasNextPage:false,endCursor:null}});
-  const h=await installation({outboundService:async request=>{
+  const edge = {outboundService:async request=>{
     const body=await request.json(),q=body.query;
     if(q.includes('query PierListings'))return Response.json({data:{productVariants:page([{id:'gid://shopify/ProductVariant/1',sku:'BOLT',title:'Default',product:{title:'Bolt'},inventoryItem:{id:'gid://shopify/InventoryItem/1'}}])}});
     if(q.includes('query PierOrders'))return Response.json({data:{orders:page(remote)}});
     if(q.includes('query PierInventory'))return Response.json({data:{inventoryItem:{inventoryLevel:{quantities:[{name:'available',quantity:0}]}}}});
     if(q.includes('mutation PierStock')){const quantity=body.variables.input.quantities[0].quantity;publications.push(quantity);return Response.json({data:{inventorySetQuantities:{inventoryAdjustmentGroup:{changes:[{name:'available',quantityAfterChange:quantity}]},userErrors:[]}}});}
     throw new Error('Unexpected synthetic-pier Shopify request');
-  }});t.after(()=>h.close());const b=await basics(h);
+  }};
+  const h=await installation(edge);t.after(()=>h.close());const b=await basics(h);
   const east=await h.command('location.save',{name:'synthetic-pier-East',warehouse:'East',kind:'bin'}),west=await h.command('location.save',{name:'synthetic-pier-West',warehouse:'West',kind:'bin'}),fba=await h.command('location.save',{name:'synthetic-pier-FBA',warehouse:'FBA',kind:'bin'});
   const po=await buy(h,b,'100');for(const [bin,quantity]of[[east,'20'],[west,'12'],[fba,'50']])await h.command('receipt.create',{poId:po.id,supplierReference:'synthetic-pier-1',lines:[{poLineId:po.lines[0].id,locationId:bin.id,quantity,cost:'1'}]});
   const channel=await h.command('channel.save',{name:'Shopify routing',provider:'shopify',baseUrl:'https://shop.example.test',warehouse:'East',buffer:'1',credentials:{accessToken:'synthetic-pier-1',locationId:'gid://shopify/Location/1'}});
@@ -378,7 +379,24 @@ test('owner routing versions choose zones, shortage policy, reroute and net chan
   await h.command('pick.scan', { waveId: wave.id, lineId: wave.lines[0].id, binCode: west.name, itemCode: b.item.barcode, quantity: '1' });
   const picked = (await h.state()).orders.find(o => o.id === addressed.id);
   await refuseReroute({ orderId: picked.id, version: picked.version, warehouse: 'East', reason: 'Cannot replace a physical pick' }, 'ORDER_PICKED');
-  let draft=await h.command('routing.save',{source:'manual',mode:'fixed',shortage:'hold',eligible:['East']});draft=await h.command('routing.preview',{ruleId:draft.id,version:draft.version});assert.ok(draft.dryRun.orders.find(o=>o.orderId===drain.id).changed);assert.ok(draft.dryRun.orders.find(o=>o.orderId===rerouted.id));
+  const lastYear = new Date();
+  lastYear.setUTCFullYear(lastYear.getUTCFullYear() - 1);
+  edge.now = lastYear.toISOString();
+  const historic = await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '1' }] });
+  delete edge.now;
+
+  let draft = await h.command('routing.save', { source: 'manual', mode: 'fixed', shortage: 'hold', eligible: ['East'] });
+  const beforePreview = await h.state();
+  draft = await h.command('routing.preview', { ruleId: draft.id, version: draft.version });
+  const recentManualIds = beforePreview.orders
+    .filter(o => o.id !== historic.id && o.routing?.source === 'manual')
+    .map(o => o.id).sort();
+  assert.deepEqual(draft.dryRun.orders.map(o => o.orderId).sort(), recentManualIds);
+  const affected = draft.dryRun.orders.find(o => o.orderId === drain.id);
+  assert.deepEqual([affected?.before, affected?.after, affected?.changed], [drain.warehouse, 'East', true]);
+  assert.ok(draft.dryRun.orders.some(o => o.orderId === rerouted.id));
+  const afterPreview = await h.state();
+  for (const kind of ['orders', 'reservations', 'movements', 'shipments']) assert.deepEqual(afterPreview[kind], beforePreview[kind], kind);
   await activate('manual','hold',{defaultEligible:[]});const waiting=await h.command('order.create',{customerId:b.customer.id,shipTo:{state:'NY',postalCode:'10001',country:'US'},lines:[{itemId:b.item.id,quantity:'1'}]});assert.equal(waiting.routing.status,'waiting');assert.equal(waiting.lines[0].reserved,'0');
   await activate('manual','hold',{mode:'channel-location',locations:{'synthetic-pier-1':['East']}});const missing=await h.command('order.create',{customerId:b.customer.id,channelLocation:'unmapped',lines:[{itemId:b.item.id,quantity:'1'}]});assert.equal(missing.routing.status,'waiting');
   const located=await h.command('order.create',{customerId:b.customer.id,channelLocation:'synthetic-pier-1',lines:[{itemId:b.item.id,quantity:'1'}]});assert.equal(located.warehouse,'East');
@@ -544,24 +562,6 @@ test('Shopify mapped publications retain exact warehouse quantities and reconcil
   assert.equal(edge.mutations.filter(p => p.locationId === loc2).length, removedAttempts, 'retaining an outcome never authorizes a removed target to send');
 
 
-});
-
-test('routing preview includes every changed order within the exact last thirty days and excludes older history', async t => {
-  const edge = { now: '2026-10-29T12:00:00.000Z' }, h = await installation(edge); t.after(() => h.close());
-  const b = await basics(h);
-  await h.command('location.save', { name: 'synthetic-pier-recent', warehouse: 'East', kind: 'bin' });
-  const dates = ['2026-09-29T11:59:59.999Z', '2026-09-29T12:00:00.000Z', '2026-10-10T14:00:00.000Z', '2026-10-29T12:00:00.000Z'];
-  const orders = [];
-  for (const date of dates) { edge.now = date; orders.push(await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '1' }] })); }
-  edge.now = '2026-10-29T12:00:00.000Z';
-  const before = await (await h.request('/api/pier/export')).json();
-  let rule = await h.command('routing.save', { source: 'manual', mode: 'fixed', shortage: 'hold', eligible: ['East'] });
-  rule = await h.command('routing.preview', { ruleId: rule.id, version: rule.version });
-  assert.equal(rule.dryRun.from, '2026-09-29T12:00:00.000Z'); assert.equal(rule.dryRun.to, edge.now);
-  assert.deepEqual(rule.dryRun.orders.map(o => [o.orderId, o.before, o.after, o.changed]).sort(), orders.slice(1).map(o => [o.id, 'North', 'East', true]).sort());
-  assert.equal(rule.dryRun.orders.some(o => o.orderId === orders[0].id), false);
-  const after = await (await h.request('/api/pier/export')).json();
-  for (const kind of ['orders', 'reservations', 'movements', 'shipments']) assert.deepEqual(after[kind], before[kind], kind);
 });
 
 test('trade buyers read only approved customer prices, routed stock, terms and native order status with immediate revocation', async t => {

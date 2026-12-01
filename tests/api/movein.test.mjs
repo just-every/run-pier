@@ -14,8 +14,7 @@ async function freeze(h, batch) {
   for (const stage of ['mapped', 'reconciled', 'shadow', 'frozen']) batch = await h.command('import.review', { batchId: batch.id, version: batch.version, stage, reason: 'Compared retained source rows, unsupported columns, location/unit controls and open receipts.' });
   return batch;
 }
-for (const provider of ['cin7-core', 'inflow', 'fishbowl']) test(`${provider} move-in: review source coverage, independent totals, atomic apply, replay and safe undo`, async t => {
-  const h = await installation(); t.after(() => h.close());
+async function verifyMoveIn(h, provider) {
   const input = await fixture(provider);
   if (provider === 'inflow') {
     // Keep originals intact while explicitly naming a bin for blank sublocations,
@@ -105,4 +104,17 @@ for (const provider of ['cin7-core', 'inflow', 'fishbowl']) test(`${provider} mo
   assert.equal(undone.items.length, 0); assert.equal(undone.locations.length, 0); assert.equal(undone.parties.length, 0);
   assert.equal(undone.purchaseOrders.length, 0); assert.deepEqual(undone.positions, []);
   assert.ok(undone.imports.find(b => b.id === posted.id).source.artifacts.every(a => a.original.base64));
+}
+
+test('move-in reviews source coverage and independent totals, applies atomically, replays and safely undoes each supported export', async () => {
+  for (const provider of ['cin7-core', 'inflow', 'fishbowl']) {
+    const h = await installation();
+    try {
+      await verifyMoveIn(h, provider);
+    } catch (error) {
+      throw new Error(`Move-in failed for ${provider}`, { cause: error });
+    } finally {
+      await h.close();
+    }
+  }
 });
