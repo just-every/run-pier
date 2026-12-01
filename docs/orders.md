@@ -8,6 +8,8 @@ In **Sales orders**, use **New sales order**: choose the customer, channel, opti
 
 When more stock arrives, open the order and choose **Reserve newly available stock**.
 
+Enter the ship-to state and any freight or handling charges when taking a manual sales order. **Sales order tax estimate** shows the saved table version, the estimated tax on each line and the estimated order total. If the customer’s destination resale certificate is missing or expired, the order shows **Tax pending · Needs review** while its stock reservations stay in place. Review the reference in **Settings**, then use **Change ship-to before picking** to refresh the estimate on the unpicked order.
+
 ## Dispatch in parts
 
 Open the order with **Open order**. **Reserved sources for physical picking** lists the bins to pick from. In **Pick and dispatch reserved lines**, enter a shipment reference and only the quantities you physically picked, then **Confirm partial dispatch**. Dispatch uses this order's own reservations; the rest stays reserved for the order.

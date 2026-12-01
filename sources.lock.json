@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "183fa1ffd12d16efa5f3b43505db64c0459ee3977e5c48122157a0a6a329c8c8",
+      "sha256": "1058f9fea414d6a590a0b586f70d277f58481b72a35d54b035304e5c09963cad",
       "executable": false
     },
     "agent-surface.json": {
@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "5f9dbe65f59ce4d4a6d337cf25ba57683b9549c628f628445d36e8942ffd0ff5",
+      "sha256": "d289fd6b18cb1a99366877c57ef89a99076b4042b040fe0d54ae54ec6a11799d",
       "executable": false
     },
     "base-copies.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3588fdb3e00e6c7297b6ed3bcc15e956bcae9758254ff3e82d73b20d4ad3a0c3",
+      "sha256": "519c3200ea8b47250f08754c4578fdbd4ee8f6e52a9e0250f0ece9f5c9bffe46",
       "executable": false
     },
     "DEMO.md": {
@@ -483,7 +483,7 @@
       "executable": false
     },
     "docs/orders.md": {
-      "sha256": "e1a3debe92c27d956da5439b057c481a75dbdc4dcb4f0f0aa6ba42d01595276e",
+      "sha256": "04874d369ab9e85f1e23c37f2645fc809abbf910a5a8d96f0b5329906d4b76b2",
       "executable": false
     },
     "docs/permissions.md": {
@@ -3991,7 +3991,7 @@
       "executable": false
     },
     "src/pier/orders.ts": {
-      "sha256": "31cec06e5020c300d95d342f42a257a1b3af7b91e1db0dbc81a8d6e4994af5db",
+      "sha256": "b3fbed7d2186d3ec9e053a3114ee9943c128eb4c5a46d8715569f6f3fa30b069",
       "executable": false
     },
     "src/pier/outbound-webhooks.ts": {
@@ -4095,7 +4095,7 @@
       "executable": false
     },
     "src/pier/print/order-sources.ts": {
-      "sha256": "3ef76260f69809a9d94a251980dcc778f01972fd74c39f16a05a8fa492bc6386",
+      "sha256": "3ce91b57cef1926e721e17f95d7c72a4619cd6a744e5317850274233f0bf1d30",
       "executable": false
     },
     "src/pier/print/other-sources.ts": {
@@ -4259,7 +4259,7 @@
       "executable": false
     },
     "src/pier/sales-quotes.ts": {
-      "sha256": "9464c490f858e56bf64241898ed5363a63dcc9fb94b8a10b2c94977117b8da55",
+      "sha256": "b3312d36a1c46e1f7b3c5e425b669916ef493d6c9b2d2e8011cf404a586202b0",
       "executable": false
     },
     "src/pier/sales-spreadsheet.ts": {
@@ -4339,7 +4339,7 @@
       "executable": false
     },
     "src/pier/tax-rules.ts": {
-      "sha256": "6da9be32fb6a1fa8f307665efa2061564b73d3ed69ab65288ea79585e3091216",
+      "sha256": "6c15f9be82fd4f0b9e67e0d8760df01fec94c94b4db8349c3f29e885e51bfadb",
       "executable": false
     },
     "src/pier/trace-core.ts": {
@@ -4955,7 +4955,7 @@
       "executable": false
     },
     "src/ui/orders/detail.tsx": {
-      "sha256": "934d7f233779c192ff1eb0bb5d2fd86f541b692c288028c0bed1d49b7e2142a5",
+      "sha256": "71f1a0d098ba62ce9e2a362bc78e633b92fd00785f7c13681d05ca6bd864a9aa",
       "executable": false
     },
     "src/ui/orders/document-intake.tsx": {
@@ -4979,7 +4979,7 @@
       "executable": false
     },
     "src/ui/orders/index.tsx": {
-      "sha256": "829ea80e0bc95433b199ef35598924106c9085086762e258130718d39f82f177",
+      "sha256": "8e1dd767af6323a3d2ae84c19aae017646ad3dbae20817f8c2bf1aedb8ac6e0b",
       "executable": false
     },
     "src/ui/orders/invoice-draft-form.tsx": {
@@ -5023,7 +5023,7 @@
       "executable": false
     },
     "src/ui/orders/tax-evidence.tsx": {
-      "sha256": "34a19f9077368b47c95ee4ea891e7b93617b63d35400d7d2b7fc19c4ad655e8a",
+      "sha256": "07dd544b7e48c2744ed91566f12fb8def0df7909b7b98edefa5fb50251a62b38",
       "executable": false
     },
     "src/ui/orders/tax-settings.tsx": {
@@ -5251,7 +5251,7 @@
       "executable": false
     },
     "tests/api/costing.test.mjs": {
-      "sha256": "43bc3cde8077b5cad6f611043e5e89356213035ef8bfaf8b554fab337bdb340c",
+      "sha256": "91f7a1ef4f87501abc4203f378bc22943edaafe3d2796fedb55c2db752e3dce6",
       "executable": false
     },
     "tests/api/dependency-custody.test.mjs": {
@@ -5467,7 +5467,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "380a080223fe21b4fd1f79b3d5dbd956f9b4f64b53e33313a16985988a16d24a",
+      "sha256": "9590fc7b5c0924fcc2d6421f24e42dfef26a8421615f28d66c7c001404ed4dbf",
       "executable": false
     },
     "tests/browser/open.spec.ts": {

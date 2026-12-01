@@ -9,6 +9,7 @@ import { margin, type LineCosts } from './costs'
 import { Exception } from './exception'
 import { WordClip } from './clip'
 import { Pill } from './queue'
+import { TaxEvidence } from './tax-evidence'
 import { ago, clock, needsAttention, orderWarehouses, pickLines, shipDay } from './model'
 import { difference, sum } from '../quantity'
 
@@ -41,6 +42,7 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
   const average = revenue ? Math.round(priced.reduce((sum: number, row: { revenue: number; margin: number }) => sum + row.revenue * row.margin, 0) / revenue) : null
   const lines = all ? order.lines : order.lines.slice(0, shown)
   const late = needsAttention(order)
+  const manualTax = order.tax?.estimatedTotal !== undefined ? order.tax : null
   return <section className="order-card" id={`document-${order.id}`} aria-label={`Order ${order.reference}`}>
     <div className="order-head">
       <h2>{order.reference}</h2><Pill order={order} />
@@ -71,7 +73,8 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
           <td className="num line-margin" title={margins[index] === null ? costs.failed ? 'Line costs could not be read' : 'No valued cost for this line yet' : 'Price over this line’s own cost: dispatched and reserved stock'}>{margins[index] === null ? '—' : `${margins[index]}%`}</td>
         </tr> })}</tbody>
     </table></div>
-    <div className="order-total">{order.lines.length > shown && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `+ ${order.lines.length - shown} more lines`}</button>}<span>Order total {order.currency ?? 'USD'}</span><b><Amount value={order.total} currency={order.currency ?? 'USD'} unknown="Unpriced" dollars /></b>{average !== null ? <small>{average}% avg. margin</small> : costs.failed ? <small className="cost-failed">Margins could not be read</small> : null}</div>
+    <div className="order-total">{order.lines.length > shown && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `+ ${order.lines.length - shown} more lines`}</button>}<span>{manualTax ? 'Order subtotal' : 'Order total'} {order.currency ?? 'USD'}</span><b><Amount value={manualTax ? manualTax.subtotal : order.total} currency={order.currency ?? 'USD'} unknown="Unpriced" dollars /></b>{average !== null ? <small>{average}% avg. margin</small> : costs.failed ? <small className="cost-failed">Margins could not be read</small> : null}</div>
+    {manualTax && <TaxEvidence tax={manualTax} title="Sales order tax estimate" manualOrder />}
     <Exception key={`${order.id}-${order.version}`} state={state} order={order} run={run} busy={busy} resolve={resolve} />
   </section>
 }

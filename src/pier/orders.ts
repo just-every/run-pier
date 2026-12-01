@@ -25,8 +25,42 @@ import {
 } from "./model";
 import { orderPrice, priceUnpricedLines } from "./pricing";
 import { codeOwners } from "./catalogue-fields";
-import { money } from "./money";
+import { amount, money, toCents } from "./money";
 import { recordChannelPayment } from "./channel-payment";
+import { estimateTax, salesCharges } from "./tax-rules";
+
+function retainOrderTax(c: Context, order: Row) {
+  const lines = order.lines.map((line: Row) => ({
+    ...line,
+    amount: line.lineTotal == null ? null : money(toCents(amount(line.lineTotal))),
+  }));
+  const charges = order.charges ?? [];
+  const warehouse = order.routing.reserveWarehouses.length > 1 ? null : order.warehouse;
+  const tax = estimateTax(c, order.customerId, order.shipTo, warehouse, lines, charges);
+  const subtotal = lines.some((line: Row) => line.amount === null) ? null
+    : [...lines, ...charges].reduce((sum: bigint, line: Row) => sum + amount(line.amount), 0n);
+  order.tax = {
+    ...tax,
+    subtotal: subtotal === null ? null : money(subtotal),
+    estimatedTotal: subtotal === null || tax.amount === null ? null : money(subtotal + amount(tax.amount)),
+  };
+}
+
+function orderTaxView(tax: any) {
+  if (!tax) return undefined;
+  const { status, source, amount, rate, providerCommit } = tax;
+  if (tax.estimatedTotal === undefined) return { status, source, amount, rate, providerCommit };
+  return {
+    status, source, amount, rate, providerCommit,
+    destination: tax.destination, basis: tax.basis, originState: tax.originState,
+    originWarehouse: tax.originWarehouse,
+    table: tax.table && { state: tax.table.state, version: tax.table.version },
+    rateTable: tax.rateTable && { version: tax.rateTable.version },
+    lines: tax.lines.map(({ product, ...line }: any) => line),
+    subtotal: tax.subtotal, estimatedTotal: tax.estimatedTotal,
+  };
+}
+
 export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   const decision:any=route(c.s,sourceKey(p),p.shipTo,p.channelLocation,p.warehouse,override);
   o.shipTo=p.shipTo??null;o.channelLocation=p.channelLocation??null;o.routing=decision;
@@ -84,7 +118,7 @@ export function reserve(c: Context, o: Row) {
 export function orderView(c: Context, o: Row, privateCommercial=c.actor.role==='owner') {
   return {
     ...o,
-    ...(privateCommercial?{}:{salesRepId:undefined,salesRep:undefined,repHistory:undefined,creditClearance:undefined,rateReview:undefined,quoteApproval:undefined,quoteHistory:undefined,tax:o.tax?{status:o.tax.status,source:o.tax.source,amount:o.tax.amount,rate:o.tax.rate,providerCommit:o.tax.providerCommit}:undefined}),
+    ...(privateCommercial?{}:{salesRepId:undefined,salesRep:undefined,repHistory:undefined,creditClearance:undefined,rateReview:undefined,quoteApproval:undefined,quoteHistory:undefined,tax:orderTaxView(o.tax)}),
     lines: o.lines.map((l: any) => {
       const q = l.kit ? reservedKits(c.s, l) : c.s.reservations
         .filter((r) => r.orderLineId === l.id)
@@ -158,6 +192,11 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
       o.warehouse=p.warehouse;o.routing={...o.routing,eligible,status:'routed',selectedWarehouse:p.warehouse,reserveWarehouses:[p.warehouse],manualOverride:true};
     }
     o.routingHistory=[...(o.routingHistory??[]),{before,after:{warehouse:o.warehouse,shipTo:o.shipTo,routing:structuredClone(o.routing)},reason:text(p.reason),actorId:c.actor.id,at:c.now}];
+    if (o.tax?.estimatedTotal !== undefined &&
+        (type === 'order.shipTo' || before.warehouse !== o.warehouse ||
+          before.routing?.reserveWarehouses?.length !== o.routing.reserveWarehouses.length)) {
+      retainOrderTax(c, o);
+    }
     reserve(c,o);for(const incoming of c.s.channelOrders.filter(row=>row.orderId===o.id))incoming.problem=o.routing.status==='waiting'?o.routing.reason:null;return orderView(c,o);
   }
   if (type === 'quote.revise') {
@@ -249,6 +288,10 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
     if(p.fulfilment==='dropship'){o.fulfilment='dropship';o.routing={source:'dropship',mode:'supplier-direct',status:'direct',eligible:[],reserveWarehouses:[]};}
     else if(p.nativeCutover===true)o.allocationOrigin='reviewed-native-cutover';
     else routeOrder(c,o,p);
+    if (o.routing?.source === 'manual' && o.channel !== 'customer-file') {
+      o.charges = salesCharges(p, 'ORDER_CHARGES');
+      retainOrderTax(c, o);
+    }
     reserve(c, o);
     return orderView(c, o);
   }
@@ -260,6 +303,7 @@ export function orders(c: Context, type: string, p: any): Row | undefined {
     if (!p.lines.some((x: any) => o.lines.some((l: any) => l.id === x.orderLineId && l.price === null)))
       fail("PRICED", "Every line of this order already has a price. Saved prices do not change.");
     priceUnpricedLines(c, o, p.lines, "reviewed");
+    if (o.tax?.estimatedTotal !== undefined) retainOrderTax(c, o);
     return orderView(c, o);
   }
   if (type === "order.reserve") {

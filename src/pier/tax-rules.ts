@@ -40,20 +40,22 @@ export function saveTaxRules(c: Context, type: string, p: any): Row | undefined 
   return old ? Object.assign(old, data, { version: old.version + 1, history: [...(old.history ?? []), structuredClone({ ...old, history: undefined })] }) : row(c, 'salesPolicies', data);
 }
 
-export function quoteCharges(p: any) {
+export function salesCharges(p: any, errorCode: string) {
   return ['freight', 'handling'].filter(kind => p[kind] !== undefined && p[kind] !== '').map(kind => {
     const value = decimal(typeof p[kind] === 'string' ? p[kind].replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : p[kind]) * SCALE;
-    if (value % CENT) fail('QUOTE_CHARGES', 'Freight and handling must be whole cents.');
+    if (value % CENT) fail(errorCode, 'Freight and handling must be whole cents.');
     return { id: crypto.randomUUID(), kind, description: kind, amount: money(value), taxable: false };
   });
 }
 
 /** The owner's reviewed tables are estimates, never provider validation. */
 export function estimateTax(c: Context, customerId: string, destination: any, warehouse: string | null, lines: any[], charges: any[]) {
-  const table = c.s.salesPolicies.find(r => r.kind === 'tax-table' && r.state === destination?.state && r.country === (destination?.country ?? 'US'));
+  const state = typeof destination?.state === 'string' ? destination.state.trim().toUpperCase() : null;
+  const country = typeof destination?.country === 'string' ? destination.country.trim().toUpperCase() : 'US';
+  const table = c.s.salesPolicies.find(r => r.kind === 'tax-table' && r.state === state && r.country === country);
   const customer = get(c.s, 'parties', customerId), certificates = customer.resaleCertificates ?? [];
-  const certificate = certificates.find((r: any) => r.state === destination?.state) ?? null;
-  const base = { source: 'Owner-maintained jurisdiction table', providerCommit: 'not-configured', destination: destination ? { state: destination.state, country: destination.country ?? 'US' } : null, table: structuredClone(table ?? null), certificate: structuredClone(certificate), lines: [] as any[], amount: null as string | null };
+  const certificate = certificates.find((r: any) => r.state === state) ?? null;
+  const base = { source: 'Owner-maintained jurisdiction table', providerCommit: 'not-configured', destination: state ? { state, country } : null, table: structuredClone(table ?? null), certificate: structuredClone(certificate), lines: [] as any[], amount: null as string | null };
   const review = (source: string) => ({ ...base, status: 'review', source });
   if (certificates.length && !certificate) return review('Missing exemption certificate for this destination');
   if (certificate && certificate.expires < c.now.slice(0, 10)) return review('Expired exemption certificate');

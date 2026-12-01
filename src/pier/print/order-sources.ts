@@ -21,9 +21,12 @@ export function orderSource(c:Context,kind:string,sourceId:string):DocumentSourc
       return itemLine(c,{...line,itemId:r.itemId,quantity:format(BigInt(r.quantity)),commercialQuantity:undefined,commercialUnit:undefined,lineTotal:undefined,amount:undefined,description:`Pick ${bin.warehouse} / ${bin.name}`},customer.id);
     }):order.lines.map((l:any)=>itemLine(c,l,customer.id));
     if(kind!=='pick-list')for(const charge of order.charges??[])lines.push({description:charge.kind,quantity:'1',total:charge.amount});
+    const manualTax = order.tax?.estimatedTotal !== undefined ? order.tax : null;
+    const subtotal = manualTax ? manualTax.subtotal : order.total && (order.subtotal ?? order.total);
+    const total = manualTax ? manualTax.estimatedTotal : order.total;
     return {source:order,sourceKind:'orders',reference:order.reference,recipient:customer.name,lines,
       fields:[{label:'Destination',value:businessParticulars(order.shipTo)},{label:'Customer PO',value:order.customerPO??'Not supplied'},{label:'Currency',value:order.currency??'USD'},...(order.currency==='CAD'?[{label:'USD per CAD',value:order.usdRate},{label:'USD value',value:order.usdTotal??'Unpriced'}]:[]),...(order.tax?[{label:'Tax source',value:`${order.tax.source} · ${order.tax.status} · provider not configured`},{label:'Tax table',value:order.tax.table?`${order.tax.table.state} version ${order.tax.table.version}`:'Not configured'}]:[])],
-      totals:order.total?[{label:'Subtotal',value:order.subtotal??order.total},{label:'Tax estimate',value:order.tax?.amount??'Pending'},{label:'Total',value:order.total}]:[]};
+      totals:subtotal?[{label:'Subtotal',value:subtotal},{label:'Tax estimate',value:order.tax?.amount??'Pending'},{label:manualTax?'Estimated total':'Total',value:total??'Pending'}]:[]};
   }
   if(kind==='packing-slip'){
     const pack=get(c.s,'packs',sourceId),order=get(c.s,'orders',pack.orderId),customer=get(c.s,'parties',order.customerId);

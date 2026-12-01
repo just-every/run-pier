@@ -633,6 +633,71 @@ test('saved warehouse reports retain exact as-of snapshots and scheduled exports
   state = await (await h.request('/api/pier/state',{as:cookie})).json(); assert.deepEqual(state.savedReports, []); assert.deepEqual(state.reportSnapshots, []);
 });
 
+test('manual orders retain exact tax estimates and flag missing or expired resale references', async t => {
+  const h = await installation({ now: '2026-10-29T12:00:00.000Z' });
+  t.after(() => h.close());
+  const b = await basics(h);
+  const reduced = await h.command('item.save', { sku: 'REDUCED', name: 'Reduced-rate goods', unit: 'each', packSize: '1' });
+  await h.command('sales.taxProduct', { itemId: b.item.id, taxCode: 'standard', reason: 'Reviewed classification' });
+  await h.command('sales.taxProduct', { itemId: reduced.id, taxCode: 'reduced', reason: 'Reviewed classification' });
+  const ca = await h.command('sales.taxTable', {
+    state: 'CA', rate: '8.25', reason: 'Reviewed California table',
+    rules: { basis: 'destination', freightTaxable: false, handlingTaxable: true,
+      products: [{ code: 'standard', rate: '8.25' }, { code: 'reduced', rate: '2.5' }] },
+  });
+  const tx = await h.command('sales.taxTable', {
+    state: 'TX', rate: '6.25', reason: 'Reviewed Texas table',
+    rules: { basis: 'destination', freightTaxable: true, handlingTaxable: false,
+      products: [{ code: 'standard', rate: '6.25' }, { code: 'reduced', rate: '1' }] },
+  });
+  const input = {
+    customerId: b.customer.id, warehouse: 'North', channel: 'Phone',
+    freight: '3.33', handling: '1.01',
+    lines: [{ itemId: b.item.id, quantity: '3', price: '0.99' }, { itemId: reduced.id, quantity: '2', price: '2.07' }],
+  };
+  const create = (state, options) => h.command('order.create', { ...input, shipTo: { state, country: 'US' } }, options);
+  const dollars = cents => `0.${String(cents).padStart(2, '0')}0000000000`;
+  const verify = (order, table, cents, tax, total) => {
+    assert.equal(order.tax.status, 'estimate');
+    assert.equal(order.tax.source, 'Owner-maintained jurisdiction table');
+    assert.equal(order.tax.rateTable.id, table.id);
+    assert.equal(order.tax.rateTable.version, table.version);
+    assert.deepEqual(order.tax.lines.map(line => line.lineId), [...order.lines, ...order.charges].map(line => line.id));
+    assert.deepEqual(order.tax.lines.map(line => line.amount), cents.map(dollars));
+    assert.equal(order.tax.amount, dollars(tax));
+    assert.equal(order.tax.subtotal, '11.450000000000');
+    assert.equal(order.tax.estimatedTotal, total);
+  };
+  const commandId = randomUUID();
+  const california = await create('CA', { commandId });
+  verify(california, ca, [25, 10, 0, 8], 43, '11.880000000000');
+  verify(await create('tx'), tx, [19, 4, 21, 0], 44, '11.890000000000');
+  const moved = await h.command('order.shipTo', {
+    orderId: california.id, version: california.version, reason: 'Customer changed destination', shipTo: { state: 'TX' },
+  });
+  verify(moved, tx, [19, 4, 21, 0], 44, '11.890000000000');
+
+  await h.command('sales.taxTable', { ...ca, rate: '9', reason: 'New California table version' });
+  await h.command('customer.resaleCertificate', {
+    customerId: b.customer.id, version: b.customer.version, state: 'CA', number: 'CA-RESALE',
+    expires: '2026-10-30', reason: 'Reviewed resale reference', document: 'Owner-held reference',
+  });
+  const exempt = await create('CA');
+  verify(exempt, { ...ca, version: ca.version + 1 }, [0, 0, 0, 0], 0, '11.450000000000');
+  assert.equal(exempt.tax.certificate.number, 'CA-RESALE');
+  for (const [state, reason] of [['TX', /Missing exemption certificate/], ['CA', /Expired exemption certificate/]]) {
+    const order = await create(state, { headers: { 'x-pier-test-now': '2026-10-31T12:00:00.000Z' } });
+    assert.equal(order.tax.status, 'review');
+    assert.match(order.tax.source, reason);
+    assert.equal(order.tax.amount, null);
+    assert.equal(order.tax.estimatedTotal, null);
+    assert.deepEqual(order.tax.lines, []);
+    assert.deepEqual((await h.state()).orders.find(saved => saved.id === order.id).tax, order.tax);
+  }
+  assert.deepEqual(await create('CA', { commandId }), california);
+  assert.deepEqual((await h.state()).orders.find(saved => saved.id === california.id).tax, moved.tax);
+});
+
 test('native tax rules retain per-line destination and origin estimates, refuse unsafe exemptions and recover after restart', async t => {
   let outbound = 0;
   const h = await installation({now:'2026-10-29T12:00:00.000Z',outboundService:async()=>{outbound++;throw new Error('No provider is configured for native estimates');}});
