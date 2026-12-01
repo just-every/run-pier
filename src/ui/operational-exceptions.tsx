@@ -20,6 +20,20 @@ function CountCaseEvidence({ state, record }: { state: PierState; record: Record
   </>
 }
 
+function CountCaseHistory({ record }: { record: RecordData }) {
+  const recount = record.closure?.recount
+  return <>
+    <Facts values={[
+      { label: 'Original count reason', value: record.count.reason },
+      ...(recount ? [{ label: 'Recount reason', value: recount.reason }] : []),
+    ]} />
+    {recount && (recount.movementIds.length
+      ? <ul>{recount.movementIds.map((id: string, index: number) => <li key={id}><a href={`#activity/${id}`}>Open adjustment movement {index + 1}</a></li>)}</ul>
+      : <p>The approved recount matched stock. No adjustment was posted.</p>)}
+    <Evidence value={{ cancellation: record.cancellation, history: record.history.map(({ evidence, ...entry }: RecordData) => entry) }} />
+  </>
+}
+
 export function OperationalExceptions({ state, run, busy }: { state: PierState; run: RunCommand; busy: boolean }) {
   if (state.actor.role !== 'owner') return null
   const policy = records(state, 'operationalExceptionPolicies')[0], cases = records(state, 'operationalExceptions')
@@ -38,7 +52,7 @@ export function OperationalExceptions({ state, run, busy }: { state: PierState; 
           <Select key={record.assigneeId ?? 'unassigned'} label="Assigned owner" name="assigneeId" rows={owners} defaultValue={record.assigneeId ?? ''} /><Field label="Due date and time" name="dueAt" type="datetime-local" defaultValue={new Date(Date.parse(record.dueAt) - new Date(record.dueAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /><Field label="Next action" name="nextAction" defaultValue={record.nextAction} />
         </Form><button disabled={busy} onClick={() => run('exception.resolve', { exceptionId: record.id, version: record.version })}>Check closure evidence</button>
         <details><summary>Cancel this case</summary><Form title="Document case cancellation" submit="Cancel case" secondary busy={busy} note={countCase ? 'The count remains available for warehouse review.' : 'This closes only the case. The purchase or customer order keeps its existing obligations.'} onSubmit={data => run('exception.cancel', { exceptionId: record.id, version: record.version, reason: text(data, 'reason'), confirm: data.get('confirm') === 'on' })}><Field label="Cancellation reason" name="reason" /><label><input name="confirm" type="checkbox" required /> I authorize this documented case cancellation</label></Form></details></>}
-        <details><summary>Closure and case history</summary><Evidence value={{ closure: record.closure, cancellation: record.cancellation, history: record.history }} /></details>
+        <details><summary>Closure and case history</summary>{countCase ? <CountCaseHistory record={record} /> : <Evidence value={{ closure: record.closure, cancellation: record.cancellation, history: record.history }} />}</details>
       </details>
     })}
   </section>

@@ -155,8 +155,8 @@ test('owners follow count discrepancy cases to approved recounts on desktop and 
     const detail = summary.locator('..')
     await expect(summary).toContainText('Open')
     await summary.click()
-    await expect(detail.getByRole('cell', { name: '0 each', exact: true })).toBeVisible()
-    await expect(detail.getByRole('cell', { name: '2 each', exact: true })).toBeVisible()
+    await expect(detail.getByRole('cell', { name: /^(Expected )?0 each$/ })).toBeVisible()
+    await expect(detail.getByRole('cell', { name: /^(Counted )?2 each$/ })).toBeVisible()
     await expect(detail).toContainText('Recount the bin and approve the physical quantities.')
     await detail.getByRole('link', { name: 'Open original count' }).click()
     await expect(page).toHaveURL(new RegExp(`#counts/${original.id}$`))
@@ -174,8 +174,10 @@ test('owners follow count discrepancy cases to approved recounts on desktop and 
     const recountCount = page.locator(`#document-${recount.id}`)
     await recountCount.getByRole('button', { name: '+ Add observed item position', exact: true }).click()
     await recountCount.getByLabel('Observed item', { exact: true }).selectOption(item.id)
-    await recountCount.getByLabel('Physical quantity (base units)', { exact: true }).fill('0')
-    await recountCount.getByLabel('Count evidence / reason', { exact: true }).fill('Checked again. Both units belong to the adjacent bin.')
+    const adjustsStock = width === 1440
+    const recountReason = adjustsStock ? 'Checked again and found one unit in this bin.' : 'Checked again. Both units belong to the adjacent bin.'
+    await recountCount.getByLabel('Physical quantity (base units)', { exact: true }).fill(adjustsStock ? '1' : '0')
+    await recountCount.getByLabel('Count evidence / reason', { exact: true }).fill(recountReason)
     await recountCount.getByRole('button', { name: 'Save physical count for review', exact: true }).click()
     await recountCount.getByRole('button', { name: /^Approve version .* adjustment$/ }).click()
     await expect.poll(async () => (await state()).operationalExceptions.find((row: any) => row.sourceId === original.id)?.status).toBe('closed')
@@ -187,7 +189,13 @@ test('owners follow count discrepancy cases to approved recounts on desktop and 
     await expect(detail).toContainText('Recount approved by')
     await expect(detail.getByRole('link', { name: 'Open recount', exact: true })).toHaveAttribute('href', `#counts/${recount.id}`)
     await detail.getByText('Closure and case history', { exact: true }).click()
-    await expect(detail).toContainText('Checked again. Both units belong to the adjacent bin.')
+    await expect(detail).toContainText(recountReason)
+    if (adjustsStock) {
+      const movement = (await state()).movements.find((row: any) => row.documentId === recount.id)
+      await expect(detail.getByRole('link', { name: 'Open adjustment movement 1', exact: true })).toHaveAttribute('href', `#activity/${movement.id}`)
+    } else {
+      await expect(detail).toContainText('The approved recount matched stock.')
+    }
     if (process.env.PIER_SCREENSHOTS) await detail.screenshot({ path: join(process.env.PIER_SCREENSHOTS, `${width}-count-discrepancy-case.png`) })
   }
 })

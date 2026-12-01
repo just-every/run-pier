@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "21d7d673117149d129cf688ec4d55109bc7d7ff4a40200417290c99fe46cc5c4",
+      "sha256": "49ec426ab0b65a92eeada5ba77512a9d4f2e108fbbd7788c6be5b9222f85b261",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "07d3908b555656015d433ef26f90ee67c02dad126d3832e3acfdbea6dc4b4311",
+      "sha256": "ef0270b18e1de009b3a2833a2db7153bd88e3aad30683e8a0ad3c66074999269",
       "executable": false
     },
     "DEMO.md": {
@@ -4919,7 +4919,7 @@
       "executable": false
     },
     "src/ui/operational-exceptions.tsx": {
-      "sha256": "a80c6acb6d8f7952a643a9d14a8a0d0c43e3664b26793c9e2fb856120a95ac9e",
+      "sha256": "5778f41c208b46458e05f03511c8a7405c3c3ac4b96a084a98ab492de28cad37",
       "executable": false
     },
     "src/ui/operator-grants.tsx": {
@@ -5475,7 +5475,7 @@
       "executable": false
     },
     "tests/browser/operational-exceptions.spec.ts": {
-      "sha256": "5536140963c6063a194bfd5da3bbe9755c6c8d51c39bf6d38e97dc10085d8511",
+      "sha256": "589a8af1e723bbae3843ec018dc9d6cf2e9ec1d00887a94a20cfc5d345437116",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {
