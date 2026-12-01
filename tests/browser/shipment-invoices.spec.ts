@@ -26,9 +26,10 @@ test('SALES-006: owners enable shipment drafting, resolve a tax blocker and auth
 
   for (const [width, state] of [[1440, 'NV'], [390, 'OR']] as const) {
     const buyer = await command('party.save', { kind: 'customer', name: `Shipment buyer ${width}` });
+    await command('customer.profile', { customerId: buyer.id, version: buyer.version, contacts: [], addresses: [], paymentTerms: 'net60', reason: 'Reviewed customer payment terms' });
     const order = await command('order.create', {
       customerId: buyer.id, warehouse: 'North', shipTo: { state, country: 'US' },
-      lines: [{ itemId: b.item.id, quantity: '3', price: '10' }],
+      lines: [{ itemId: b.item.id, quantity: '3' }],
     });
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`${origin}/app#sales/${order.id}`);
@@ -46,14 +47,28 @@ test('SALES-006: owners enable shipment drafting, resolve a tax blocker and auth
 
     const review = workbench.getByRole('heading', { name: `Shipment ${shipment}`, exact: true }).locator('..');
     await expect(workbench.getByRole('heading', { name: 'Shipments awaiting invoice review' })).toBeVisible();
+    await expect(review.getByText(/Price every source line/)).toBeVisible();
+    const pricing = page.getByRole('heading', { name: 'Price this order', exact: true }).locator('..');
+    await pricing.getByLabel(/unit price/).fill('10');
+    await press(pricing.getByRole('button', { name: 'Save prices', exact: true }), 'order.price');
+    await press(review.getByRole('button', { name: 'Retry invoice draft' }), 'invoice.retryShipment');
     await expect(review.getByText(/No owner tax table for this destination/)).toBeVisible();
-    await expect(review.getByRole('link', { name: 'Open tax settings' })).toHaveAttribute('href', '#settings');
     await expect(workbench.getByRole('row').filter({ hasText: shipment })).toHaveCount(0);
 
-    await command('sales.taxTable', { state, rate: '8', reason: 'Owner-reviewed estimate for this destination' });
+    await review.getByRole('link', { name: 'Open tax settings' }).click();
+    const taxForm = page.getByRole('heading', { name: 'Owner tax estimate table', exact: true }).locator('..');
+    await taxForm.getByLabel('Tax state (two letters)', { exact: true }).fill(state);
+    await taxForm.getByLabel('Estimated tax percent', { exact: true }).fill('8');
+    await taxForm.getByLabel('Tax table review reason', { exact: true }).fill('Owner-reviewed estimate for this destination');
+    await press(taxForm.getByRole('button', { name: 'Save jurisdiction estimate', exact: true }), 'sales.taxTable');
+    await page.goBack();
+    await workbench.locator('summary').first().click();
     await press(review.getByRole('button', { name: 'Retry invoice draft' }), 'invoice.retryShipment');
     await expect(review).toHaveCount(0);
     const invoice = workbench.getByRole('row').filter({ hasText: shipment });
+    const due = new Date();
+    due.setUTCDate(due.getUTCDate() + 60);
+    await expect(invoice).toContainText(`Due ${due.toISOString().slice(0, 10)}`);
     await invoice.getByText(/Inspect lines for INV-/).click();
     await expect(invoice.getByRole('listitem')).toContainText('1.5 each');
     await press(invoice.getByRole('button', { name: 'Review exact invoice' }), 'invoice.review');

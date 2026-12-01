@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { installation, basics, buy, receive } from './harness.mjs';
 
-async function invoiceStock(t) {
-  const h = await installation({ now: '2026-11-06T12:00:00.000Z' });
+async function invoiceStock(t, edge = {}) {
+  const h = await installation({ now: '2026-11-06T12:00:00.000Z', ...edge });
   t.after(() => h.close());
   const b = await basics(h);
   await receive(h, b, await buy(h, b, '10'), '10');
@@ -103,4 +103,31 @@ test('SALES-006: missing pricing and tax keep a dispatched shipment in invoice r
   state = await h.invariant();
   assert.deepEqual(state.invoiceShipmentReviews, []);
   assert.equal(state.invoices.length, 1);
+});
+
+test('SALES-006: a customer policy preserves channel invoices in Books', async t => {
+  const { h, b } = await invoiceStock(t, {
+    outboundService(request) {
+      assert.equal(new URL(request.url).hostname, 'shop.example.test');
+      return Response.json({ products: [], orders: [] });
+    },
+  });
+  await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed tax' });
+  const channel = await h.command('channel.save', { provider: 'stall', name: 'Shop', baseUrl: 'https://shop.example.test', warehouse: 'North', credentials: { accessToken: 'synthetic-channel-fixture' } });
+  const link = await h.command('channel.stallKey', { channelId: channel.id, version: channel.version, customerId: b.customer.id });
+  const orderPayload = { customerId: b.customer.id, warehouse: 'North', shipTo: { state: 'CA', country: 'US' }, lines: [{ itemId: b.item.id, quantity: '2', price: '10' }] };
+  const channelOrder = await h.command('order.create', orderPayload, { as: `pier_channel=${link.key}` });
+  assert.equal(channelOrder.routing.source, `channel:${channel.id}`);
+  const nativeOrder = await h.command('order.create', orderPayload);
+  const channelShipment = await h.command('dispatch.create', dispatch(channelOrder, 'Channel shipment', '1'));
+  const nativeShipment = await h.command('dispatch.create', dispatch(nativeOrder, 'Native shipment', '1'));
+  const state = await h.invariant();
+  assert.deepEqual(state.invoices.map(invoice => invoice.shipmentId), [nativeShipment.id]);
+  assert.deepEqual(state.invoiceShipmentReviews, []);
+  const response = await h.request('/api/pier/books/export.csv');
+  assert.equal(response.status, 200);
+  const invoices = (await response.text()).split('\r\n').filter(line => line.startsWith('"invoice"'));
+  assert.equal(invoices.length, 2, 'Books exports the channel invoice total and its single line');
+  const reference = id => `PIER-INV-${id.replaceAll('-', '').slice(0, 24)}`;
+  assert.ok(invoices.every(line => line.includes(reference(channelShipment.id))));
 });

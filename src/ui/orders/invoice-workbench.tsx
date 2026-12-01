@@ -55,13 +55,13 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
       </td></tr>)}
     </Table>{invoices.map(invoice=><details key={invoice.id}><summary>{`Inspect tax estimate for ${invoice.reference}`}</summary><TaxEvidence tax={invoice.tax} title={`Tax estimate for ${invoice.reference}`}/></details>)}</section>
     <Form title="Choose invoicing policy" submit="Save invoicing policy" busy={busy}
-      note="Shipment invoicing drafts an invoice at each dispatch for owner review. An order policy overrides the customer's policy."
+      note="Shipment invoicing drafts an invoice at each native dispatch for owner review. An order policy overrides the customer's policy."
       onSubmit={d => {
-        const customerId = text(d, 'customerId'), orderId = text(d, 'orderId');
+        const customerId = text(d, 'customerId'), orderId = text(d, 'orderId'), terms = text(d, 'terms');
         const old = records(state, 'salesPolicies').find(p => p.kind === 'invoicing' &&
           (orderId ? p.orderId === orderId : !p.orderId && p.customerId === customerId));
         return run('invoice.policy', {
-          ...(orderId ? { orderId } : { customerId }), mode: text(d, 'mode'), terms: { kind: text(d, 'terms') },
+          ...(orderId ? { orderId } : { customerId }), mode: text(d, 'mode'), ...(terms ? { terms: { kind: terms } } : {}),
           reason: text(d, 'reason'), ...(old ? { version: old.version } : {}),
         });
       }}>
@@ -97,4 +97,4 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
     </section>)}
   </details>;
 }
-function TermsSelect(){return <label className="field"><span>Invoice payment terms</span><select name="terms" aria-label="Invoice payment terms"><option value="net30">Net 30</option><option value="dueReceipt">Due on receipt</option><option value="net15">Net 15</option><option value="net60">Net 60</option><option value="eom">End of month</option></select></label>}
+function TermsSelect(){return <label className="field"><span>Invoice payment terms</span><select name="terms" aria-label="Invoice payment terms"><option value="">Use customer payment terms</option><option value="net30">Net 30</option><option value="dueReceipt">Due on receipt</option><option value="net15">Net 15</option><option value="net60">Net 60</option><option value="eom">End of month</option></select></label>}

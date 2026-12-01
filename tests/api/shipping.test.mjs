@@ -9,7 +9,12 @@ test('packed order → verified rates → label → emailed tracking → deliver
   const edge = shippingEdge(), h = await installation({ outboundService: edge.outbound, bindings: { MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-pier-322', MAIL_FROM: 'shipping@example.test' } });
   t.after(() => h.close());
   await h.command('shipping.save', { apiKey: 'synthetic-pier-321', webhookSecret: 'synthetic-pier-323', mode: 'test', fromAddress: { ...destination, name: 'Pier warehouse' } });
-  const { order, pack, payload } = await packedOrder(h);
+  const { b, order, pack, payload } = await packedOrder(h, { state: 'CA', country: 'US' });
+  await h.command('invoice.policy', { customerId: order.customerId, mode: 'shipment', reason: 'Draft invoices when this customer ships' });
+  await h.command('sales.taxProduct', { itemId: b.item.id, taxCode: 'standard', reason: 'Reviewed product classification' });
+  const taxRules = { freightTaxable: false, handlingTaxable: false, products: [{ code: 'standard', rate: '8' }] };
+  await h.command('sales.taxTable', { state: 'NV', rate: '8', reason: 'Reviewed origin rates', rules: { ...taxRules, basis: 'destination' } });
+  await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed origin agreement', rules: { ...taxRules, basis: 'origin', originState: 'NV', originWarehouse: 'North' } });
   let job = await h.command('shipping.prepare', { packId: pack.id, carton: 1, address: destination, email: 'buyer@example.test' });
   edge.redirectNext();
   await h.command('shipping.verify', { jobId: job.id, version: job.version }, { error: 'TRANSACTION' });
@@ -94,7 +99,12 @@ test('packed order → verified rates → label → emailed tracking → deliver
     else { assert.ok(label.startsWith('^XA')); assert.ok(label.includes(job.trackingCode)); }
   }
   const dispatched = await h.command('pack.dispatch', { ...payload, shipmentReference: job.trackingCode });
-  const shipment = (await h.state()).shipments.find(s => s.id === dispatched.shipmentId);
+  const shipped = await h.state();
+  const shipment = shipped.shipments.find(s => s.id === dispatched.shipmentId);
+  const invoice = shipped.invoices.find(i => i.shipmentId === shipment.id);
+  assert.equal(invoice.tax.originWarehouse, shipment.warehouse);
+  assert.equal(invoice.tax.amount, '0.160000000000');
+  const reviewed = await h.command('invoice.review', { invoiceId: invoice.id, version: invoice.version });
   assert.equal(shipment.tracking[0].trackingCode, job.trackingCode);
   edge.delivered();
   const event = JSON.stringify({ id: 'evt_synthetic_delivered', description: 'tracker.updated', mode: 'test', result: { id: 'trk_synthetic' } });
@@ -117,6 +127,9 @@ test('packed order → verified rates → label → emailed tracking → deliver
   assert.equal(JSON.stringify(projection).includes('labelUrl'), false);
   const state = await h.invariant();
   assert.equal(state.shipments[0].deliveryStatus, 'delivered'); assert.ok(state.shipments[0].closedAt);
+  assert.ok(state.shipments[0].version > shipment.version);
+  const authorized = await h.command('invoice.authorize', { invoiceId: reviewed.id, version: reviewed.version });
+  assert.equal(authorized.status, 'authorized');
   assert.equal(state.orders.find(o => o.id === order.id).deliveryStatus, 'delivered');
   assert.equal(state.shippingJobs[0].events.length, 3);
   assert.equal(edge.calls.filter(c => c.path.endsWith('/buy')).length, 1);

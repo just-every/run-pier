@@ -319,7 +319,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e22ae08513f2572d4b3f0b19eafc3e5167787bacc0cccd40bbd4f8f86621f3f3",
+      "sha256": "26cbaa68a2fe0d6cb5572fdfec9b551a41cd2c262a9e629d4d21eeffe74591a5",
       "executable": false
     },
     "agent-surface.json": {
@@ -351,7 +351,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4dcaacb6a6e5b23cb11f41196c7f10dfeb5e64ea2d394271567a63ce8706aa9f",
+      "sha256": "4e57c868c651617b2fda4c2b28ab4c2f116ec55063eb7d48807ad0db2b80e348",
       "executable": false
     },
     "DEMO.md": {
@@ -395,7 +395,7 @@
       "executable": false
     },
     "docs/business-documents.md": {
-      "sha256": "7b8fc5a4c7b9c1d509ab47f48c137b5f19d06bbf147c2c2e61565137c58f94ea",
+      "sha256": "fa1db1ec09c48774b9f2ea461ae8d1cd7eb8104b2759733c9e36bdc46b87d209",
       "executable": false
     },
     "docs/buying.md": {
@@ -3527,7 +3527,7 @@
       "executable": false
     },
     "src/pier/books/planning.ts": {
-      "sha256": "b4e18eabe25cfdbd52b72faab99b6879bf600ef76b7c599dfe18bc7728191005",
+      "sha256": "bae1d4d890b21e46bef346e30639f235f2612b7832ae0783bd93adf8fd43ef61",
       "executable": false
     },
     "src/pier/books/receipt-closure.ts": {
@@ -3867,11 +3867,11 @@
       "executable": false
     },
     "src/pier/invoices/draft.ts": {
-      "sha256": "16aadac76072423d06155d8db4a66844b70edaedb0bfe02f2a546102fdc13371",
+      "sha256": "5d4273dbf1690838a92916d4bd0b6a9a2dae0e2d8569a8981b50172f73fa3340",
       "executable": false
     },
     "src/pier/invoices/index.ts": {
-      "sha256": "a24a5c2b9936d3d5f3866b1a5cc9d0028452eaa22c389918a81aa133b1c4cbfc",
+      "sha256": "e0597d59145f4426e3154719bdf4e83a9a0f38ae7908dbe13fbc096e80a25179",
       "executable": false
     },
     "src/pier/invoices/state.ts": {
@@ -4987,7 +4987,7 @@
       "executable": false
     },
     "src/ui/orders/invoice-workbench.tsx": {
-      "sha256": "6b5b8dea24e6e89df8dd772e7de14cc18a3fc3d6e4b4dbec8f6c00feed7c85d4",
+      "sha256": "b117441af5048b007b29d65458f9156fb93deb460aafe93868b796f7510bd3ca",
       "executable": false
     },
     "src/ui/orders/model.ts": {
@@ -5367,7 +5367,7 @@
       "executable": false
     },
     "tests/api/shipment-invoices.test.mjs": {
-      "sha256": "aa28b255e87595e222dba882c50123b535aab92774af3dedd0d653a55b00a56b",
+      "sha256": "ce5aded9884cd9fb8c9c26821a48836fbbba5183ee8710971461c17f1955c9c8",
       "executable": false
     },
     "tests/api/shipping-edge.mjs": {
@@ -5375,11 +5375,11 @@
       "executable": false
     },
     "tests/api/shipping-fixtures.mjs": {
-      "sha256": "46a2b6d0399953f66951f8cfcc54c6d0c07e77e1e6d9c711de4bc14077c14cb1",
+      "sha256": "d2e98b7c8b7c0c5f0c214043a5fa4c52fe4b5aac888745edad9e4cdf64e8e0a2",
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "49f5c64988d62a268446ff4cdc08677646e641b22b52ff319513bba198d2cef2",
+      "sha256": "a9dab3ae5248d2f0a3a181b4cb41f1d480605d8fcade6e3b3be9c7283101a66a",
       "executable": false
     },
     "tests/api/slotting.test.mjs": {
@@ -5471,7 +5471,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "380a080223fe21b4fd1f79b3d5dbd956f9b4f64b53e33313a16985988a16d24a",
+      "sha256": "e4dcabd9f67e8196458f3c0b85b5f1149bb8b687a5042fc838a3f92906fd5959",
       "executable": false
     },
     "tests/browser/open.spec.ts": {
@@ -5507,7 +5507,7 @@
       "executable": false
     },
     "tests/browser/shipment-invoices.spec.ts": {
-      "sha256": "41c8fef76127f8fca8dd3d39956bc8afaa746ebb85d995662b72ab7e3916d897",
+      "sha256": "1461c7e38dd158bac5a2cab0d491f110b58e033a8032b4c7bd765fffa96e3f4c",
       "executable": false
     },
     "tests/browser/slotting.spec.ts": {
@@ -5831,7 +5831,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "f9476dfee993b139da116dae5db8f0d907ca7e498a25ce61d12674066630d15a",
+      "sha256": "832a8446833d2554a9e83804d1cb2ce53e8683bb15485341688722934fc73522",
       "executable": false
     },
     "tests/runtime.mjs": {
