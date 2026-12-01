@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { spawnSync, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { mkdtemp, chmod, rm } from 'node:fs/promises'
+import { mkdtemp, chmod, copyFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { freshCopy } from '../browser/runtime.mjs'
 
@@ -52,6 +52,8 @@ test('setup explains a read-only checkout and its published recovery command com
   try {
     await freshCopy(root, scratch);
     const branding = join(scratch, 'src/branding.json');
+    const exampleBranding = join(scratch, 'examples/brightpath-physio/branding.json');
+    await copyFile(exampleBranding, branding);
     await chmod(branding, 0o444);
     const env = { ...process.env, CI: 'true', RER_SERVER_JOURNEY: '1', PATH: join(scratch, 'node_modules/.bin') + ':' + process.env.PATH };
     delete env.RER_LOCAL_OPERATION; delete env.RER_ONBOARDING_PROCESS_OWNER;
@@ -63,5 +65,6 @@ test('setup explains a read-only checkout and its published recovery command com
     assert.ok(next, 'a failed setup must give the executable recovery command');
     const recovered = spawnSync('sh', ['-c', next], { cwd: scratch, env, encoding: 'utf8' });
     assert.equal(recovered.status, 0, 'the printed recovery command must finish setup');
+    assert.deepEqual(JSON.parse(readFileSync(branding, 'utf8')), JSON.parse(readFileSync(exampleBranding, 'utf8')));
   } finally { await rm(scratch, { recursive: true, force: true }); }
 });

@@ -4,7 +4,7 @@ import { Table } from './controls'
 
 import { CatalogueDetail } from './catalogue-detail'
 
-type Preview = { stateVersion: number; rows: { line: number; item: RecordData; affectedDocuments: { kind: string; id: string }[] }[]; errors: { line: number; message: string; details?: unknown }[] }
+type Preview = { stateVersion: number; rows: { line: number; item: RecordData; affectedDocuments: { kind: string; id: string }[]; clearedCustomFields?: string[] }[]; errors: { line: number; message: string; details?: unknown }[] }
 const headers = 'sku,name,unit,packSize,barcode,caseBarcode,variantFamily,category,imageUrl,weight,length,width,height,dimensionUnit,barcodes,references,archived'
 
 export function CatalogueImport({ run, busy, state }: { run: RunCommand; busy: boolean; state: PierState }) {
@@ -37,8 +37,8 @@ export function CatalogueImport({ run, busy, state }: { run: RunCommand; busy: b
     <p><a className="button" download="pier-catalogue.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(`${headers}${owner ? ',customFields' : ''}\r\n`)}`}>Download CSV headers</a></p>
     <details><summary>CSV fields and exact quantities</summary>
       <p>Required columns: sku, name, unit, packSize. Optional columns: barcode, caseBarcode, variantFamily, category, imageUrl, weight, length, width, height, dimensionUnit, barcodes, references, archived.</p>
-      {owner && <p>Define item fields in <a href="#activity/custom-fields">Custom fields</a> before importing. Add an optional customFields column with a quoted JSON object keyed by field key. Omit the column to retain current values, or use an empty object to clear them.</p>}
-      <p>Omitted optional columns keep existing values. Blank metadata cells clear those values. Set archived to true or false. Weight is in pounds. Supply all three dimensions with dimensionUnit in or cm; blank dimensions clear them. Images use HTTPS URLs. Used base units and pack conversions cannot change.</p>
+      {owner && <p>Define item fields in <a href="#activity/custom-fields">Custom fields</a> before importing. A blank or omitted customFields cell keeps existing values. A quoted JSON object replaces the entire set, and an empty object clears it.</p>}
+      <p>Omitted optional columns keep existing values. Other blank metadata cells clear their values. Set archived to true or false. Weight is in pounds. Supply all three dimensions with dimensionUnit in or cm; blank dimensions clear them. Images use HTTPS URLs. Used base units and pack conversions cannot change.</p>
       <p>barcodes and references contain JSON arrays. Barcode quantities are exact positive decimal strings in base units; references use a supplier or customer’s Pier ID. Quote each CSV cell containing JSON and double every quote inside it.</p>
       <p>Barcode cell example: <code style={{ overflowWrap: 'anywhere' }}>{'"[{""code"":""INNER-6"",""quantity"":""6"",""label"":""Inner""}]"'}</code></p>
       <p>Reference cell shape: <code style={{ overflowWrap: 'anywhere' }}>{'[{"partyId":"the Pier party ID","code":"their item code"}]'}</code>. Use an empty array to clear additional barcodes or references.</p>
@@ -52,7 +52,7 @@ export function CatalogueImport({ run, busy, state }: { run: RunCommand; busy: b
       {!!preview.errors.length && <div role="alert"><p>Resolve every error in your CSV, upload the corrected file, then preview again.</p><Table headings={['CSV line', 'Error']}>{preview.errors.map((row, index) => <tr key={index}><td>{row.line}</td><td>{row.message}</td></tr>)}</Table></div>}
       {preview.rows.map(row => <article className="panel" key={row.line}>
         <h3>CSV line {row.line} · {row.item.name} · {row.item.sku}</h3>
-        <details><summary>Inspect proposed item</summary><CatalogueDetail item={row.item} state={state} preview /></details>
+        <details><summary>Inspect proposed item</summary><CatalogueDetail item={row.item} state={state} preview clearedCustomFields={row.clearedCustomFields} /></details>
         <p>Affected documents: {row.affectedDocuments.length ? row.affectedDocuments.map(document => `${document.kind} · ${records(state, document.kind).find(record => record.id === document.id)?.reference || records(state, document.kind).find(record => record.id === document.id)?.supplierReference || document.id}`).join(', ') : 'None'}</p>
       </article>)}
       <p>Approval uses this exact preview. If records change before approval, preview again.</p>

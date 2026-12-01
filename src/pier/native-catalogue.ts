@@ -10,6 +10,6 @@ export function nativeMetadata(kind:string, raw:unknown): Record<string,any> {
   return value;
 }
 export function exitMetadata(kind:string, record:Record<string,any>) {
-  const value=Object.fromEntries((fields[kind]??[]).filter(key=>record[key]!==undefined&&record[key]!==null&&record[key]!==false&&!(Array.isArray(record[key])&&!record[key].length)).map(key=>[key,record[key]]));
+  const value=Object.fromEntries((fields[kind]??[]).filter(key=>record[key]!==undefined).map(key=>[key,record[key]]));
   return JSON.stringify(value);
 }

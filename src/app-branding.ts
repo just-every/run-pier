@@ -7,9 +7,11 @@ export const stockLabel = branding.stockLabel?.trim() || 'Stock'
 
 const accent = branding.primaryColor.toLowerCase()
 const foreground = ink(accent)
+const accentInk = `color-mix(in srgb, ${accent} 55%, black)`
 export const appBrandStyle = accent === '#1c50dc' ? undefined : {
   '--cobalt': accent,
-  '--cobalt-ink': foreground === '#ffffff' ? accent : `color-mix(in srgb, ${accent} 40%, black)`,
+  '--cobalt-ink': accentInk,
+  '--app-focus': accentInk,
   '--cobalt-tint': `color-mix(in srgb, ${accent} 10%, white)`,
   '--app-action-text': foreground,
   '--app-action-hover': `color-mix(in srgb, ${accent} 88%, ${foreground === '#ffffff' ? 'black' : 'white'})`,

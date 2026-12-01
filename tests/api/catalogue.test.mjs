@@ -99,6 +99,16 @@ test('CAT-001: reviewed variants, references and exact multi-pack barcodes survi
   const malformed = await h.preview(catalogueCsv([{ sku: blue.sku, name: blue.name, unit: 'each', packSize: '12', customFields: '{' }]));
   assert.match(malformed.errors[0].message, /customFields must be a JSON object/);
   const typedPreview=await h.preview(typedCsv);assert.deepEqual(typedPreview.errors,[]);await h.command('catalogue.apply',{csv:typedCsv,stateVersion:typedPreview.stateVersion});
+  const blankCsv = typedCsv.replace('"{""finish"":""satin""}"', '""');
+  const blankPreview = await h.preview(blankCsv);
+  assert.deepEqual(blankPreview.errors, []);
+  assert.equal(blankPreview.rows[0].item.customFields.finish, 'satin');
+  const blankApplied = await h.command('catalogue.apply', { csv: blankCsv, stateVersion: blankPreview.stateVersion });
+  assert.equal(blankApplied.items[0].customFields.finish, 'satin');
+  const clearCsv = typedCsv.replace('"{""finish"":""satin""}"', '"{}"');
+  const clearPreview = await h.preview(clearCsv);
+  assert.deepEqual(clearPreview.rows[0].clearedCustomFields, ['finish']);
+  assert.deepEqual(clearPreview.rows[0].item.customFields, {});
   await h.command('business.save',{name:'Synthetic Pier Wholesale',address:'1 Synthetic Pier Road',shipTo:{}});
   const packed=(await h.state()).packs.find(p=>p.orderId===order.id);
   const document=await h.command('print.generate',{kind:'packing-slip',sourceId:packed.id});
@@ -152,6 +162,16 @@ test('CAT-001: reviewed variants, references and exact multi-pack barcodes survi
   assert.ok(!JSON.stringify(audit).includes('"gloss"'));assert.ok(!JSON.stringify(audit).includes('"satin"'));
 
   const staffActor=(await(await h.request('/api/pier/state',{as:cookie})).json()).actor;
+  await h.command('role.set', { operatorId: staffActor.id, role: 'operator' });
+  const staffPreview = async csv => (await h.request('/api/pier/catalogue/preview', { method: 'POST', body: { csv }, as: cookie })).json();
+  const staffEdit = await staffPreview(blankCsv);
+  assert.deepEqual(staffEdit.errors, []);
+  assert.equal(staffEdit.rows[0].item.customFields, undefined);
+  const deniedEdit = await staffPreview(clearCsv);
+  assert.deepEqual(deniedEdit.rows, []);
+  assert.equal(deniedEdit.errors[0].code, 'FORBIDDEN');
+  await h.command('catalogue.apply', { csv: blankCsv, stateVersion: staffEdit.stateVersion }, { as: cookie });
+  assert.equal((await h.state()).items.find(row => row.id === blue.id).customFields.finish, 'gloss');
   await h.command('role.set',{operatorId:staffActor.id,role:'owner'});
   const staffRecord=(await h.state()).items.find(r=>r.id===blue.id);
   const recoveredPayload={ownerType:'item',recordId:blue.id,version:staffRecord.version,values:{finish:'synthetic-pier-revoked'}}, recoveryId=crypto.randomUUID();

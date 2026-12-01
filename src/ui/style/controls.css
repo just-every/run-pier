@@ -16,7 +16,7 @@
 .pier-app input, .pier-app select, .pier-app textarea { min-width: 0; max-width: 100%; font: inherit; }
 .pier-app input:not([type=checkbox]):not([type=radio]):not([type=file]), .pier-app select, .pier-app textarea { width: 100%; min-height: 38px; padding: 0 11px; border: 1px solid var(--app-line-strong); border-radius: var(--app-radius); background-color: var(--surface); color: var(--ink); font-size: 14.5px; transition: border-color .12s ease, box-shadow .12s ease; }
 .pier-app input:not([type=checkbox]):not([type=radio]):not([type=file]):hover, .pier-app select:hover, .pier-app textarea:hover { border-color: #b7c2d2; }
-.pier-app input:not([type=checkbox]):not([type=radio]):not([type=file]):focus-visible, .pier-app select:focus-visible, .pier-app textarea:focus-visible { outline: 0; border-color: var(--cobalt); box-shadow: 0 0 0 3px rgba(28, 80, 220, .16); }
+.pier-app input:not([type=checkbox]):not([type=radio]):not([type=file]):focus-visible, .pier-app select:focus-visible, .pier-app textarea:focus-visible { outline: 0; border-color: var(--app-focus, var(--cobalt)); box-shadow: 0 0 0 3px rgba(28, 80, 220, .16); }
 .pier-app input:disabled, .pier-app select:disabled, .pier-app textarea:disabled { background-color: var(--app-ground); color: var(--app-soft); }
 .pier-app textarea { min-height: 96px; padding: 9px 11px; resize: vertical; }
 .pier-app input::placeholder, .pier-app textarea::placeholder { color: #7d869a; opacity: 1; }

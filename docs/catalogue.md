@@ -10,7 +10,7 @@ Once an item is referenced by stock, counts, terms or documents, its base unit, 
 
 In Stock, open **Bulk import or edit catalogue CSV**. Upload a UTF-8 CSV with `sku,name,unit,packSize` columns. An exact existing SKU updates that item; a new SKU creates an item. Supported optional columns are `barcode,caseBarcode,variantFamily,category,imageUrl,weight,length,width,height,dimensionUnit,barcodes,references,archived,customFields`. Unrecognized columns, duplicate rows, collisions and invalid values are errors. Use at most 200 rows and 1 MiB per review.
 
-Omitted optional columns preserve existing values. Blank supplied metadata clears it. Dimensions require all three positive values and `dimensionUnit` equal to `in` or `cm`; all blank dimensions clear them. `archived` accepts `true` or `false`. `barcodes` and `references` are JSON arrays in quoted CSV cells, for example:
+Omitted optional columns preserve existing values. Blank metadata cells clear values except in the `customFields` column. Dimensions require all three positive values and `dimensionUnit` equal to `in` or `cm`. All blank dimensions clear them. `archived` accepts `true` or `false`. `barcodes` and `references` are JSON arrays in quoted CSV cells, for example:
 
 ```csv
 sku,name,unit,packSize,barcodes
@@ -25,7 +25,7 @@ The authenticated public doors are `POST /api/pier/catalogue/preview` with `{csv
 
 Open **Activity → Settings → Custom fields** as the current owner. Choose item, customer, supplier or order, then **Define a custom field**. Choose a stable key, label and type; choice fields take one option per line. Keys and types remain immutable. Select a record, edit its typed controls and save the current version. Blank inputs clear individual live values. The filter uses the same typed controls and returns every exact match, including false and zero.
 
-To create a new SKU and set its fields in one operation, define the fields first, then use **Stock → Bulk import or edit catalogue CSV**. Include a `customFields` column and open **Inspect proposed item** to review the exact typed values before approval. Open the saved item's **Catalogue details** to see its values. For an item created with **Add item**, set its values afterward in **Custom fields**. Use **Filter records** there to search by typed value.
+To create a new SKU and set its fields in one operation, define the fields first, then use **Stock → Bulk import or edit catalogue CSV**. Include a `customFields` column and open **Inspect proposed item** to review values and removals before approval. A blank or omitted cell retains the current values. A supplied object replaces the whole set, and `{}` clears it. Open the saved item's **Catalogue details** to see its values. For an item created with **Add item**, set its values afterward in **Custom fields**. Use **Filter records** there to search by typed value.
 
 **Download field records** exports the selected record type with current identities, versions and values. Edit the JSON values, select the file and inspect **Review field import** before approval. A file may contain 1 to 200 distinct records across the four supported types. Invalid types or changed records refuse the whole import; correct the file or download fresh versions and review again. No content is applied by uploading or reviewing it.
 

@@ -5,6 +5,7 @@
 .pier-app .facts-list { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 0; padding: 8px 0; }
 .pier-app .facts-list > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 14px; padding: 5px 18px; border-left: 0; margin-left: 0; }
 .pier-app .facts-list dd { margin: 0; }
+.pier-app .catalogue-fields { overflow-wrap: anywhere; white-space: pre-wrap; }
 .pier-app dt { color: var(--app-soft); font-size: 12.5px; line-height: 18px; }
 .pier-app dd { margin: 3px 0 0; overflow-wrap: break-word; }
 .pier-app .record { min-width: 0; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--app-line); scroll-margin-top: calc(var(--app-bar) + 12px); }

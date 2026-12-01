@@ -22,7 +22,7 @@ export function previewCatalogue(c: Context, csv: unknown) {
   requireRole(c, ['operator', 'buyer', 'warehouse']);
   const { header, rows } = inputs(csv), trial: Context = { ...c, s: structuredClone(c.s) };
   const errors: { line: number; code: string; message: string; details?: unknown }[] = [];
-  const resolved: { line: number; item: Row; affectedDocuments: {kind: string; id: string}[] }[] = [];
+  const resolved: { line: number; item: Row; affectedDocuments: {kind: string; id: string}[]; clearedCustomFields?: string[] }[] = [];
   const seen = new Set<string>();
   for (const [index, cells] of rows.entries()) {
     const line = index + 2;
@@ -34,9 +34,11 @@ export function previewCatalogue(c: Context, csv: unknown) {
       seen.add(skuKey);
       const old = trial.s.items.find(i => i.sku === p.sku.trim());
       if (old) Object.assign(p, { id: old.id, version: old.version });
+      if (typeof p.customFields === 'string' && !p.customFields.trim()) delete p.customFields;
       for (const field of ['barcodes', 'references', 'customFields']) if (field in p) {
         const object = field === 'customFields';
-        try { p[field] = JSON.parse(p[field] || (object ? '{}' : '[]')); }
+        if (object) requireRole(c, []);
+        try { p[field] = JSON.parse(p[field] || '[]'); }
         catch { fail('CATALOGUE_CSV', `${field} must be ${object ? 'a JSON object' : 'a JSON array'} in a quoted CSV cell.`); }
       }
       if (['length', 'width', 'height', 'dimensionUnit'].some(k => k in p)) {
@@ -48,8 +50,15 @@ export function previewCatalogue(c: Context, csv: unknown) {
       } else p.archived = old?.archived ?? false;
       // Omitted columns retain established barcode identities and metadata.
       if (old) for (const k of ['barcode', 'caseBarcode']) if (!(k in p)) p[k] = old[k];
+      const previousFields = old?.customFields ?? {};
       const item = catalogue(trial, 'item.save', p)!;
-      resolved.push({ line, item: structuredClone(item), affectedDocuments: old ? affected(c, old.id) : [] });
+      const clearedCustomFields = 'customFields' in p
+        ? Object.keys(previousFields).filter(key => previousFields[key] != null && item.customFields[key] == null)
+        : [];
+      resolved.push({
+        line, item: structuredClone(item), affectedDocuments: old ? affected(c, old.id) : [],
+        ...(clearedCustomFields.length ? { clearedCustomFields } : {}),
+      });
     } catch (e) {
       if (!(e instanceof Problem)) throw e;
       errors.push({ line, code: e.code, message: e.message, details: e.details });

@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { installation, basics, buy, receive } from "./harness.mjs";
 
-async function cutover(h, input) {
-  let batch = await h.command("import.stage", input);
+async function approveCutover(h, batch) {
   assert.deepEqual(batch.errors, []);
   for (const stage of ["mapped", "reconciled", "shadow", "frozen"])
     batch = await h.command("import.review", {
@@ -17,6 +16,54 @@ async function cutover(h, input) {
     version: batch.version,
   });
 }
+async function cutover(h, input) {
+  return approveCutover(h, await h.command("import.stage", input));
+}
+
+test("native exit revises explicitly cleared catalogue metadata", async () => {
+  const source = await installation();
+  let original, revised, item;
+  try {
+    const { item: stock, supplier } = await basics(source);
+    item = await source.command("item.save", {
+      ...stock, archived: true, category: "Clinic", imageUrl: "https://catalogue.example.test/gel.png",
+      dimensions: { length: "2", width: "3", height: "4", unit: "in" },
+      barcodes: [{ code: "CLINIC-METADATA", quantity: "1" }],
+      references: [{ partyId: supplier.id, code: "CLINIC-REF" }],
+    });
+    original = await (await source.request("/api/pier/native-export")).json();
+    await source.command("item.save", {
+      ...item, archived: false, category: null, imageUrl: null, dimensions: null, barcodes: [], references: [],
+    });
+    revised = await (await source.request("/api/pier/native-export")).json();
+  } finally {
+    await source.close();
+  }
+  const target = await installation();
+  try {
+    await cutover(target, original);
+    const before = (await target.state()).items.find(row => row.sku === item.sku);
+    assert.equal(before.archived, true);
+    assert.equal(before.references.length, 1);
+    let preview = await target.command("import.stage", revised);
+    assert.ok(preview.errors.some(error => error.code === "REVISION_REVIEW"));
+    preview = await target.command("import.revise", {
+      batchId: preview.id, version: preview.version,
+      decisions: [{ kind: "items", key: item.id, action: "replace" }],
+      reason: "Reconcile cleared catalogue metadata from the source",
+    });
+    await approveCutover(target, preview);
+    const after = (await target.state()).items.find(row => row.id === before.id);
+    assert.equal(after.archived, false);
+    assert.equal(after.category, null);
+    assert.equal(after.imageUrl, null);
+    assert.equal(after.dimensions, null);
+    assert.deepEqual(after.barcodes, []);
+    assert.deepEqual(after.references, []);
+  } finally {
+    await target.close();
+  }
+});
 function allocation(state) {
   return state.orders
     .flatMap((order) =>
