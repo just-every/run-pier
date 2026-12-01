@@ -5,7 +5,8 @@ export interface X12ShipTo { name: string; qualifier?: string; code?: string; ad
 export interface X12Line { lineNumber: string; quantity: string; unit: string; unitPrice?: string; identifiers: X12Identifier[]; status?: 'IA' | 'IB' | 'IR' | 'IQ'; ackQuantity?: string; reason?: string; arrivalDate?: string }
 interface Controls { senderId: string; receiverId: string; interchangeControl: string; groupControl: string; transactionControl: string }
 export interface Parsed850 extends Controls { poNumber: string; poDate: string; purposeCode: string; orderType: string; unmappedSegments: string[][]; arrivalDate?: string; shipTo?: X12ShipTo; lines: (X12Line & { unitPrice: string })[] }
-export interface Parsed997 extends Controls { sourceGroupControl: string; sourceTransactionControl?: string; sourceTransactionType?: string; acknowledgment: 'A' | 'E' | 'R'; errors: string[][] }
+export interface Parsed997 extends Controls { sourceFunctionalCode: string; sourceGroupControl: string; sourceTransactionControl?: string; sourceTransactionType?: string; acknowledgment: 'A' | 'E' | 'R'; errors: string[][] }
+export const outboundFunctionalGroups: Record<string, string> = { '997': 'FA', '855': 'PR', '856': 'SH', '810': 'IN' };
 export interface X12Input {
   senderId: string; receiverId: string; senderQualifier?: string; receiverQualifier?: string; usageIndicator?: 'T' | 'P';
   poNumber?: string; poDate?: string; groupControl?: string; transactionControl?: string;
@@ -121,7 +122,7 @@ export function parse997(raw: string): Parsed997 {
   if (codes.some(code => !['A','E','R','P','M','W','X'].includes(code))) fail('unsupported AK5 acknowledgement');
   if (![ak9[2],ak9[3],ak9[4]].every(v => /^\d+$/.test(v)) || Number(ak9[2]) !== 1 || Number(ak9[3]) > 1 || Number(ak9[4]) > Number(ak9[3])) fail('invalid AK9 counts');
   if (ak9[1] === 'A' && (ak9[3] !== '1' || ak9[4] !== '1')) fail('accepted AK9 must acknowledge one received and accepted transaction');
-  return {...controls, sourceGroupControl: digits(required(ak1[2], 'AK102'), 'AK102'), ...(ak2s[0] ? {sourceTransactionControl: required(ak2s[0][2], 'AK202'), sourceTransactionType: required(ak2s[0][1], 'AK201')} : {}), acknowledgment: codes.some(code => ['R','M','W','X'].includes(code)) ? 'R' : codes.some(code => code !== 'A') ? 'E' : 'A', errors: body.filter(row => ['AK3','AK4'].includes(row[0]) || (row[0] === 'AK5' && row.length > 2) || (row[0] === 'AK9' && row.length > 5))};
+  return {...controls, sourceFunctionalCode: required(ak1[1], 'AK101'), sourceGroupControl: digits(required(ak1[2], 'AK102'), 'AK102'), ...(ak2s[0] ? {sourceTransactionControl: required(ak2s[0][2], 'AK202'), sourceTransactionType: required(ak2s[0][1], 'AK201')} : {}), acknowledgment: codes.some(code => ['R','M','W','X'].includes(code)) ? 'R' : codes.some(code => code !== 'A') ? 'E' : 'A', errors: body.filter(row => ['AK3','AK4'].includes(row[0]) || (row[0] === 'AK5' && row.length > 2) || (row[0] === 'AK9' && row.length > 5))};
 }
 
 function checkedLine(line: X12Line, price: boolean): string[] {
@@ -202,7 +203,7 @@ export function buildX12(type: '997' | '855' | '856' | '810', input: X12Input, n
     emit('TDS',cents); emit('CTT',input.lines!.length);
   } else fail('unsupported outbound transaction');
   emit('SE',rows.length + 1,tc);
-  const functional = {'997':'FA','855':'PR','856':'SH','810':'IN'}[type];
+  const functional = outboundFunctionalGroups[type];
   const all = [ ['ISA','00','          ','00','          ',sq,sender.padEnd(15),rq,receiver.padEnd(15),day.slice(2),time,'U','00401',ic,'0',input.usageIndicator || 'T',':'], ['GS',functional,sender,receiver,day,time,gc,'X','004010'], ...rows, ['GE',1,gc], ['IEA',1,ic] ];
   return all.map(row => {
     const values = row.map(value => value === undefined ? '' : String(value));

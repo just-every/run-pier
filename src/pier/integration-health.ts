@@ -58,8 +58,9 @@ export async function integrationHealth(env: Bindings, state: State) {
   const configuredBy = (connection: Row | undefined) => connection ? { ...connection, approvedBy: connection.approvedBy ?? connection.consent?.actorId ?? connection.configuredBy ?? connection.updatedBy } : undefined;
   for (const partner of state.ediPartners) {
     const documents = state.ediDocuments.filter(row => row.partnerId === partner.id);
-    rows.push(await make(partner.id, `EDI ${partner.name}`, `X12 documents through the configured HTTP bridge; onward transport ${partner.transport}`, configuredBy(partner),
-      [...state.ediOrders.filter(row => row.partnerId === partner.id).map(row => effect(row, row.status === 'blocked' ? 'failed' : row.orderId ? 'resolved' : 'pending', [row.orderId], row.createdAt)), ...documents.map(row => effect(row, row.status === 'uncertain' ? 'uncertain' : ['unavailable','failed','rejected'].includes(row.status) ? 'failed' : row.direction === 'inbound' || row.status === 'sent' ? 'resolved' : 'pending', [row.ediOrderId, row.orderId, row.providerId], row.createdAt))], '#edi', partner.id, documents.map(row => row.sentAt).filter(Boolean).sort().at(-1) ?? null, Boolean(bridgeUrl(env))));
+    const lastBridgeSend = documents.filter(row => !row.externalSend).map(row => row.sentAt).filter(Boolean).sort().at(-1) ?? null;
+    rows.push(await make(partner.id, `EDI ${partner.name}`, `X12 document delivery and HTTP bridge activity · Onward transport ${partner.transport}`, configuredBy(partner),
+      [...state.ediOrders.filter(row => row.partnerId === partner.id).map(row => effect(row, row.status === 'blocked' ? 'failed' : row.orderId ? 'resolved' : 'pending', [row.orderId], row.createdAt)), ...documents.map(row => effect(row, row.status === 'uncertain' ? 'uncertain' : ['unavailable','failed','rejected'].includes(row.status) ? 'failed' : row.direction === 'inbound' || row.status === 'sent' ? 'resolved' : 'pending', [row.ediOrderId, row.orderId, row.providerId], row.createdAt))], '#edi', partner.id, lastBridgeSend, Boolean(bridgeUrl(env))));
   }
   const itemAi = state.aiSettings.find(row => row.id === 'pier-item-ai');
   const itemRequests = state.proposals.filter(row => row.kind === 'item-review' && row.ai);

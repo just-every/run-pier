@@ -10,10 +10,27 @@ function outbound(c: Context, p: any): Row {
   return doc;
 }
 export function deliveryCommand(c: Context, type: string, p: any): Row {
+  if (type === 'edi.send.record') {
+    requireRole(c, []);
+    const doc = outbound(c, p);
+    if (!['855','856'].includes(doc.kind) || !['prepared','unavailable'].includes(doc.status) || doc.attempted)
+      fail('EDI_EXTERNAL_SEND', 'Choose an unsent 855 or 856 with no unresolved bridge attempt.');
+    const sentAt = timestamp(p.sentAt, 'the actual transmission time');
+    if (Date.parse(sentAt) > Date.parse(c.now) || Date.parse(sentAt) < Date.parse(doc.createdAt))
+      fail('EDI_EXTERNAL_SEND', 'The transmission time must fall between preparation and now.');
+    const receiptReference = text(p.receiptReference, 'Transmission receipt reference');
+    doc.externalSend = { receiptReference, actorId: c.actor.id, recordedAt: c.now, commandId: c.commandId };
+    doc.status = 'sent';
+    doc.sentAt = sentAt;
+    doc.onTime = doc.deadline ? Date.parse(sentAt) <= Date.parse(doc.deadline) : null;
+    doc.problem = null;
+    doc.version++;
+    return doc;
+  }
   const doc = outbound(c, p);
   requireRole(c, doc.kind === '997' && type !== 'edi.send.reconcile' ? ['operator'] : []);
   if (type === 'edi.send.unavailable') {
-    if (!doc.attempted) { doc.status = 'unavailable'; doc.problem = ediUnavailable; doc.version++; }
+    if (!doc.attempted && doc.status !== 'sent') { doc.status = 'unavailable'; doc.problem = ediUnavailable; doc.version++; }
     return doc;
   }
   if (type === 'edi.send.begin') {

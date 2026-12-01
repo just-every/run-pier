@@ -1,6 +1,6 @@
 import { decimal, fail, fresh, get, id, item, row, type Context, type Row } from '../model';
 import { orders } from '../orders';
-import { parse850, parse997 } from './x12';
+import { outboundFunctionalGroups, parse850, parse997 } from './x12';
 import { addMinutes, document, exactPrice, exactProduct } from './records';
 
 function mapped(c: Context, partner: Row, source: any) {
@@ -68,7 +68,11 @@ export function receive997(c: Context, p: any): Row {
   if (ack.senderId !== partner.receiverId || ack.receiverId !== partner.senderId) fail('EDI_PARTNER_IDS', 'The acknowledgment sender and receiver do not match the retailer.');
   const old = c.s.ediDocuments.find(d => d.partnerId === partner.id && d.direction === 'inbound' && d.kind === '997' && d.groupControl === ack.groupControl && d.transactionControl === ack.transactionControl && d.interchangeControl === ack.interchangeControl);
   if (old) { if (old.x12 !== p.x12) fail('EDI_DUPLICATE_CONTROL', 'This acknowledgment control identity has conflicting contents.'); return old; }
-  const matches = c.s.ediDocuments.filter(d => d.partnerId === partner.id && d.direction === 'outbound' && Number(d.groupControl) === Number(ack.sourceGroupControl) && (!ack.sourceTransactionControl || Number(d.transactionControl) === Number(ack.sourceTransactionControl)));
+  const matches = c.s.ediDocuments.filter(d =>
+    d.partnerId === partner.id && d.direction === 'outbound' &&
+    outboundFunctionalGroups[d.kind] === ack.sourceFunctionalCode &&
+    Number(d.groupControl) === Number(ack.sourceGroupControl) &&
+    (!ack.sourceTransactionControl || d.kind === ack.sourceTransactionType && Number(d.transactionControl) === Number(ack.sourceTransactionControl)));
   const evidence = row(c, 'ediDocuments', { ...ack, partnerId: partner.id, kind: '997', direction: 'inbound', x12: p.x12, status: matches.length === 1 ? 'received' : 'unmatched', receivedAt: c.now, receivedBy: c.actor.id, commandId: c.commandId, sourceDocumentId: matches.length === 1 ? matches[0].id : null });
   if (matches.length === 1) {
     const doc = matches[0];
