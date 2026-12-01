@@ -325,8 +325,16 @@ try {
   const workflowPreview = await running.cmd('workflow.preview', { ruleId: workflow.id, version: workflow.version });
   workflow = await running.cmd('workflow.enable', { ruleId: workflow.id, version: workflow.version, previewHash: workflowPreview.previewHash });
   await running.cmd('workflow.enqueue', { ruleId: workflow.id });
-  const savedReport = await running.cmd('report.save', { name: 'Portable valuation', parameters: { warehouse: 'Main' } });
-  await running.cmd('report.run', { reportId: savedReport.id, version: savedReport.version });
+  const savedReport = await running.cmd('report.save', {
+    name: 'Portable inventory aging', parameters: { warehouse: 'Main', itemId: item.id, agingCutoffs: '1,30,360' },
+  });
+  const reportSnapshot = await running.cmd('report.run', { reportId: savedReport.id, version: savedReport.version });
+  const reportCsvPath = `/api/pier/report-snapshots/${reportSnapshot.id}.csv`;
+  const sourceReport = await running.request(reportCsvPath);
+  assert.equal(sourceReport.status, 200);
+  const sourceReportCsv = await sourceReport.text();
+  assert.match(sourceReportCsv, /"inventory-aging"/);
+  assert.match(sourceReportCsv, /"1,30,360"/);
   await running.cmd('print.delivery.configure', { version: 0, provider: 'resend', verificationKey: 'synthetic-pier-7', consent: true });
   const original = documentOriginal([['synthetic-pier-1'], ['Private portable source original']]);
   await running.cmd('document.upload', { name: 'source.pdf', mimeType: 'application/pdf', base64: original.toString('base64') });
@@ -440,6 +448,10 @@ try {
     401,
     "restored operator evidence does not restore the source native session",
   );
+  assert.equal((await running.request(reportCsvPath, 'GET', undefined, oldSession)).status, 401);
+  const restoredReport = await running.request(reportCsvPath);
+  assert.equal(restoredReport.status, 200);
+  assert.equal(await restoredReport.text(), sourceReportCsv, 'archive restores the exact saved inventory aging CSV');
   const after = await (await running.request("/api/pier/export")).json();
   assert.deepEqual(
     after.importJournal,
