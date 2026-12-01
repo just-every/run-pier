@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { ink } from '../base/theme-frame'
+import branding from '../branding.json'
 import { usePier } from './api'
 import { RecoveryReview } from './recovery-review'
 import { Stock } from './stock'
@@ -24,6 +26,11 @@ import './style'
 // Nothing saved (null) opens on the warehouse that needs attention; '' is a saved choice of All.
 const savedWarehouse = () => { try { return localStorage.getItem('pier.warehouse') } catch { return null } }
 
+const appBrand = /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? {
+  '--app-accent': branding.primaryColor,
+  '--app-accent-text': ink(branding.primaryColor),
+} as CSSProperties : undefined
+
 export function PierApp() {
   const [tab, setTab] = useState('sales'), [historyItem, setHistoryItem] = useState(''), [documentId, setDocumentId] = useState(''), [sessionError, setSessionError] = useState(''), [warehouse, setWarehouseState] = useState<string | null>(null), [picked, setPicked] = useState(false)
   const { state, run, refresh, error, details, notice, busy, recoverable, recover, dismiss } = usePier()
@@ -38,7 +45,7 @@ export function PierApp() {
     catch { setSessionError('Sign out could not be confirmed. Reload or sign in again.') }
   }
   const known = !warehouse || (state && !state.locations?.some((row: any) => row.warehouse === warehouse)) ? '' : warehouse
-  return <div className="pier-app"><TopBar state={state} warehouse={known} setWarehouse={setWarehouse} signOut={() => void signOut()} /><div className="app-body"><Rail tab={tab} state={state} warehouse={known} /><main className="app-main" data-view={state?.customerScoped ? 'customers' : tab} aria-busy={busy}>
+  return <div className="pier-app" style={appBrand}><TopBar state={state} warehouse={known} setWarehouse={setWarehouse} signOut={() => void signOut()} /><div className="app-body"><Rail tab={tab} state={state} warehouse={known} /><main className="app-main" data-view={state?.customerScoped ? 'customers' : tab} aria-busy={busy}>
     {error && <section className="error" role="alert"><strong>Action needs attention</strong><p>{error}</p>{details !== null && <p>Reload the current records and review this action before trying again.</p>}{(recoverable || !state) && <><button onClick={() => void refresh().catch(() => {})}>Reload current records</button><a href="/signin?returnTo=%2Fapp">Sign in again</a></>}</section>}
     {sessionError && <p className="error" role="alert">{sessionError} <a href="/signin?returnTo=%2Fapp">Sign in</a></p>}
     {notice && <p className="notice" role="status">{notice}</p>}

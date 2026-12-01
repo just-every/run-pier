@@ -75,6 +75,9 @@ test('CAT-001: reviewed variants, references and exact multi-pack barcodes survi
   assert.deepEqual(saved.references, blue.references);
   assert.deepEqual(saved.barcodes, blue.barcodes);
   assert.equal(saved.weight, '0.75');
+  assert.equal(saved.category, 'Drinkware', 'category survives an edit that omits it');
+  const native = await (await h.request('/api/pier/native-export')).json();
+  assert.match(native.files.find(file => file.kind === 'items').csv, /""category"":""Drinkware""/);
   assert.equal(exported.items.find(i => i.id === white.id).imageUrl, 'https://catalogue.example.test/white-mug.jpg');
   assert.equal(exported.shipments.find(s => s.orderId === order.id).lines[0].quantity, '4.5');
   // One typed-field journey crosses all existing owner kinds and public doors.

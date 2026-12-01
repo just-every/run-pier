@@ -183,6 +183,12 @@ export function nativeExport(s: State) {
       (p) => p.status === "transit" && decimal(p.quantity) > 0n,
     ),
     costs: s.receipts,
+    omissions: [
+      "CSV restores the supported definitions, quantities and current bin allocations with new record identities. It does not restore the history of reservations, movements, shipments, returns or receipts.",
+      "Transit positions and receipt cost evidence are provided separately for reconciliation. CSV opening costs are zero and do not restore valuation or cost layers.",
+      "Bin barcodes and picking zones, party email addresses, supplier terms, sales prices and ship-to addresses, purchase destinations and original FX, channel holds and routing policies are outside the CSV shape.",
+      "Business details, document templates and PDFs, financial records, trace and kit definitions, audit, automation and connection history require the complete installation archive. Reapply checkout branding through setup.",
+    ],
     historyExport: "/api/pier/export",
   };
 }

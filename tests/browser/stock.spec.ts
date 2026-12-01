@@ -51,7 +51,7 @@ test('STOCK-001: stock totals, empty items and warehouse filters with connector 
     await capture('stock-holds-unassigned')
     await expect(page.locator('.stock-table').getByRole('row').filter({ hasText: 'Unstocked steel washer' })).toContainText('No positions')
     for (const search of ['BOLT', '10001', 'Brass bolt']) {
-      await page.getByRole('textbox', { name: 'Search product, barcode or SKU', exact: true }).fill(search)
+      await page.getByRole('textbox', { name: 'Search product, barcode, SKU or category', exact: true }).fill(search)
       await expect(page.locator('.stock-table').getByRole('row').filter({ hasText: 'Brass bolt' })).toHaveCount(state.stockPositions.filter((p: any) => p.itemId === item.id).length)
       await expect(page.locator('.stock-table').getByRole('row').filter({ hasText: 'Unstocked steel washer' })).toHaveCount(0)
     }

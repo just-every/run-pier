@@ -10,14 +10,14 @@ Start from nothing with one line (without Node: `curl -fsSL https://runeditrun.c
 npx -y @runeditrun/rer dev just-every/run-pier
 ```
 
-Inside the checkout, `rer install` installs the pinned dependency set. `rer setup` prepares the local application and declared D1 migrations. `rer dev` serves the actual local Worker and persistent D1 with Base's native development identity; open its local URL on this computer and finish the owner claim at `/setup`. The shared Base Lobby owns `/`, and Pier opens at `/app`. Keep the printed local open URL private. Stop the server with `rer dev --stop`.
+From a Git checkout or headless shell, use the [pinned checkout startup](RUN-LOCALLY.md#from-a-git-checkout). `rer install` installs the pinned dependency set. `rer setup` builds, migrates and claims the first owner. `rer dev` serves the local Worker and persistent D1 with Base's native development identity. Open the private sign-in URL on the machine running Pier. The Base Lobby is at `/`, and the warehouse workspace is at `/app`. Stop the server with `rer dev --stop`.
 
 Node 22.20.0 and pnpm 10.12.4 are pinned. Local setup does not require Cloudflare credentials, an external identity issuer, an email provider, an embedded model or a supplier account. No business fixture is created for the operator. Local sign-in is one click: open the private `RER_OPEN` link `rer dev` prints. Authentication mail is suppressed on this computer. Business mail requires an explicitly configured production provider; without it, the record says “Email is not available yet.”
 
 ## Commands and their boundaries
 
 - `rer build` produces the production Worker and assets with local development identity excluded.
-- `rer verify` invokes the adapter's declared local verification hook. That hook runs typecheck, the production build, the focused Worker/D1 API suite, email-link checks and `tests/portable.mjs` fresh-install archive restore. It is a local verification command; its result must be reported from an actual run.
+- `rer verify` invokes the adapter's declared local verification hook. `verify:app` in [package.json](package.json) lists the production build, typecheck, Worker/D1 API and site suites, email-link, fresh-install archive restore and selected Playwright journeys. Report the result from an actual run. For faster feedback, follow the [focused checkout checks](RUN-LOCALLY.md#verify-a-change).
 - `rer check` inspects this checkout's declared operation contract and source selections. `rer describe` reports supported commands, flags and effects. Use both before relying on a command's state effects.
 - `rer export --output exports/pier.rer` and `rer import --input exports/pier.rer --yes` handle the complete installation archive. This archive is distinct from Pier's native CSV import workflow documented in [IMPORT.md](IMPORT.md).
 - Native CSV import accepts the six established kinds and optional `reservations.csv`. Include that file to retain exact reviewed open-order allocations by bin and explicit zero backorders; omit it to use the six-kind import's normal hard-reservation allocation.

@@ -14,7 +14,7 @@ Git is required; rer brings Node and pnpm. Already have Node 22 or later? `npx -
 
 If the installer prints a line that puts `rer` on your PATH, run that line too. To start it again later, run the same line from the same folder, or `cd run-pier && rer dev`. Keep the printed link private: it carries this computer's development sign-in key.
 
-The first time you open it, Pier asks you to finish setup at `/setup`. Check the name and email shown, tick **I confirm this owner account is ready to use.** and choose **Finish setup**. Pier then opens at `/app`. The page at `/` is the installation's front door, with **Sign in** for everyone you invite.
+The local setup command claims your owner account. The private open link signs you in and opens Pier at `/app`. If you land on `/setup` with a confirmation form, check the name and email shown, tick **I confirm this owner account is ready to use.** and choose **Finish setup**. The page at `/` is the installation's front door, with **Sign in** for everyone you invite.
 
 Stop Pier with `rer dev --stop`. Your records stay on this computer and are there the next time you run `rer dev`.
 

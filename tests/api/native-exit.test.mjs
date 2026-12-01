@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { installation, basics, buy, receive } from "./harness.mjs";
 
 async function cutover(h, input) {
-  let batch = await h.command("import.stage", input);
+  return commitReviewed(h, await h.command("import.stage", input));
+}
+
+async function commitReviewed(h, batch) {
   assert.deepEqual(batch.errors, []);
   for (const stage of ["mapped", "reconciled", "shadow", "frozen"])
     batch = await h.command("import.review", {
@@ -17,6 +20,60 @@ async function cutover(h, input) {
     version: batch.version,
   });
 }
+
+test("reviewed native snapshot revisions clear catalogue metadata", async (t) => {
+  const source = await installation();
+  t.after(() => source.close());
+  const target = await installation();
+  t.after(() => target.close());
+  const exportSource = async () => (await source.request("/api/pier/native-export")).json();
+  let item = await source.command("item.save", {
+    sku: "REVISION-SKU",
+    name: "Revision item",
+    unit: "each",
+    packSize: "6",
+    category: "Seasonal",
+    caseBarcode: "REVISION-CASE",
+    archived: true,
+    barcodes: [{ code: "REVISION-INNER", quantity: "3" }],
+  });
+  const original = await exportSource();
+  assert.match(original.omissions.join(" "), /routing policies/);
+  assert.match(original.omissions.join(" "), /document templates and PDFs/);
+  assert.deepEqual((await target.state()).items, []);
+  await cutover(target, original);
+  assert.equal((await target.state()).items[0].category, "Seasonal");
+
+  async function revise(snapshot) {
+    let revision = await target.command("import.stage", snapshot);
+    assert.deepEqual(revision.errors.map(error => error.code), ["REVISION_REVIEW"]);
+    assert.equal((await target.state()).items[0].category, "Seasonal");
+    revision = await target.command("import.revise", {
+      batchId: revision.id,
+      version: revision.version,
+      decisions: [{ kind: "items", key: item.id, action: "replace" }],
+      reason: "Confirm the change to the item at cutover",
+    });
+    await commitReviewed(target, revision);
+  }
+  const legacy = structuredClone(original);
+  legacy.files.find(file => file.kind === "items").csv =
+    `key,sku,name,barcode,unit,packSize\n${item.id},REVISION-SKU,Renamed item,,each,6\n`;
+  await revise(legacy);
+  const [renamed] = (await target.state()).items;
+  assert.equal(renamed.name, "Renamed item");
+  assert.equal(renamed.category, "Seasonal");
+  assert.equal(renamed.caseBarcode, "REVISION-CASE");
+  assert.equal(renamed.archived, true);
+
+  item = await source.command("item.save", { ...item, category: null, caseBarcode: null, archived: false, barcodes: [] });
+  await revise(await exportSource());
+  const [restored] = (await target.state()).items;
+  assert.equal(restored.category, null);
+  assert.equal(restored.caseBarcode, null);
+  assert.equal(restored.archived, false);
+  assert.deepEqual(restored.barcodes, []);
+});
 function allocation(state) {
   return state.orders
     .flatMap((order) =>
