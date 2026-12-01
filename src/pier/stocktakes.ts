@@ -1,6 +1,6 @@
 import { tracePositions, policyFor } from './trace-core';
-import { CENT } from './money';
-import { decimal, format, fresh, get, row, text, fail, requireRole, move, positions, type Context, type Row, type State } from './model';
+import { CENT, toCents } from './money';
+import { SCALE, decimal, format, fresh, get, row, text, fail, requireRole, move, positions, type Context, type Row, type State } from './model';
 import { sha256, canonicalJson } from '../modules/import-kit/src/provenance/identity';
 import { binMatches, itemScan } from './floor/codes';
 import { valuationLedger, takeLayers } from './valuation-ledger';
@@ -27,17 +27,20 @@ export function stocktakeView(c: Context, take: Row) {
       const quantity = actual?.quantity ?? (rule === 'zero' ? '0' : expected);
       const delta = decimal(quantity) - decimal(expected);
       const removed = delta < 0n ? takeLayers((original?.layers ?? []).map((l: any) => ({ ...l, quantity: BigInt(l.quantity), value: l.value === null ? null : BigInt(l.value) })), -delta) : [];
-      const valueCents = delta === 0n ? '0' : delta > 0n || removed.some(l => l.value === null) ? null : (-removed.reduce((n, l) => n + (l.value ?? 0n), 0n) / CENT).toString();
+      const gainCost = delta > 0n && !bin.stale ? bin.gainCosts?.[k] : undefined;
+      const value = delta > 0n
+        ? gainCost ? toCents(delta * decimal(gainCost.unitCost)) : null
+        : removed.some(l => l.value === null) ? null : -removed.reduce((n, l) => n + (l.value ?? 0n), 0n);
+      const valueCents = value === null ? null : (value / CENT).toString();
       const absolute = delta < 0n ? -delta : delta;
-      const value = valueCents === null ? null : BigInt(valueCents) < 0n ? -BigInt(valueCents) : BigInt(valueCents);
-      const above = absolute > decimal(take.quantityThreshold) || (delta !== 0n && value === null) || (value !== null && value * 10000n > decimal(take.valueThreshold));
+      const above = absolute > decimal(take.quantityThreshold) || value === null || (value < 0n ? -value : value) > decimal(take.valueThreshold) * SCALE;
       const prior = bin.history.at(-2)?.observations?.find((l: any) => key(l) === k);
       return { locationId: bin.locationId, zone: bin.zone, itemId: original?.itemId ?? actual.itemId, identityId: original?.identityId ?? actual?.identityId ?? null, status: original?.status ?? actual.status,
-        expected, quantity, delta: format(delta), valueCents, counted: !!actual,
+        expected, quantity, delta: format(delta), valueCents, counted: !!actual, ...(gainCost ? { gainCost } : {}),
         recountRequired: above && (!actual || !prior || prior.quantity !== actual.quantity) };
     });
   });
-  if (c.actor.role !== 'owner') return { ...take, result: undefined, bins: bins.map((b: any) => ({ ...b, snapshot: b.snapshot.map((l: any) => ({ itemId: l.itemId, identityId: l.identityId, status: l.status })), history: b.history.map((h: any) => ({ ...h, frontier: undefined })) })), preview: [] };
+  if (c.actor.role !== 'owner') return { ...take, result: undefined, bins: bins.map((b: any) => ({ ...b, gainCosts: undefined, snapshot: b.snapshot.map((l: any) => ({ itemId: l.itemId, identityId: l.identityId, status: l.status })), history: b.history.map((h: any) => ({ ...h, frontier: undefined })) })), preview: [] };
   return { ...take, bins, preview };
 }
 
@@ -86,6 +89,7 @@ export function stocktakes(c: Context, type: string, p: any): Row | undefined {
     if (frontier(c.s, bin.locationId) !== bin.frontier) {
       // A fresh physical submission captures a new frontier; old attempts stay retained.
       bin.snapshot = capture(c, bin.locationId); bin.frontier = frontier(c.s, bin.locationId); bin.history = [...bin.history, { at: c.now, stale: true }];
+      delete bin.gainCosts;
     }
     const seen = new Set();
     const observations = p.lines.map((l: any) => {
@@ -99,8 +103,27 @@ export function stocktakes(c: Context, type: string, p: any): Row | undefined {
       if (seen.has(key(result))) fail('COUNT_LINE', 'Count each item and status once per bin.'); seen.add(key(result));
       return result;
     });
+    if (bin.gainCosts) {
+      // Keep an owner's cost through a matching recount of the same gain.
+      bin.gainCosts = Object.fromEntries(observations.flatMap(observation => {
+        const position = key(observation), cost = bin.gainCosts[position];
+        return cost?.quantity === observation.quantity ? [[position, cost]] : [];
+      }));
+    }
     bin.observations = observations;
     bin.history.push({ at: c.now, actorId: c.actor.id, frontier: bin.frontier, observations: structuredClone(observations), reason: text(p.reason) });
+  } else if (type === 'stocktake.valueGain') {
+    requireRole(c, ['owner']);
+    const bin = take.bins.find((b: any) => b.locationId === p.locationId);
+    if (!bin) fail('STOCKTAKE_SCOPE', 'Choose a bin in this stocktake.');
+    if (frontier(c.s, bin.locationId) !== bin.frontier) fail('COUNT_FRONTIER', 'Stock moved after capture. Physically recount the bin before valuing the gain.');
+    const position = key(p);
+    const actual = bin.observations?.find((l: any) => key(l) === position);
+    const original = bin.snapshot.find((l: any) => key(l) === position);
+    if (!actual || decimal(actual.quantity) <= decimal(original?.expected ?? '0')) fail('COUNT_GAIN', 'Choose a counted position with a stock gain.');
+    bin.gainCosts ??= {};
+    bin.gainCosts[position] = { quantity: actual.quantity, unitCost: format(decimal(p.unitCost)), currency: 'USD',
+      reference: text(p.reference, 'Cost source'), reviewedBy: c.actor.id, reviewedAt: c.now };
   } else if (type === 'stocktake.cancel') {
     requireRole(c, ['owner']); take.status = 'cancelled'; take.closedAt = c.now; take.closedBy = c.actor.id; take.closeReason = text(p.reason);
   } else if (type === 'stocktake.approve') {

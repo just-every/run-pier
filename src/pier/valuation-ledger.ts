@@ -83,6 +83,7 @@ export function valuationLedger(s: State, end: string) {
   const returnedIdentities = new Map<string,bigint>();
   const returnedLayers = new Map<string,Layer[]>();
   const shipments = new Map(s.shipments.map(row => [row.id, row]));
+  const stocktakes = new Map(s.stocktakes.map(row => [row.id, row]));
   const transfers = new Set(s.transfers.map(row => row.id));
   const returns = new Map(s.returns.map(row => [row.id, row]));
   const receiptLines = new Map<string, any>();
@@ -202,10 +203,12 @@ export function valuationLedger(s: State, end: string) {
         const opening = batch?.costEvidence?.find((entry: any) => sourceKey ? entry.sourceKey === sourceKey : entry.itemId === m.itemId && entry.locationId === m.locationId);
         const original = m.reversalId ? receiptLines.get(m.reversalId) : null;
         const originalValue = original ? receiptValue(original) : null;
+        const gainCost = stocktakes.get(m.documentId)?.result?.find((line: any) => line.movementId === m.id)?.gainCost;
         const value = original ? originalValue === null ? null : share(originalValue, q, decimal(original.quantity))
-          : opening ? openingValue(q, opening, batch) : null;
+          : opening ? openingValue(q, opening, batch) : gainCost ? toCents(q * decimal(gainCost.unitCost)) : null;
         const traces=(s.traceEvents??[]).filter(e=>e.movementId===m.id&&BigInt(e.quantity)>0n);
-        layers = traces.length ? traces.map(e=>({quantity:BigInt(e.quantity),value:null,sourceId:m.id,receivedAt:m.createdAt,traceId:e.identityId})) : [{ quantity: q, value, sourceId: m.id, receivedAt: m.createdAt }];
+        const traceValues = gainCost && value !== null ? allocate(value, traces.map(e => BigInt(e.quantity))) : [];
+        layers = traces.length ? traces.map((e, index)=>({quantity:BigInt(e.quantity),value:traceValues[index] ?? null,sourceId:m.id,receivedAt:m.createdAt,traceId:e.identityId})) : [{ quantity: q, value, sourceId: m.id, receivedAt: m.createdAt }];
         record(m.importId ? 'openings' : 'adjustments', layers);
       }
       p.layers.push(...layers);

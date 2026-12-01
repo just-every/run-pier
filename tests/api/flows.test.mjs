@@ -1306,6 +1306,83 @@ test("Pier public Worker and D1 wholesale journey", async (t) => {
   );
 });
 
+test('owners value stocktake gains before approval and later shipments consume the reviewed cost', async t => {
+  const h = await installation(); t.after(() => h.close());
+  const { item, source, customer } = await basics(h);
+  const { actor } = await h.state();
+  let take = await h.command('stocktake.start', { warehouse: source.warehouse, frozen: true, quantityThreshold: '5', valueThreshold: '6.19', reason: 'Year-end found stock' });
+  const current = () => ({ stocktakeId: take.id, version: take.version });
+  take = await h.command('stocktake.zone', { ...current(), zone: 'Unzoned', uncounted: 'unchanged', assignedTo: actor.id });
+  const record = quantity => h.command('stocktake.record', { ...current(), locationId: source.id, binCode: source.name, lines: [{ itemCode: item.barcode, status: 'sellable', quantity }], reason: 'Physical shelf count' });
+  const cost = () => ({ ...current(), locationId: source.id, itemId: item.id, status: 'sellable', unitCost: '2.475', reference: 'Reviewed supplier invoice G-1' });
+  await h.command('stocktake.valueGain', cost(), { error: 'COUNT_GAIN' });
+  take = await record('2.5');
+  assert.equal(take.preview[0].valueCents, null);
+  assert.equal(take.preview[0].recountRequired, true);
+
+  const entered = await fetch(`${h.origin}/auth/dev/enter?as=member`, { redirect: 'manual', headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(entered.status, 303);
+  const as = entered.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const member = await (await h.request('/auth/session', { as })).json();
+  await h.command('role.set', { operatorId: member.operator.id, role: 'warehouse' });
+  await h.command('stocktake.valueGain', cost(), { as, error: 'FORBIDDEN' });
+  await h.command('stocktake.valueGain', { ...cost(), unitCost: '-1' }, { error: 'DECIMAL' });
+  await h.command('stocktake.valueGain', { ...cost(), reference: ' ' }, { error: 'INPUT' });
+  take = await h.command('stocktake.valueGain', { ...cost(), unitCost: '3.5' });
+  await h.command('stocktake.approve', current(), { error: 'COUNT_RECOUNT' });
+  take = await record('2.5');
+  assert.equal(take.preview[0].valueCents, '875');
+  assert.equal(take.preview[0].recountRequired, false, 'a matching recount retains the documented cost');
+  take = await record('3');
+  assert.equal(take.preview[0].valueCents, null, 'a changed physical quantity invalidates the earlier cost review');
+  take = await record('2.5');
+  assert.equal(take.preview[0].gainCost, undefined);
+  const beforeCost = current();
+  take = await h.command('stocktake.valueGain', cost());
+  await h.command('stocktake.approve', beforeCost, { error: 'STALE' });
+
+  const state = await h.state();
+  const [preview] = state.stocktakes.find(row => row.id === take.id).preview;
+  assert.equal(preview.delta, '2.5');
+  assert.equal(preview.gainCost.unitCost, '2.475');
+  assert.equal(preview.gainCost.currency, 'USD');
+  assert.equal(preview.gainCost.reference, 'Reviewed supplier invoice G-1');
+  assert.equal(preview.gainCost.reviewedBy, actor.id);
+  assert.equal(preview.valueCents, '619');
+  assert.equal(preview.recountRequired, false, 'equality with the USD threshold is within review limits');
+  assert.equal(state.movements.length, 0, 'review alone does not post stock');
+
+  const approval = current(), commandId = randomUUID();
+  const approved = await h.command('stocktake.approve', approval, { commandId });
+  assert.deepEqual(await h.command('stocktake.approve', approval, { commandId }), approved);
+  const { movements } = await h.invariant();
+  assert.equal(movements.length, 1);
+  const [movement] = movements;
+  assert.equal(movement.documentId, take.id);
+  assert.equal(movement.quantity, '2500000');
+  assert.deepEqual(approved.result, [{ ...preview, movementId: movement.id }]);
+  const exported = await h.request('/api/pier/export');
+  assert.equal(exported.status, 200);
+  assert.deepEqual((await exported.json()).stocktakes.find(row => row.id === take.id).result, approved.result);
+
+  const report = async () => {
+    const response = await h.request('/api/pier/reports');
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  let { valuation } = await report();
+  assert.equal(valuation.total, '6.190000000000');
+  assert.equal(valuation.reconciliation.adjustments, valuation.total);
+  assert.equal(valuation.rows[0].layers[0].sourceId, movement.id);
+
+  const order = await h.command('order.create', { customerId: customer.id, lines: [{ itemId: item.id, quantity: '1', price: '10' }] });
+  const shipment = await h.command('dispatch.create', { orderId: order.id, shipmentReference: 'Found stock shipment', lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+  const after = await report();
+  assert.equal(after.margin.rows.find(row => row.shipmentId === shipment.id).cost, '2.480000000000');
+  assert.equal(after.valuation.total, '3.710000000000');
+  assert.equal(after.valuation.reconciliation.difference, '0.000000000000');
+});
+
 test('warehouse stocktakes freeze only their scope, retain blind counts and zone decisions, require recounts and reject stale live approval', async t => {
   const h = await installation(); t.after(() => h.close());
   const b = await basics(h), bins = [];
