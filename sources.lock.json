@@ -5471,7 +5471,7 @@
       "executable": false
     },
     "tests/browser/catalogue.spec.ts": {
-      "sha256": "43bf624b32f34a69365f0f3e2dde6a9d6759450c3e10ce53b9ea52e9ee085ed2",
+      "sha256": "5bb84dd306f7bd5d11d06b09e954241c0137381559cae4162f1fac873ab7229c",
       "executable": false
     },
     "tests/browser/channel-publication.spec.ts": {
