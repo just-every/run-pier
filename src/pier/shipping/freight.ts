@@ -1,6 +1,7 @@
 import { decimal, fail, format, fresh, get, requireRole, SCALE, text, type Context, type Row } from '../model';
 import { packing } from '../floor/packing';
-import { freightAccessorials, freightClasses, freightTerms, type Pallet, type PalletFreight } from './freight-model';
+import { retainFreightBillOfLading } from './freight-bol';
+import { freightAccessorials, freightClasses, freightTerms, type Pallet, type PalletFreight, type PalletManifest } from './freight-model';
 
 function measured(value: unknown) {
   if (typeof value !== 'string' || !/^\d{1,5}(\.\d{1,2})?$/.test(value.trim()) || Number(value) <= 0)
@@ -8,7 +9,7 @@ function measured(value: unknown) {
   return format(decimal(value.trim(), true));
 }
 
-function manifest(pack: Row, input: any) {
+function manifest(pack: Row, input: any): PalletManifest {
   if (!Array.isArray(input) || !input.length || input.length > pack.cartons.length)
     return fail('PALLET_CARTONS', 'Enter at least one pallet and assign each carton to one pallet.');
   const cartonWeights = new Map<number, bigint>(pack.cartons.map((carton: Row) => [carton.number, decimal(carton.weight)]));
@@ -32,8 +33,8 @@ function manifest(pack: Row, input: any) {
   return { pallets, grossWeight: format(gross), cartonWeight: format(net) };
 }
 
-export function freightCommand(c: Context, type: string, p: any): Row {
-  requireRole(c, ['warehouse']);
+export async function freightCommand(c: Context, type: string, p: any): Promise<Row> {
+  requireRole(c, type === 'shipping.freight.save' ? [] : ['warehouse']);
   const pack = get(c.s, 'packs', p.packId);
   const freight = pack.palletFreight as PalletFreight | undefined;
   if (type === 'shipping.freight.pickup' && freight?.pickedUpAt && pack.shipmentId) return pack;
@@ -52,6 +53,13 @@ export function freightCommand(c: Context, type: string, p: any): Row {
 
   if (c.s.shippingJobs.some(job => job.packId === pack.id))
     fail('SHIPPING_EXISTS', 'This pack already has parcel shipping records.');
+  if (pack.privacyErasedAt) fail('FREIGHT_STATE', 'This freight record was erased.');
+  if (type === 'shipping.freight.pack') {
+    if (freight) fail('FREIGHT_STATE', 'The owner must review manifest changes after saving the quote.');
+    pack.palletManifest = manifest(pack, p.pallets);
+    pack.version++;
+    return pack;
+  }
   const quote = decimal(p.quoteUsd);
   if (quote % (SCALE / 100n)) fail('FREIGHT_QUOTE', 'Enter the carrier quote in USD to the nearest cent.');
   const scac = text(p.scac, 'Carrier SCAC').toUpperCase();
@@ -86,6 +94,8 @@ export function freightCommand(c: Context, type: string, p: any): Row {
     pickedUpBy: null,
   };
   pack.palletFreight = record;
+  delete pack.palletManifest;
   pack.version++;
+  await retainFreightBillOfLading(c, pack, record);
   return pack;
 }

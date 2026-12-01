@@ -11,6 +11,7 @@ import { createServer } from "node:net";
 import { createServer as createHttpServer } from "node:http";
 import { inactiveRecord, inactiveValue } from "../scripts/installer/archive-policy.mjs";
 import { documentOriginal } from "./api/document-original.mjs";
+import { packedOrder } from "./api/shipping-fixtures.mjs";
 import { createHash, randomUUID } from "node:crypto";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "pier-portable-")),
@@ -386,6 +387,19 @@ try {
   const securityGrant=await running.request('/auth/strong-auth/grant','POST',{delegateId:securityAdmin.session.operator.id,operatorId:securityTarget.session.operator.id,minutes:1440});
   assert.equal(securityGrant.status,200,await securityGrant.clone().text());
   assert.equal((await securityGrant.json()).grants.length,1,'source has a live human security grant');
+  const { pack: freightPack } = await packedOrder({ command: (...args) => running.cmd(...args) }, 2);
+  const freightPath = `/api/pier/packs/${freightPack.id}/bill-of-lading.pdf`;
+  await running.cmd('shipping.freight.save', {
+    packId: freightPack.id, version: freightPack.version,
+    pallets: [{ cartons: [1, 2], weight: '50', length: '48', width: '40', height: '30' }],
+    carrier: 'Portable freight', quoteUsd: '100.50', scac: 'PFRT', proNumber: 'PFRT-123',
+    pickupDate: '2026-12-07', shipFrom: 'Portable dock', shipTo: 'Portable destination',
+    terms: 'Third party', billTo: 'Portable billing', commodity: 'Bolts', nmfc: '117400', freightClass: '77.5',
+    accessorials: ['Liftgate'],
+  });
+  const sourceFreightPdf = await running.request(freightPath);
+  assert.equal(sourceFreightPdf.status, 200);
+  const freightPdf = await sourceFreightPdf.arrayBuffer();
   let orderWebhook = await running.cmd('webhook.save', { name: 'Portable order receiver', destination: 'https://receiver.example.com/orders', fields: ['status'], secret: 'synthetic-pier-19-private-signing-material' });
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
@@ -441,6 +455,9 @@ try {
     "restored operator evidence does not restore the source native session",
   );
   const after = await (await running.request("/api/pier/export")).json();
+  const restoredFreightPdf = await running.request(freightPath);
+  assert.equal(restoredFreightPdf.status, 200);
+  assert.deepEqual(await restoredFreightPdf.arrayBuffer(), freightPdf, 'the restored quote retains the same pre-pickup BOL');
   assert.deepEqual(
     after.importJournal,
     before.importJournal,

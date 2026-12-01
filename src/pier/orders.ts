@@ -279,7 +279,7 @@ export function orders(c: Context, type: string, p: any, fromPack = false): Row 
   }
   if (type === "dispatch.create") {
     const o = get(c.s, "orders", p.orderId);
-    if (!fromPack && c.s.packs.some(pack => pack.orderId === o.id && pack.status === 'packed' && pack.palletFreight &&
+    if (!fromPack && c.s.packs.some(pack => pack.orderId === o.id && pack.status === 'packed' && (pack.palletManifest || pack.palletFreight) &&
       (!p.warehouse || get(c.s, 'waves', pack.waveId).warehouse === p.warehouse)))
       fail('FREIGHT_PICKUP', 'Confirm pallet pickup in Shipping to dispatch this order from the freight warehouse.');
     if(o.fulfilment==='dropship')fail('DROPSHIP','Record a direct supplier shipment on the linked dropship.');

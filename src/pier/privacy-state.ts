@@ -58,6 +58,7 @@ export function anonymizeSubject(c: Context, kind: string, id: string, native?: 
         if (collection === 'packs' && next.palletFreight && kind === 'customer') {
           next.palletFreight.shipFrom = null;
           next.palletFreight.billTo = null;
+          next.palletFreight.commodity = null;
         }
         if (collection === 'bookJobs') {
           if (next.document?.attachment) next.document.attachment = null;

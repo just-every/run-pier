@@ -474,8 +474,7 @@ export async function pierResponse(
       }
       const freightBol = /^\/api\/pier\/packs\/([^/]+)\/bill-of-lading\.pdf$/.exec(url.pathname);
       if (freightBol) {
-        if (scoped(actor) && !s.packs.some(pack => pack.id === freightBol[1])) throw new Problem('SCOPE', 'This pack is outside your current warehouse grant.', null, 403);
-        return await freightBillOfLading(full, get(full, 'packs', freightBol[1]));
+        return await freightBillOfLading(s, get(s, 'packs', freightBol[1]));
       }
       const packingSlip = /^\/api\/pier\/orders\/([^/]+)\/packing-slip$/.exec(url.pathname);
       if (packingSlip) {
@@ -730,6 +729,7 @@ export async function pierResponse(
       if (error instanceof Problem) await refusedScan(env.DB, actor, commandId, type, payload, error.code, await load(env.DB));
       throw error;
     }
+    if (outcome && ['shipping.freight.pack', 'shipping.freight.save'].includes(type)) return reply(outcome);
     if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
     if(outcome && ['quote.send','order.confirm','print.send'].includes(type)) await deliverDocument(env,actor,outcome.result.id);
     if (outcome && type === 'print.send' && outcome.result.kind === 'purchase-order') await deliverCorrespondence(env, new Date().toISOString(), outcome.result.id, actor);

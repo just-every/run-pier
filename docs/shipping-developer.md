@@ -25,11 +25,14 @@ physical printers, label void/refund, connected freight providers, channel fulfi
 and accounting freight reconciliation remain outside the proven subset.
 
 Manual pallet freight uses the standard authenticated command endpoint.
-`shipping.freight.save` takes a pack ID and version, the pallet-to-carton
-assignments and measurements, and the manually entered quote and BOL particulars.
-`GET /api/pier/packs/{packId}/bill-of-lading.pdf` renders the saved pack through
-the VICS renderer. `shipping.freight.pickup` takes the pack ID and version and
-returns the pack linked to its shipment. Retrying a completed pickup returns
+`shipping.freight.pack` saves a draft manifest from the pack ID and version,
+pallet-to-carton assignments and measurements. The owner's
+`shipping.freight.save` adds the quote and BOL particulars and retains the PDF
+rendered with that pack and template version. The owner can reprint it at
+`GET /api/pier/packs/{packId}/bill-of-lading.pdf`. Physical warehouse views
+include the manifest and pickup particulars. `shipping.freight.pickup` takes
+the pack ID and version and returns the pack linked to its shipment.
+Retrying a completed pickup returns
 the existing shipment link. `tests/api/pallet-freight.test.mjs` covers the
 authenticated Worker/D1 flow, warehouse access, the generated PDF and the
 stock and reservation effects of repeated pickup.

@@ -10,8 +10,13 @@ export type Pallet = {
   height: string;
 };
 
-export type PalletFreight = {
+export type PalletManifest = {
   pallets: Pallet[];
+  grossWeight: string;
+  cartonWeight: string;
+};
+
+export type PalletFreight = PalletManifest & {
   carrier: string;
   quoteUsd: string;
   scac: string;
@@ -25,8 +30,6 @@ export type PalletFreight = {
   nmfc: string;
   freightClass: string;
   accessorials: string[];
-  grossWeight: string;
-  cartonWeight: string;
   recordedAt: string;
   recordedBy: string;
   pickedUpAt: string | null;

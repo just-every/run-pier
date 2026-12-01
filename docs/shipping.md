@@ -52,10 +52,12 @@ request checks it. ShipStation is not implemented.
 1. Mark the order packed in Floor → Pack. In Shipping, select the packed order
    and open **Set up pallet freight** before creating any parcel shipping records.
 2. Assign each carton to a pallet. Enter each loaded pallet’s weight in pounds
-   and dimensions in inches. Save the carrier’s USD quote, SCAC, PRO number,
-   scheduled pickup date, addresses, commodity, NMFC number and freight class.
-   Select any accessorials agreed with the carrier.
-3. Choose **Open VICS bill of lading** and print the PDF from the browser. It
+   and dimensions in inches. Warehouse staff can save this manifest for the owner.
+   The owner saves the carrier’s USD quote, SCAC, PRO number, scheduled pickup
+   date, addresses, commodity, NMFC number and freight class, plus any agreed
+   accessorials.
+3. The owner chooses **Open VICS bill of lading** and prints the saved PDF from
+   the browser. It
    shows the carton and pallet counts, weights, and a pallet manifest supplement.
    The carrier and shipper sign at handoff.
 4. Select **Confirm carrier pickup** after handing over the pallets. Pier
@@ -63,8 +65,10 @@ request checks it. ShipStation is not implemented.
    one shipment under the PRO number. The pallet record remains in Previous
    pallet freight. Saving a quote or opening the PDF leaves the stock reserved.
 
-Warehouse staff can manage freight within their warehouse grants. Arrange the
-quote and pickup with the carrier directly. This workflow works without EasyPost.
+Warehouse staff can prepare pallets and confirm pickup within their warehouse
+grants. The freight quote, addresses and full bill of lading stay with the owner.
+Arrange the quote and pickup with the carrier directly. This workflow works
+without EasyPost.
 
 A purchase intent is committed before sending the paid request. If its response
 is lost, **Reconcile label purchase** reads the same EasyPost shipment. Pier never

@@ -91,7 +91,7 @@ export function packing(c: Context, type: string, p: any, freightPickup = false)
     if (contributions.length) pack.mergedZones = contributions.map(zone => zone.name);
   } else if (type === "pack.dispatch") {
     if (pack.status !== "packed") fail("PACK_STATE", pack.status === "shipped" ? "This pack already shipped." : "Mark the order packed first.");
-    if (pack.palletFreight && !freightPickup) fail('FREIGHT_PICKUP', 'Confirm pallet pickup in Shipping to dispatch these cartons.');
+    if ((pack.palletFreight || pack.palletManifest) && !freightPickup) fail('FREIGHT_PICKUP', 'Confirm pallet pickup in Shipping to dispatch these cartons.');
     const quantities = new Map<string, bigint>();
     for (const carton of pack.cartons) for (const l of carton.lines) quantities.set(l.orderLineId, (quantities.get(l.orderLineId) ?? 0n) + decimal(l.quantity));
     const order = get(c.s, 'orders', pack.orderId);

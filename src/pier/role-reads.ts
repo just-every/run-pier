@@ -3,7 +3,7 @@ import { physicalState, scoped } from './permissions';
 import { costsVisible, pricesVisible } from './role-visibility';
 import { stockPosition } from './stock-position';
 import { floorState } from './floor';
-import { pickFields } from './physical-documents';
+import { physicalFreight, pickFields } from './physical-documents';
 import { orderView } from './orders';
 
 const denied = (actor: Actor) => { throw new Problem(scoped(actor) ? 'SCOPE' : 'FORBIDDEN', 'This private door requires wider current authority.', null, 403); };
@@ -17,7 +17,6 @@ export function admitRead(actor: Actor, url: URL) {
     return denied(actor);
   }
   if (/^\/api\/pier\/(?:orders|packs)\/[^/]+\/packing-slip$/.test(path) && actor.role === 'warehouse') return;
-  if (/^\/api\/pier\/packs\/[^/]+\/bill-of-lading\.pdf$/.test(path) && actor.role === 'warehouse') return;
   if (['/api/pier/supplier-performance', '/api/pier/replenishment'].includes(path) && costsVisible(actor)) return;
   // Raw originals, financial exports, provider downloads, arbitrary audit
   // images and retained documents are owner doors, including after demotion.
@@ -71,6 +70,10 @@ const privateCosts = new Set(['cost', 'costs', 'unitCost', 'costTotal', 'costTot
 const moneyFields = new Set(['price', 'unitPrice', 'listPrice', 'freight', 'duty', 'tax', 'total', 'maxSpend', 'approvalRoute', 'priceSnapshot', 'quoteHistory', 'quoteApproval']);
 export function commandProjection(value: any, actor: Actor): any {
   if (actor.role === 'owner' || !value || typeof value !== 'object') return value;
+  if (value.cartons && (value.palletFreight || value.palletManifest)) {
+    const { palletFreight, palletManifest, freightBolId, ...pack } = value;
+    value = { ...pack, ...(actor.role === 'warehouse' ? physicalFreight(value) : {}) };
+  }
   if (value.kind === 'supplier-substitutes') return pickFields(value, ['kind', 'status', 'preparation']);
   if (Array.isArray(value)) return value.map(entry => commandProjection(entry, actor));
   if (!costsVisible(actor) && Array.isArray(value.lines) && (value.supplierId || value.poId)) value = {
