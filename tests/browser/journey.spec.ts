@@ -17,6 +17,7 @@ import { roleAccessJourney } from './role-access-journey'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 test('current warehouse and commercial grants govern receipt, packing, documents and revocation at 1440 and 390', roleAccessJourney)
 
@@ -1004,6 +1005,7 @@ test('warehouse stocktake blind tasks, zone review and retained adjustments at 1
 })
 
 test('owners preview and pause automatic receipt allocations at 1440 and 390', async ({ page, context }) => {
+  test.setTimeout(360_000)
   const origin = await ownerEntry(page)
   const command = async (type: string, payload: object) => {
     const response = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
@@ -1038,6 +1040,12 @@ test('owners preview and pause automatic receipt allocations at 1440 and 390', a
     await submit(page, rule, 'Enable reviewed rule')
     await expect(rule.getByText('Enabled', { exact: true })).toBeVisible()
 
+    // Use a quiet window between real quarter-hour allocation checks so the
+    // owner can inspect and pause the queued job before the scheduler takes it.
+    const interval = 15 * 60_000
+    const elapsed = Date.now() % interval
+    if (elapsed < 60_000) await delay(60_000 - elapsed)
+    if (interval - elapsed < 120_000) await delay(interval - elapsed + 60_000)
     const reference = `${warehouse} delivery`
     await command('receipt.create', { poId: po.id, supplierReference: reference, lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '2', cost: '1' }] })
     await page.reload()
