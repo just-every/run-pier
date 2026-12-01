@@ -451,12 +451,14 @@ test('sales compares split shipments with waiting at 1440 and 390', async ({ pag
   await page.goto(`${h.base}/app#sales/${order.id}`);
   await page.reload();
   const comparison = page.getByRole('region', { name: 'Compare shipment options' });
+  await comparison.waitFor({ state: 'visible' });
   await expect(comparison.getByText(/requires a split routing rule and current customer permission/)).toBeVisible();
   await expect(comparison.getByRole('region', { name: 'Split shipment' })).toHaveCount(0);
   await h.command('customer.splitPolicy', { customerId: b.customer.id,
     version: b.customer.version, allowSplit: true, reason: 'Customer accepts separate shipments' });
   await page.reload();
   const split = comparison.getByRole('region', { name: 'Split shipment' });
+  await split.waitFor({ state: 'visible' });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     const row = (quantity: string) => split.getByRole('row').filter({ has: page.getByText(quantity, { exact: true }) });

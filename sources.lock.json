@@ -5619,7 +5619,7 @@
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
-      "sha256": "25cc6f10f6f4a50ce051619e6707e2423a4c584dc76e9b4ad762a79472d71e03",
+      "sha256": "3016a07ebe2d020de0fa21a35671cb32ea50233cbad8b7a3cb5b849961383e58",
       "executable": false
     },
     "tests/browser/movein-history.spec.ts": {
