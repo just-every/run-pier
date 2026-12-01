@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { installation, basics, buy, receive } from './harness.mjs';
 
 test('overdue cases deduplicate, retain assignment after restart, escalate unanswered work and require current owner cancellation', async t => {
+  await verifyOverdueOrderCases(t);
+  await verifyScheduledCountCases(t);
+  await verifyPausedCountCases(t);
+});
+
+async function verifyOverdueOrderCases(t) {
   let submissions=0;
   const edge={now:'2026-11-02T12:00:00.000Z',bindings:{MAIL_PROVIDER:'resend',MAIL_FROM:'buyer@example.test',MAIL_API_KEY:'synthetic-pier-case-1'},async outboundService(request){assert.equal(new URL(request.url).hostname,'api.resend.com');submissions++;throw new Error('Synthetic uncertainty after submission');}};
   const h=await installation(edge); t.after(()=>h.close()); const b=await basics(h);
@@ -92,9 +98,9 @@ test('overdue cases deduplicate, retain assignment after restart, escalate unans
   assert.match(mixedCase.assigneeProblem,/current owner/i);
   assert.equal(mixedCase.promise.date,'2026-11-01');
   assert.equal(mixedCase.promise.history.at(-1).lines[0].quantity,'1');
-});
+}
 
-test('scheduled count discrepancy cases deduplicate, escalate once and retain approved recount evidence', async t => {
+async function verifyScheduledCountCases(t) {
   const edge = { now: '2026-11-02T12:00:00.000Z' };
   const h = await installation(edge);
   t.after(() => h.close());
@@ -196,9 +202,9 @@ test('scheduled count discrepancy cases deduplicate, escalate once and retain ap
   const subsequent = await cases();
   assert.deepEqual(subsequent.map(row => [row.sourceId, row.status]), [[original.id, 'closed'], [followup.id, 'open']]);
   assert.deepEqual(subsequent[0].closure, closed.closure, 'a new observation leaves the approved evidence intact');
-});
+}
 
-test('pausing case checks stops count escalation while a human-approved recount still closes the case', async t => {
+async function verifyPausedCountCases(t) {
   const edge = { now: '2026-11-02T12:00:00.000Z' };
   const h = await installation(edge);
   t.after(() => h.close());
@@ -225,4 +231,4 @@ test('pausing case checks stops count escalation while a human-approved recount 
   const [closed] = (await h.state()).operationalExceptions;
   assert.equal(closed.status, 'closed');
   assert.deepEqual(closed.history.map(event => event.kind), ['opened', 'closed']);
-});
+}

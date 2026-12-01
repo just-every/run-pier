@@ -21,6 +21,11 @@ const ssccDigit = value => {
 };
 
 test('retailer 850 through line decisions, packed SSCC ASN and shipped invoice over the EDI edge', async t => {
+  await verifyBridgeDelivery(t);
+  await verifyExternalSends(t);
+});
+
+async function verifyBridgeDelivery(t) {
   const traffic = [];
   let loseResponse = false;
   const h = await installation({ bindings: { EDI_BRIDGE_URL: 'https://edi-edge.example.test/documents', EDI_BRIDGE_TOKEN: 'synthetic-network-edge-token' }, outboundService: async request => {
@@ -159,9 +164,9 @@ test('retailer 850 through line decisions, packed SSCC ASN and shipped invoice o
     assert.equal(queued.status,'unavailable');assert.equal(queued.attempted,undefined);assert.match(queued.problem,/not available yet/);
   } finally {await managed.close();}
 
-});
+}
 
-test('owner records external 855 and 856 sends with the bridge disabled and retains one matching 997', async t => {
+async function verifyExternalSends(t) {
   const start = Date.now();
   const at = minutes => new Date(start + minutes * 60_000).toISOString();
   const outbound = [];
@@ -279,4 +284,4 @@ test('owner records external 855 and 856 sends with the bridge disabled and reta
   assert.equal((await missing.json()).error.code, 'NOT_FOUND');
   await other.command('edi.send.record', payload, { ...afterDeadline, error: 'NOT_FOUND' });
   assert.deepEqual((await other.state()).ediDocuments, []);
-});
+}

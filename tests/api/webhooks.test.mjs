@@ -17,6 +17,11 @@ const approval = s => ({ ...subscriptionVersion(s), destination: s.destination, 
 const previewStock = (h, s, b) => h.command('webhook.preview', { ...subscriptionVersion(s), itemId: b.item.id, locationId: b.source.id, status: 'sellable' });
 
 test('signed stock notifications share committed bin events, project quantities and stop on revocation', async t => {
+  await verifyStockNotifications(t);
+  await verifyStockSubscriptionReplacement(t);
+});
+
+async function verifyStockNotifications(t) {
   const edge = receiver('/stock'), h = await installation(edge); t.after(() => h.close());
   const b = await basics(h), po = await buy(h, b, '20');
   let subscription = await h.command('webhook.save', stockScope);
@@ -85,9 +90,9 @@ test('signed stock notifications share committed bin events, project quantities 
   state = await h.state();
   assert.equal(state.webhookEvents.length, 3);
   for (const delivery of pending) assert.equal(state.webhookDeliveries.find(row => row.id === delivery.id).status, 'revoked');
-});
+}
 
-test('replacing a stock subscription stops only its queued scope and retains exact delivery history', async t => {
+async function verifyStockSubscriptionReplacement(t) {
   const edge = receiver('/stock'), h = await installation(edge); t.after(() => h.close());
   const b = await basics(h);
   await receive(h, b, await buy(h, b, '10'), '10');
@@ -114,7 +119,7 @@ test('replacing a stock subscription stops only its queued scope and retains exa
   assert.equal(edge.requests.length, 1);
   assert.equal(edge.requests[0].body, untouched.body);
   assert.equal(JSON.parse(edge.requests[0].body).data.reserved, '2');
-});
+}
 
 test('signed order notifications retain exact source bytes through rotation, replay, restart and revocation', async t => {
   const edge = receiver(), h = await installation(edge); t.after(() => h.close());

@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installation, basics, buy, receive } from './harness.mjs';
 
-test('pack slip contains only current partial cartons and reading cannot dispatch', async t => {
+test('business PDFs retain every live document kind, Unicode, aliases, packs and edited template versions', async t => {
+  await verifyPartialPackingSlip(t);
+  await verifyBusinessDocuments(t);
+  await verifyAuthorizedDocumentDelivery(t);
+});
+
+async function verifyPartialPackingSlip(t) {
   const h = await installation(); t.after(() => h.close());
   const b = await basics(h), po = await buy(h, b);
   await receive(h, b, po, '10');
@@ -39,9 +45,9 @@ test('pack slip contains only current partial cartons and reading cannot dispatc
   const after = await (await h.request('/api/pier/export')).json();
   for (const key of ['version', 'movements', 'reservations', 'orders', 'packs', 'shipments', 'commands']) assert.deepEqual(after[key], before[key]);
   assert.equal((await h.request(`/api/pier/orders/${order.id}/packing-slip`)).status, 200);
-});
+}
 
-test('business PDFs retain every live document kind, Unicode, aliases, packs and edited template versions', async t=>{
+async function verifyBusinessDocuments(t) {
   const {pdfText}=await import('./pdf-text.mjs');
   const h=await installation();t.after(()=>h.close());const b=await basics(h);
   b.item=await h.command('item.save',{...b.item,name:'Brass fitting · café',packSize:'12',references:[{partyId:b.customer.id,code:'HH-FITTING'},{partyId:b.supplier.id,code:'SUP-FITTING'}]});
@@ -99,9 +105,9 @@ test('business PDFs retain every live document kind, Unicode, aliases, packs and
   assert.deepEqual(Buffer.from(await(await h.request(`/api/pier/sales-documents/${cadDoc.id}.pdf`)).arrayBuffer()),cadBytes);
   assert.deepEqual(Buffer.from(await(await h.request(`/api/pier/sales-documents/${cadInvoiceDoc.id}.pdf`)).arrayBuffer()),cadInvoiceBytes);
   await h.invariant();
-});
+}
 
-test('explicit quote and invoice PDF sends retain recipients and signed bounces become failed without resending',async t=>{
+async function verifyAuthorizedDocumentDelivery(t) {
   const{generateKeyPairSync,sign}=await import('node:crypto'),{pdfText}=await import('./pdf-text.mjs');const mail=[];
   const h=await installation({bindings:{MAIL_PROVIDER:'sendgrid',MAIL_FROM:'sales@example.test',MAIL_API_KEY:'synthetic-pier-1'},outboundService:async request=>{mail.push(await request.json());return new Response(null,{status:202,headers:{'x-message-id':`synthetic-pier-${mail.length+1}`}})}});t.after(()=>h.close());const b=await basics(h);
   await h.command('business.save',{name:'Harbor Wholesale Supply',address:'30 Dock Road, San Francisco CA 94107',shipTo:{}});await h.command('sales.taxTable',{state:'CA',rate:'0',reason:'Owner reviewed test table'});
@@ -122,4 +128,4 @@ test('explicit quote and invoice PDF sends retain recipients and signed bounces 
   const state=await h.state();assert.equal(state.deliveries.find(d=>d.correspondenceId===sentInvoice.id).phase,'failed');assert.equal(state.printMailEvents.length,1);assert.equal(mail.length,2);assert.equal(state.deliveries.find(d=>d.correspondenceId===sentQuote.id).phase,'sent');
   const statement=await h.command('print.generate',{kind:'customer-statement',sourceId:b.customer.id});assert.match(await pdfText(Buffer.from(statement.pdf,'base64')),/invoiced quantities/);const sentStatement=await h.command('print.send',{documentId:statement.id,version:statement.version,recipient:'buyer@example.test'});assert.ok(sentStatement.body.includes(link.url));assert.equal(mail.length,3);assert.equal((await h.state()).deliveries.find(d=>d.correspondenceId===sentStatement.id).phase,'sent');
   let credit=await h.command('invoice.credit.draft',{invoiceId:invoice.id,kind:'price',reason:'Reviewed adjustment after retained send',lines:[{invoiceLineId:invoice.lines[0].id,amount:'1.00'}]});credit=await h.command('invoice.credit.review',{creditId:credit.id,version:credit.version});await h.command('invoice.credit.authorize',{creditId:credit.id,version:credit.version});await h.command('print.send',{documentId:generated.id,version:generated.version,recipient:'buyer@example.test'},{error:'PAY_LINK'});await h.command('print.send',{documentId:statement.id,version:statement.version,recipient:'buyer@example.test'},{error:'PAY_LINK'});assert.equal(mail.length,3);
-});
+}

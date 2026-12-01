@@ -16,7 +16,13 @@ const pickup = h => h.command('carrier.save', { name: 'Warehouse pickup', wareho
 const order = (h, party, lines) => h.command('order.create', { customerId: party.id, warehouse: 'Wave warehouse', lines: lines.map(([item, quantity]) => ({ itemId: item.id, quantity, price: '3' })) });
 const measure = (h, payload, carton = 1) => h.command('pack.measure', { ...payload, carton, weight: '1', length: '8', width: '6', height: '4' });
 
-test('a cycle count holds only its bin until a matching physical recount', async t => {
+test('a cycle count holds only its bin until a matching physical recount and directs picks to available stock', async t => {
+  await verifyBinHoldAndRecount(t);
+  await verifyShortPickSkipsHeldBin(t);
+  await verifyResumedPickUsesCurrentReservation(t);
+});
+
+async function verifyBinHoldAndRecount(t) {
   const h = await installation(); t.after(() => h.close());
   const warehouse = 'Wave warehouse';
   const held = await h.command('location.save', { name: 'A-01', kind: 'bin', warehouse });
@@ -72,9 +78,9 @@ test('a cycle count holds only its bin until a matching physical recount', async
   await h.command('transfer.receive', { transferId: inbound.id });
   await h.command('transfer.send', { ...send(held, target), quantity: '0.5' });
   await h.invariant();
-});
+}
 
-test('a short pick routes past a held bin to the next bin with stock', async t => {
+async function verifyShortPickSkipsHeldBin(t) {
   const h = await installation(); t.after(() => h.close());
   const bins = [];
   for (const name of ['A-01', 'B-01', 'C-01']) {
@@ -103,9 +109,14 @@ test('a short pick routes past a held bin to the next bin with stock', async t =
   const state = await h.invariant();
   assert.equal(state.reservations.find(reservation => reservation.orderId === so.id).locationId, overflow.id);
   assert.equal(state.counts.find(count => count.id === hold.id).awaitingRecount, true);
+}
+
+test('zone picks merge only completed totes and shared walks retain each order’s short and overflow quantities', async t => {
+  await verifyZoneToteMerge(t);
+  await verifyTenOrderWave(t);
 });
 
-test('zone picks retain separate contributions and merge only the completed order tote at pack', async t => {
+async function verifyZoneToteMerge(t) {
   const h = await installation(); t.after(() => h.close());
   const bins = [];
   for (const [name, zone] of [['A-01', 'East'], ['C-01', 'West']]) bins.push(await h.command('location.save', { name, zone, kind: 'bin', warehouse: 'Wave warehouse' }));
@@ -128,9 +139,9 @@ test('zone picks retain separate contributions and merge only the completed orde
   assert.equal((await h.state()).shipments.length, 0, 'merging and packing do not ship');
   await h.command('pack.dispatch', { ...payload, shipmentReference: 'synthetic-wave-merge' });
   const state = await h.invariant(); assert.equal(state.shipments[0].orderId, so.id);
-});
+}
 
-test('ten order totes share one bin walk, overflow moves only its owner, and one short order alone remains open', async t => {
+async function verifyTenOrderWave(t) {
   const h = await installation(); t.after(() => h.close());
   const bins = [];
   for (const name of ['B-03', 'B-09']) bins.push(await h.command('location.save', { name, kind: 'bin', warehouse: 'Wave warehouse' }));
@@ -173,9 +184,9 @@ test('ten order totes share one bin walk, overflow moves only its owner, and one
   assert.equal(state.shipments.length, 10);
   assert.deepEqual(state.orders.filter(o => o.lines.some(l => l.dispatched !== l.quantity)).map(o => o.id), [orders[9].id]);
   assert.equal(state.orders.find(o => o.id === orders[9].id).lines[0].backorder, '1');
-});
+}
 
-test('a resumed pick refuses its original bin after reviewed reallocation reserves replacement stock elsewhere', async t => {
+async function verifyResumedPickUsesCurrentReservation(t) {
   const h = await installation(); t.after(() => h.close());
   const bins = [];
   for (const name of ['A-01', 'B-01']) bins.push(await h.command('location.save', { name, kind: 'bin', warehouse: 'Wave warehouse' }));
@@ -195,4 +206,4 @@ test('a resumed pick refuses its original bin after reviewed reallocation reserv
   await h.command('pick.short', { waveId: wave.id, lineId: wave.lines[0].id, reason: 'Stale task' }, { error: 'STALE_ALLOCATION' });
   const after = await h.state();
   assert.equal(after.version, before.version); assert.deepEqual(after.movements, before.movements); assert.deepEqual(after.reservations, before.reservations);
-});
+}

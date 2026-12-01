@@ -4,6 +4,11 @@ import test from 'node:test';
 import { basics, buy, installation, receive } from './harness.mjs';
 
 test('wholesale credit holds use native receivables and only an owner can override a single order', async t => {
+  await verifyOverdueAndLimitHolds(t);
+  await verifyCadQuoteCreditHold(t);
+});
+
+async function verifyOverdueAndLimitHolds(t) {
   const h = await installation({ now: '2026-10-15T12:00:00Z' });
   t.after(() => h.close());
   const b = await basics(h);
@@ -110,9 +115,9 @@ test('wholesale credit holds use native receivables and only an owner can overri
   const shipped = (await h.invariant()).orders.find(o => o.id === released.id);
   assert.equal(shipped.lines[0].dispatched, '0.5');
   assert.equal(shipped.lines[0].reserved, '0.5');
-});
+}
 
-test('accepting a CAD wholesale quote checks credit in USD before keeping its reservation', async t => {
+async function verifyCadQuoteCreditHold(t) {
   const h = await installation({ now: '2026-10-15T12:00:00Z' });
   t.after(() => h.close());
   const b = await basics(h);
@@ -153,4 +158,4 @@ test('accepting a CAD wholesale quote checks credit in USD before keeping its re
   assert.equal(revised.creditHeld, true);
   assert.equal(revised.lines[0].reserved, '0');
   assert.equal(revised.quoteHistory.at(-1).creditOverride.reason, reason);
-});
+}

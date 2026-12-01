@@ -22,7 +22,13 @@ const dispatch = (order, shipmentReference, quantity) => ({
   orderId: order.id, shipmentReference, lines: [{ orderLineId: order.lines[0].id, quantity }],
 });
 
-test('SALES-006: two partial dispatches and a replay leave two exact, reviewable drafts', async t => {
+test('SALES-006: shipment invoicing retains partial drafts, review blockers and channel ownership', async t => {
+  await verifyPartialShipmentDrafts(t);
+  await verifyShipmentInvoiceReview(t);
+  await verifyChannelInvoicesStayInBooks(t);
+});
+
+async function verifyPartialShipmentDrafts(t) {
   const { h, b, warehouse } = await invoiceStock(t);
   await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed estimate' });
   const order = await h.command('order.create', {
@@ -63,9 +69,9 @@ test('SALES-006: two partial dispatches and a replay leave two exact, reviewable
     const authorized = await h.command('invoice.authorize', { invoiceId: reviewed.id, version: reviewed.version });
     assert.equal(authorized.status, 'authorized');
   }
-});
+}
 
-test('SALES-006: missing pricing and tax keep a dispatched shipment in invoice review', async t => {
+async function verifyShipmentInvoiceReview(t) {
   const { h, b, warehouse } = await invoiceStock(t);
   const order = await h.command('order.create', {
     customerId: b.customer.id, shipTo: { state: 'OR', country: 'US' },
@@ -103,9 +109,9 @@ test('SALES-006: missing pricing and tax keep a dispatched shipment in invoice r
   state = await h.invariant();
   assert.deepEqual(state.invoiceShipmentReviews, []);
   assert.equal(state.invoices.length, 1);
-});
+}
 
-test('SALES-006: a customer policy preserves channel invoices in Books', async t => {
+async function verifyChannelInvoicesStayInBooks(t) {
   const { h, b } = await invoiceStock(t, {
     outboundService(request) {
       assert.equal(new URL(request.url).hostname, 'shop.example.test');
@@ -130,4 +136,4 @@ test('SALES-006: a customer policy preserves channel invoices in Books', async t
   assert.equal(invoices.length, 2, 'Books exports the channel invoice total and its single line');
   const reference = id => `PIER-INV-${id.replaceAll('-', '').slice(0, 24)}`;
   assert.ok(invoices.every(line => line.includes(reference(channelShipment.id))));
-});
+}

@@ -117,6 +117,11 @@ test('landed receipts, priced shipments and dated FIFO/average reports reconcile
 
 
 test('versioned case quotes retain discounted tax PDFs, exact approval and once-only acceptance', async t => {
+  await verifyVersionedCaseQuotes(t);
+  await verifyQuoteApproverAuthority(t);
+});
+
+async function verifyVersionedCaseQuotes(t) {
   const mail=[];let reject=false,uncertain=false;
   const h=await installation({bindings:{MAIL_PROVIDER:'resend',MAIL_FROM:'sales@example.test',MAIL_API_KEY:'synthetic-pier-1'},outboundService:async request=>{mail.push(await request.json());if(uncertain)return new Response('No confirmed acceptance',{status:503});return reject?new Response('Declined',{status:422}):Response.json({id:`synthetic-pier-${mail.length}`});}});t.after(()=>h.close());
   const b=await basics(h);
@@ -183,7 +188,7 @@ test('versioned case quotes retain discounted tax PDFs, exact approval and once-
   const flagged=await h.command('quote.create',params,expiredClock);assert.equal(flagged.tax.status,'review');assert.equal(flagged.total,null);
   await h.command('quote.approve',{orderId:flagged.id,version:flagged.version,reason:'Cannot waive expired certificate'},{...expiredClock,error:'QUOTE_TAX'});
   await h.invariant();
-});
+}
 
 test('customer CSV and XLSX intake resolves 40 lines, names unknown rows and prices three customer POs once', async t=>{
   const h=await installation();t.after(()=>h.close());const b=await basics(h);
@@ -287,7 +292,7 @@ test('direct dropship demand retains supplier PO, confirmation, tracking, cost a
 });
 
 
-test('quote approver role defaults to Owner and policy or live role changes revoke open approvals', async t => {
+async function verifyQuoteApproverAuthority(t) {
   const h=await installation();t.after(()=>h.close());const b=await basics(h);
   await h.command('sales.taxTable',{state:'CA',rate:'0',reason:'Owner tax estimate'});
   const entered=await fetch(`${h.origin}/auth/dev/enter?as=member`,{redirect:'manual',headers:{'x-rer-dev-key':h.devKey}}),cookie=entered.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
@@ -317,7 +322,7 @@ test('quote approver role defaults to Owner and policy or live role changes revo
   await h.command('quote.accept',{orderId:quote.id,version:quote.version},{error:'QUOTE_APPROVAL'});
   quote=await h.command('quote.approve',approve());
   const accepted=await h.command('quote.accept',{orderId:quote.id,version:quote.version});assert.ok(accepted.acceptedAt);await h.invariant();
-});
+}
 
 // Native invoices are operational originals. Provider posting remains an explicit
 // external obligation rather than being represented by an invented ledger result.
@@ -642,7 +647,12 @@ test('saved warehouse reports retain exact as-of snapshots and scheduled exports
   state = await (await h.request('/api/pier/state',{as:cookie})).json(); assert.deepEqual(state.savedReports, []); assert.deepEqual(state.reportSnapshots, []);
 });
 
-test('manual orders retain exact tax estimates and flag missing or expired resale references', async t => {
+test('native tax rules retain per-line destination and origin estimates, refuse unsafe exemptions and recover after restart', async t => {
+  await verifyNativeTaxRules(t);
+  await verifyManualOrderTaxReview(t);
+});
+
+async function verifyManualOrderTaxReview(t) {
   const h = await installation({ now: '2026-10-29T12:00:00.000Z' });
   t.after(() => h.close());
   const b = await basics(h);
@@ -772,9 +782,9 @@ test('manual orders retain exact tax estimates and flag missing or expired resal
   assert.deepEqual(await create('CA', { commandId }), california);
   assert.deepEqual((await h.state()).orders.find(saved => saved.id === california.id).tax, moved.tax);
   assert.deepEqual((await h.state()).orders.find(saved => saved.id === priced.id).tax, priced.tax);
-});
+}
 
-test('native tax rules retain per-line destination and origin estimates, refuse unsafe exemptions and recover after restart', async t => {
+async function verifyNativeTaxRules(t) {
   let outbound = 0;
   const h = await installation({now:'2026-10-29T12:00:00.000Z',outboundService:async()=>{outbound++;throw new Error('No provider is configured for native estimates');}});
   t.after(() => h.close());
@@ -902,4 +912,4 @@ test('native tax rules retain per-line destination and origin estimates, refuse 
     assert.deepEqual(await h.command('quote.create',erasureReplay.payload,{commandId:erasureReplay.commandId}),{erased:true},'capture replay cannot restore erased certificate content');
   }
   assert.equal(outbound,0);
-});
+}
