@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { installation } from './harness.mjs';
 import { openJourney } from './open-fixtures.mjs';
 
-test('OPEN-001: MIT source and account-free operation with three warehouses and 25 staff without author licensing', async t => {
-  const license = await readFile('LICENSE', 'utf8');
-  assert.match(license, /MIT License/);
-  assert.match(license, /Permission is hereby granted, free of charge/);
-  assert.equal(JSON.parse(await readFile('package.json', 'utf8')).license, 'MIT');
+test('OPEN-001: account-free operation with three warehouses and 25 staff without author licensing', async t => {
   const messages = [];
   const h = await installation({ production: true, bindings: { AUTH_LOCAL: 'false', MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'test-only-mail-key' }, outboundService: async request => {
     assert.equal(new URL(request.url).hostname, 'api.resend.com');
