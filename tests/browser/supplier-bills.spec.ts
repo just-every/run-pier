@@ -40,10 +40,11 @@ test('BUY-004: Books releases a matched payable with a retained supplier credit 
     await release.getByRole('button', { name: 'Record credit and release payable' }).click()
     await expect(release).toHaveCount(0)
     await expect(row).toContainText('Matched · awaiting Pantry')
+    await expect(row).toContainText('2,100.00')
+    await expect(row).toContainText('2,016.00 payable')
     await expect(review).toContainText('20 credited · 480 payable')
     await review.getByText(`Credit memo ${memo}`, { exact: false }).click()
     await expect(review).toContainText('Supplier issued a credit for the 20 undelivered bolts.')
-    await expect(review).toContainText('Released payable 2,016.00 USD')
     await expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   }
 })

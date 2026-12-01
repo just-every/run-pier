@@ -3551,7 +3551,7 @@
       "executable": false
     },
     "src/pier/books/supplier-bills.ts": {
-      "sha256": "4a5d43b7080e40e8ceb7df976efd37f181c097d663b48c2fe13ab20ee9dc617b",
+      "sha256": "162df68ac354eb2c18f3bfc075d34856074574c31ffc4e7aa5549efe73c8dd68",
       "executable": false
     },
     "src/pier/books/supplier-charges.ts": {
@@ -4659,7 +4659,7 @@
       "executable": false
     },
     "src/ui/books/supplier-bills.tsx": {
-      "sha256": "18e2c1f34a7908fee2dbce9ddbb3b0815d2c5ee55ef15d006f8a2dacc5aae795",
+      "sha256": "5ad32e70d50e2748c34f17a64eeeccbd7424ce22b1aae105042b3600ceb05349",
       "executable": false
     },
     "src/ui/business.tsx": {
@@ -5399,7 +5399,7 @@
       "executable": false
     },
     "tests/api/supplier-bill-credit.test.mjs": {
-      "sha256": "3dee837205db1dd18f810c9bf96a11f64e785991994c5a2ef5097ffbbb29f280",
+      "sha256": "6c9a950410083d20f8a9a1738337ef03b9650869374dbffc99d055b415222739",
       "executable": false
     },
     "tests/api/supplier-bill-documents.test.mjs": {
@@ -5515,7 +5515,7 @@
       "executable": false
     },
     "tests/browser/supplier-bills.spec.ts": {
-      "sha256": "9046f9c108b611e75d0084b1c8abdb2b839491101031e4cf9174253ef8438464",
+      "sha256": "763a552299566613d93a1e73b607ce9faf198f1dc3c989580b0547625119758f",
       "executable": false
     },
     "tests/browser/supplier-returns.spec.ts": {

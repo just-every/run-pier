@@ -62,6 +62,7 @@ export function supplierBillMatch(s: State, bill: Row) {
     const received = s.receipts.filter(r => r.poId === po.id && r.status === 'posted' && !r.replacementFor).flatMap(r => r.lines).filter((l: any) => l.poLineId === line.poLineId).reduce((sum: bigint, l: any) => sum + decimal(l.quantity), 0n);
     const allocated = allocations.reduce((sum, a) => sum + decimal(a.quantity), 0n);
     const shortfall = billed - allocated, excess = positive(prior + billed - ordered);
+    const unreceived = positive(billed - positive(received - prior));
     const priceDifference = decimal(line.unitPrice) - decimal(committed.price);
     const quantityWithinTolerance = within(shortfall, billed, bill.quantityTolerancePercent) && within(excess, ordered, bill.quantityTolerancePercent) && (allocated > 0n || billed === 0n);
     const receiptPrices = allocations.map(a => ({ ...a, difference: format(decimal(line.unitPrice) - decimal(a.unitPrice)), withinTolerance: within(decimal(line.unitPrice) - decimal(a.unitPrice), decimal(a.unitPrice), bill.priceTolerancePercent) }));
@@ -72,7 +73,7 @@ export function supplierBillMatch(s: State, bill: Row) {
       ...(billed && priceDifference ? [{ kind: 'purchasePrice', message: `Invoice unit price differs from the PO by ${format(priceDifference)} USD.`, withinTolerance: within(priceDifference, decimal(committed.price), bill.priceTolerancePercent) }] : []),
       ...receiptPrices.filter(a => a.difference !== '0').map(a => ({ kind: 'receiptPrice', message: `Invoice unit price differs from receipt ${a.receiptId} by ${a.difference} USD.`, withinTolerance: a.withinTolerance })),
     ];
-    return { poLineId: line.poLineId, itemId: committed.itemId, orderedQuantity: committed.quantity, receivedQuantity: format(received), previouslyBilledQuantity: format(prior), billedQuantity: line.quantity, creditedQuantity: format(creditedQuantity(bill, line)), payableQuantity: format(billed), matchedReceiptQuantity: format(allocated), quantityDifference: format(shortfall), purchaseOrderExcess: format(excess), poUnitPrice: committed.price, unitPrice: line.unitPrice, priceDifference: format(priceDifference), receiptPrices, receiptAllocations: allocations, quantityWithinTolerance, priceWithinTolerance, differences };
+    return { poLineId: line.poLineId, itemId: committed.itemId, orderedQuantity: committed.quantity, receivedQuantity: format(received), previouslyBilledQuantity: format(prior), billedQuantity: line.quantity, creditedQuantity: format(creditedQuantity(bill, line)), payableQuantity: format(billed), matchedReceiptQuantity: format(allocated), unreceivedQuantity: format(unreceived), quantityDifference: format(shortfall), purchaseOrderExcess: format(excess), poUnitPrice: committed.price, unitPrice: line.unitPrice, priceDifference: format(priceDifference), receiptPrices, receiptAllocations: allocations, quantityWithinTolerance, priceWithinTolerance, differences };
   });
   const documentDifferences = documentMatch(s, bill, po, lines);
   const { charges, differences: chargeDifferences } = chargeMatch(bill, po, earlier);
@@ -82,6 +83,8 @@ export function supplierBillMatch(s: State, bill: Row) {
 
 function shortfallRelease(s: State, bill: Row, match: ReturnType<typeof supplierBillMatch>) {
   if (approved(bill) || match.received || !match.lines.some(line => line.matchedReceiptQuantity !== '0')) return null;
+  // Goods without usable valuation evidence are a matching problem, not a delivery shortfall.
+  if (match.lines.some(line => line.quantityDifference !== line.unreceivedQuantity)) return null;
   const lines = match.lines.filter(line => line.quantityDifference !== '0').map(line => ({
     poLineId: line.poLineId, itemId: line.itemId, quantity: line.quantityDifference, amount: money(extended(line.quantityDifference, line.unitPrice)),
   }));
@@ -106,10 +109,10 @@ export function supplierBillViews(s: State) {
 }
 
 export function supplierReceiptState(s: State, bill: Row) {
-  const view = supplierBillViews(s).find(b => b.id === bill.id)!;
+  const match = supplierBillMatch(s, bill);
   // Goods readiness is independent of the last payment readback. Pantry gates
   // ready-to-pay against its current open balance, including payment reversals.
-  return { received: view.received, readyToPay: approved(bill) && view.received && view.match.withinTolerance, evidence: view.currentReceiptEvidence };
+  return { received: match.received, readyToPay: approved(bill) && match.received && match.withinTolerance, evidence: match.receiptEvidence };
 }
 
 export function supplierBills(c: Context, type: string, p: any): Row | undefined {
@@ -156,7 +159,7 @@ export function supplierBills(c: Context, type: string, p: any): Row | undefined
     if (p.receiptEvidence !== match.receiptEvidence) fail('SUPPLIER_BILL_STALE', 'Receipts or other approved invoices changed. Reload and review the current match.');
     if (type === 'supplierBill.releaseWithCredit') {
       const release = shortfallRelease(c.s, bill, match);
-      if (!release) fail('SUPPLIER_BILL_CREDIT', 'A shortfall credit must leave a positive payable fully supported by matched receipts and reviewed prices and charges.');
+      if (!release) return fail('SUPPLIER_BILL_CREDIT', 'A shortfall credit must leave a positive payable fully supported by matched receipts and reviewed prices and charges.');
       const reference = text(p.reference, 'Supplier credit memo reference');
       const evidence = text(p.evidence, 'Supplier credit memo evidence');
       if (chargeMoney(charge(p.amount, 'supplier credit')) !== amount(release.offer.amount)) fail('SUPPLIER_BILL_CREDIT', 'The supplier credit must equal the invoice value of the unmatched units.', release.offer);

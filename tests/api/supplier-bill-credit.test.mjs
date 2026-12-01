@@ -77,9 +77,16 @@ test('BUY-004: a buyer releases the reviewed shortfall credit once and leaves la
   assert.deepEqual(after.receipts, before.receipts);
   assert.deepEqual(after.movements, before.movements);
   assert.deepEqual(after.purchaseOrders, before.purchaseOrders);
+  const accounting = await pier.request('/api/pier/books/export.csv');
+  assert.equal(accounting.status, 200);
+  const csv = await accounting.text();
+  assert.equal(csv.match(/"Bill total","Accounts Payable","1","","2016.00"/g)?.length, 1);
+  assert.match(csv, /"Inventory Asset","480","2016.00"/);
 
   const other = await shortInvoice(pier, b, '7732');
   await pier.command('supplierBill.releaseWithCredit', { ...credit(other.bill), reference: 'cm-311' }, { error: 'SUPPLIER_BILL_CREDIT_DUPLICATE' });
+  await other.receive('5');
+  await pier.command('supplierBill.releaseWithCredit', { ...credit(other.bill), reference: 'CM-312' }, { error: 'SUPPLIER_BILL_STALE' });
   const finalReceipt = await receive('20');
   const second = await pier.command('supplierBill.save', {
     ...invoice, reference: '7731-FINAL', documents: null, lines: [{ poLineId: po.lines[0].id, quantity: '20', unitPrice: '4.20' }],
