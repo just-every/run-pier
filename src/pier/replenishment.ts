@@ -63,7 +63,7 @@ export function forecast(c: Context, overrides: { itemId: string; warehouse: str
       observedSold: selected.sold, soldPerDay: selected.soldPerDay, hasHistory: selected.hasHistory,
       learned, applied: { reorderPoint, reorderQuantity, maximum, method,
         quantitySource: terms?.reorderQuantity != null ? 'supplier' : scope.company ? policy?.scope === 'sku' ? 'sku' : 'location' : local?.reorderQuantity != null ? 'location' : 'sku' },
-      ...position, ...stockProjection(c, position, selected.sold, windowDays),
+      ...position, ...stockProjection(c, position, selected.sold, windowDays, safetyStock, terms ? leadDays : null),
       configured, low, autoDraft: policy?.autoDraft === true,
       unroundedNeed: format(unrounded), packSize: terms?.packSize ?? null, minimum: terms?.minimum ?? null,
       roundedQuantity: format(rounded), roundingAdded: format(rounded - unrounded > 0n ? rounded - unrounded : 0n),

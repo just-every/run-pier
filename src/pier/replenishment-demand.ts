@@ -54,27 +54,43 @@ export function learnedParameters(sold: string, windowDays: number, leadDays: nu
     reorderPoint: format(point), reorderQuantity: format(reviewDemand), maximum: format(point + reviewDemand) };
 }
 
-/** Dated committed receipts are expectations; undated transit stays separate. */
-export function stockProjection(c: Context, position: ReturnType<typeof supplyPosition>, sold: string, windowDays: number) {
+function firstShortage(cursor: number, balance: bigint, observed: bigint, arrivals: { at: number; quantity: bigint }[]) {
+  if (balance < 0n) return cursor;
+  if (observed === 0n) return null;
+  // Balance and arrivals are scaled by the window length in milliseconds to retain exact demand between dates.
+  for (const arrival of arrivals) {
+    const demand = observed * BigInt(arrival.at - cursor);
+    if (balance < demand) return cursor + Number(balance / observed);
+    balance += arrival.quantity - demand;
+    cursor = arrival.at;
+  }
+  return cursor + Number(balance / observed);
+}
+
+const projectionDate = (at: number | null) =>
+  at !== null && Math.abs(at) <= 8_640_000_000_000_000 ? new Date(at).toISOString().split('T')[0] : null;
+
+export function stockProjection(c: Context, position: ReturnType<typeof supplyPosition>, sold: string, windowDays: number, safetyStock: string, leadDays: number | null) {
   const observed = signedQuantity(sold);
   const availableNow = signedQuantity(position.onHand) - signedQuantity(position.openDemand) - signedQuantity(position.outboundTransfers);
-  if (observed === 0n) return { daysOfCover: null, projectedStockoutDate: availableNow < 0n ? c.now.slice(0, 10) : null,
-    projectionBasis: 'No observed demand in the selected window; no future demand is invented.' };
-  const cover = availableNow > 0n ? availableNow * BigInt(windowDays) * SCALE / observed : 0n;
-  let cursor = Date.parse(c.now), stockout: number | null = null;
-  const receipts = position.receipts.map(receipt => ({
-    at: Date.parse(`${receipt.promiseDate.slice(0, 10)}T00:00:00Z`), quantity: decimal(receipt.quantity),
-  })).filter(receipt => Number.isFinite(receipt.at) && receipt.at >= cursor).sort((a, b) => a.at - b.at);
-  // Work in quantity-milliseconds * windowDays to retain exact demand between receipts.
-  let balance = availableNow * BigInt(windowDays) * BigInt(DAY);
-  for (const receipt of receipts) {
-    const demand = observed * BigInt(receipt.at - cursor);
-    if (balance < demand) { stockout = cursor + Number(balance > 0n ? balance / observed : 0n); break; }
-    balance += receipt.quantity * BigInt(windowDays) * BigInt(DAY) - demand;
-    cursor = receipt.at;
-  }
-  if (stockout === null) stockout = cursor + Number(balance > 0n ? balance / observed : 0n);
-  return { daysOfCover: format(cover), projectedStockoutDate: stockout <= 8_640_000_000_000_000 ? new Date(stockout).toISOString().slice(0, 10) : null,
+  const cover = observed === 0n ? null : format(availableNow > 0n ? availableNow * BigInt(windowDays) * SCALE / observed : 0n);
+  const now = Date.parse(c.now), today = c.now.slice(0, 10);
+  const windowMs = BigInt(windowDays) * BigInt(DAY);
+  const supply = [
+    ...position.receipts.map(receipt => ({ expectedDate: receipt.promiseDate, quantity: receipt.quantity })),
+    ...position.transferArrivals,
+  ];
+  const arrivals = supply.flatMap(({ expectedDate, quantity }) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expectedDate) || expectedDate < today) return [];
+    const at = Date.parse(expectedDate);
+    if (projectionDate(at) !== expectedDate) return [];
+    return [{ at: Math.max(now, at), quantity: decimal(quantity) * windowMs }];
+  }).sort((a, b) => a.at - b.at);
+  const stockout = firstShortage(now, availableNow * windowMs, observed, arrivals);
+  const safetyBreach = firstShortage(now, (availableNow - decimal(safetyStock)) * windowMs, observed, arrivals);
+  return { daysOfCover: cover, projectedStockoutDate: projectionDate(stockout),
+    reorderDeadline: safetyBreach === null || leadDays === null ? null : projectionDate(safetyBreach - leadDays * DAY),
     projectionEstimated: position.receipts.some(receipt => !receipt.confirmed),
-    projectionBasis: 'Selected-window observed demand rate; open demand deducted now; dated committed receipts included as expected supply. Supplier confirmation status is retained per receipt. Overdue receipts and undated inbound transit are not assumed to have arrived.' };
+    projectionBasis: observed === 0n ? 'Without observed demand, the deadline can only reflect a current safety-stock shortfall.'
+      : 'The projection uses the selected-window demand rate and deducts open demand now. It counts dated purchase receipts and inbound transfers due today or later as expected supply.' };
 }

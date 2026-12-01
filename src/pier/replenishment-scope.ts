@@ -32,6 +32,7 @@ export function companyPosition(c: Context, itemId: string, warehouses: string[]
     first[key] = format(positions.reduce((sum, p) => sum + signedQuantity(p[key]), 0n));
   first.drafts = positions.flatMap(p => p.drafts);
   first.receipts = positions.flatMap(p => p.receipts);
+  first.transferArrivals = positions.flatMap(p => p.transferArrivals);
   return first;
 }
 export function companyHistory(c: Context, itemId: string, warehouses: string[], days: number) {
