@@ -6,7 +6,7 @@
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
-    "sha256": "c52b4ddbfad26af8c28cdcad563e101f44d5a455a4f8133ca7235408c752a844"
+    "sha256": "7361412b1b21eebfc8bcf1e573bb0279f87c4bd8ec32d3c334263c77a17478aa"
   },
   "components": [
     {
@@ -311,7 +311,7 @@
       "executable": false
     },
     ".gitignore": {
-      "sha256": "6534d5df13d500d1530b90c2ec8c5943972f4cca3bfe89ba6672df0c7c7f76bb",
+      "sha256": "383dcca2685b2785a6ba9060a43dcbab31e990c25d76ace81d1f7018217b65b2",
       "executable": false
     },
     ".node-version": {
@@ -331,7 +331,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "b9415dcfbae6cd1d11a58da0754c37bdbee9a9280320384d08ebc8782371f84c",
+      "sha256": "8e40073ad4b75e11f47f04bdb9aa05fe1a257ab45071514742399b153a569203",
       "executable": false
     },
     "API.md": {
@@ -339,11 +339,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "b8f96b6b556202b4327981c126be44498e8d2a1242339165aee5c6937a535043",
+      "sha256": "ec5fb45cad3d61acec1383decaea6517b410d8f0cc2b28ca36ae9a1668cb429f",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "6b219cb9cc5810ad4a1e9562f97b5a1b0d21a697cd78db52376ebed18c7e8873",
+      "sha256": "2a22359faa3d3693755ae555a230469b5bfcb73f5e324b09c5a8a248f4792498",
       "executable": false
     },
     "CLAUDE.md": {
@@ -703,7 +703,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "14366c59af5762ac882da8f753e139bd1bb7943ab5b6b35d67dbe155184b24d7",
+      "sha256": "11acf68d9c1f14257d4735c907b3bddf5f5ba7b4214907216665a2f8e9885c4d",
       "executable": false
     },
     "packaging.json": {
@@ -711,7 +711,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "8bdcdc15c6780d6108ba62414da6e7f58622290d34125524b4dc7b0f599cc609",
+      "sha256": "f9dcd410e59e12b2b9faa4131cbe21d5bd3cb53462955b5c15544bf1a4d0b6b0",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -999,7 +999,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "f92fba28d558028eaea5be18f4e2371103271a180765ff1fd8280bdcca3daa78",
+      "sha256": "11d61ee1dbae6ca6d6fce32103ef841466eb0cf19b4fd5866e976e374039ea30",
       "executable": false
     },
     "rer-project.json": {
@@ -1203,7 +1203,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "a1b4060bf8ecef1352dc12b4f3495b2c694fd2aebd80ddf55014c5c6bf745b24",
+      "sha256": "2c71066cbb0e87590c918bf321f4588133d2af7a52a116761aa4dd8b54e6ffda",
       "executable": false
     },
     "src/assets.d.ts": {
@@ -1755,7 +1755,7 @@
       "executable": false
     },
     "src/modules/business-settings/index.ts": {
-      "sha256": "052375df7447f8d572b36e7aa6d3bd097760c76bd6284560e36d0768d907a6df",
+      "sha256": "e7df64778662bbb52992ab49b578e7ef8fa1a6f534c4d0ba9465f7d4b1ca09de",
       "executable": false
     },
     "src/modules/business-settings/json.ts": {

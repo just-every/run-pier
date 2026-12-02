@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 — 2026-12-02
+
+rer 0.2.175: setup finishes inside an agent sandbox that refuses ps
+
 ## 0.1.4 — 2026-12-01
 
 Use the application name saved during setup (`src/branding.json`) in Pier's signed-in header, page titles, and agent door. Long names wrap cleanly on phones while keeping Dev/Demo labels visible. Pins `@runeditrun/rer` 0.2.163 and applies Base's agent-door admission fix. No database migrations are added.

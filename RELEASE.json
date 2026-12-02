@@ -1,7 +1,7 @@
 {
-  "version": "0.1.4",
+  "version": "0.1.5",
   "previousVersion": "0.1.3",
-  "publicReleaseNotes": "Use the application name saved during setup (`src/branding.json`) in Pier's signed-in header, page titles, and agent door. Long names wrap cleanly on phones while keeping Dev/Demo labels visible. Pins `@runeditrun/rer` 0.2.163 and applies Base's agent-door admission fix. No database migrations are added.",
+  "publicReleaseNotes": "rer 0.2.175: setup finishes inside an agent sandbox that refuses ps",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Preserve src/branding.json and existing customizations when upgrading, then rebuild. Pins rer 0.2.163; no new database migrations are required."
