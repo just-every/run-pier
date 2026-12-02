@@ -1,0 +1,8 @@
+{
+  "Company": "Ternline Wholesale",
+  "Currency": "USD",
+  "TimeZone": "America/Chicago",
+  "DefaultWeightUnits": "lb",
+  "DefaultDimensionsUnits": "in",
+  "MaximumDecimalPlacesInQuantity": "N3"
+}

@@ -1,0 +1,37 @@
+{
+  "ID": "00000000-0000-4000-8000-000000001f44",
+  "Customer": "Trade account 004",
+  "CustomerID": "00000000-0000-4000-8000-0000000003ec",
+  "BaseCurrency": "USD",
+  "CustomerCurrency": "USD",
+  "Location": "Québec · East",
+  "ShipBy": "2026-12-09T00:05:00+13:00",
+  "SaleOrderDate": "2026-11-01T01:35:00",
+  "LastModifiedOn": "2026-11-01T06:35:00Z",
+  "Status": "VOIDED",
+  "CombinedPickingStatus": "NOT AVAILABLE",
+  "CombinedPackingStatus": "NOT AVAILABLE",
+  "CombinedShippingStatus": "NOT AVAILABLE",
+  "Type": "Simple Sale",
+  "Order": {
+    "SaleOrderNumber": "SO-01704",
+    "Status": "VOIDED",
+    "Lines": [
+      {
+        "ProductID": "00000000-0000-4000-8000-00000000008c",
+        "SKU": "TL-0140",
+        "Name": "Ternline Coupling 140",
+        "Quantity": 4,
+        "Price": 7.125,
+        "Discount": 0,
+        "Tax": 0,
+        "DropShip": false,
+        "Backorder": true,
+        "BackorderQuantity": 4
+      }
+    ],
+    "AdditionalCharges": []
+  },
+  "Fulfilments": [],
+  "Attachments": []
+}

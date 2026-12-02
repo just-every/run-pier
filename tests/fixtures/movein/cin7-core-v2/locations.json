@@ -1,0 +1,9 @@
+{"Total": 7, "Page": 1, "LocationList": [
+  {"ID": "00000000-0000-4000-8000-000000002710", "Name": "Québec · East", "IsDefault": true, "IsDeprecated": false, "ParentID": null, "Bins": [{"ID": "00000000-0000-4000-8000-000000002774", "Name": "Rack É-01", "IsDeprecated": false, "IsStaging": false}]},
+  {"ID": "00000000-0000-4000-8000-000000002774", "Name": "Rack É-01", "IsDefault": false, "IsDeprecated": false, "ParentID": "00000000-0000-4000-8000-000000002710", "ParentName": "Québec · East", "Bins": null, "IsStaging": false},
+  {"ID": "00000000-0000-4000-8000-000000002711", "Name": "Cascadia West", "IsDefault": false, "IsDeprecated": false, "ParentID": null, "Bins": [{"ID": "00000000-0000-4000-8000-000000002775", "Name": "West B-02", "IsDeprecated": false, "IsStaging": false}]},
+  {"ID": "00000000-0000-4000-8000-000000002775", "Name": "West B-02", "IsDefault": false, "IsDeprecated": false, "ParentID": "00000000-0000-4000-8000-000000002711", "ParentName": "Cascadia West", "Bins": null, "IsStaging": false},
+  {"ID": "00000000-0000-4000-8000-000000002712", "Name": "Great Lakes", "IsDefault": false, "IsDeprecated": false, "ParentID": null, "Bins": [{"ID": "00000000-0000-4000-8000-000000002776", "Name": "Bay 三", "IsDeprecated": false, "IsStaging": false}]},
+  {"ID": "00000000-0000-4000-8000-000000002776", "Name": "Bay 三", "IsDefault": false, "IsDeprecated": false, "ParentID": "00000000-0000-4000-8000-000000002712", "ParentName": "Great Lakes", "Bins": null, "IsStaging": false},
+  {"ID": "00000000-0000-4000-8000-0000000027d8", "Name": "Closed shed", "IsDefault": false, "IsDeprecated": true, "ParentID": null, "Bins": null}
+]}

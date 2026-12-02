@@ -1,0 +1,42 @@
+{
+  "Total": 3,
+  "Page": 1,
+  "PurchaseList": [
+    {
+      "ID": "00000000-0000-4000-8000-000000002329",
+      "Supplier": "Fonderie Estérel",
+      "SupplierID": "00000000-0000-4000-8000-000000000fa1",
+      "OrderNumber": "PO-00711",
+      "Status": "ORDERED",
+      "RequiredBy": "2026-12-12T00:00:00",
+      "LastUpdatedDate": "2026-11-01T06:35:00Z",
+      "BaseCurrency": "USD",
+      "SupplierCurrency": "USD",
+      "Type": "Simple Purchase"
+    },
+    {
+      "ID": "00000000-0000-4000-8000-00000000232a",
+      "Supplier": "Vendor 02",
+      "SupplierID": "00000000-0000-4000-8000-000000000fa2",
+      "OrderNumber": "PO-00712",
+      "Status": "ORDERED",
+      "RequiredBy": "2026-12-12T00:00:00",
+      "LastUpdatedDate": "2026-11-01T06:35:00Z",
+      "BaseCurrency": "USD",
+      "SupplierCurrency": "USD",
+      "Type": "Advanced Purchase"
+    },
+    {
+      "ID": "00000000-0000-4000-8000-00000000232b",
+      "Supplier": "Vendor 03",
+      "SupplierID": "00000000-0000-4000-8000-000000000fa3",
+      "OrderNumber": "PO-00713",
+      "Status": "COMPLETED",
+      "RequiredBy": "2026-12-12T00:00:00",
+      "LastUpdatedDate": "2026-11-01T06:35:00Z",
+      "BaseCurrency": "USD",
+      "SupplierCurrency": "USD",
+      "Type": "Simple Purchase"
+    }
+  ]
+}

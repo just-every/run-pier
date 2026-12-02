@@ -1,5 +1,6 @@
 import { parseCSV } from "./import-csv";
 import { incumbentSource } from "./import-incumbent";
+import { cin7Format, cin7Source } from "./import-cin7";
 import {
   decimal,
   format,
@@ -243,7 +244,10 @@ export function imports(c: Context, type: string, p: any): Row | undefined {
     } catch {
       fail("TIMEZONE", "Provide a valid IANA cutoff timezone.");
     }
-    const prepared = p.provider ? incumbentSource(p) : undefined;
+    if (p.sourceFormat !== undefined && (p.provider !== "cin7-core" || p.sourceFormat !== cin7Format))
+      fail("IMPORT_FORMAT", "Choose a supported source format.");
+    const cin7 = p.sourceFormat === cin7Format;
+    const prepared = cin7 ? cin7Source(p) : p.provider ? incumbentSource(p) : undefined;
     const source = prepared?.source ?? sourceFor(p);
     const b = row(c, "imports", {
       namespace: text(p.namespace),
@@ -255,8 +259,9 @@ export function imports(c: Context, type: string, p: any): Row | undefined {
       conversionRates: rates,
       mappingRevision: p.mappingRevision,
       ...(prepared ? { moveIn: prepared.review, provider: p.provider } : {}),
+      ...(cin7 ? { sourceFormat: cin7Format } : {}),
       source,
-      reservationPlan: p.files.some(
+      reservationPlan: cin7 || p.files.some(
         (file: any) => file.kind === "reservations",
       ),
       status: "captured",
@@ -382,10 +387,11 @@ export function importOriginal(path: string, actor: Actor, state: State): Respon
   const batch = get(state, 'imports', decodeURIComponent(match[1]));
   const artifact = batch.source?.artifacts?.find((entry: any) => entry.sha256 === match[2]);
   if (!artifact || artifact.original?.status !== 'available') fail('NOT_FOUND', 'Retained original not found.');
+  const json = batch.sourceFormat === cin7Format && artifact.name.endsWith('.json');
   return new Response(Uint8Array.from(atob(artifact.original.base64), char => char.charCodeAt(0)), {
     headers: {
-      'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': `attachment; filename="pier-original.csv"; filename*=UTF-8''${encodeURIComponent(artifact.name)}`,
+      'content-type': json ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="pier-original.${json ? 'json' : 'csv'}"; filename*=UTF-8''${encodeURIComponent(artifact.name)}`,
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
     },

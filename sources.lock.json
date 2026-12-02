@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "5f9dbe65f59ce4d4a6d337cf25ba57683b9549c628f628445d36e8942ffd0ff5",
+      "sha256": "e77b82f88e55b1d6b4526c313ce118ab9973c4f020ed3d5424c0ce3e95ced5e2",
       "executable": false
     },
     "base-copies.json": {
@@ -475,7 +475,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "ffd5fadb298bd5164f3c6cff25bc0f4e9176386d28802f09d681c073ceddea5b",
+      "sha256": "7b08e5080297d572f287df7d626ed7ef5f13cf491f6741c74457875a3b25b924",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -1192,6 +1192,10 @@
     },
     "scripts/installer/ui/seed.mjs": {
       "sha256": "0e2a59220194f6c3f6dc4132cf6cc2faf4af237f4ed1dfeffc51a8a3271afa5e",
+      "executable": false
+    },
+    "scripts/move-in-cin7.mjs": {
+      "sha256": "c108eee8ea18d1ba5d61b11d809d6cb775ed7c9f48551e9e000f86be85ca291b",
       "executable": false
     },
     "scripts/operations-config.mjs": {
@@ -3471,7 +3475,7 @@
       "executable": false
     },
     "src/pier/api.ts": {
-      "sha256": "c5fe501f983edbc0572b5a005013cdb96490de892858cb857ef44b26d041e89e",
+      "sha256": "8ec809709978471d08bf051a8094ea53644b3c35fded5b7c58b444dc5515ba11",
       "executable": false
     },
     "src/pier/audit.ts": {
@@ -3822,6 +3826,10 @@
       "sha256": "4c71e811bc2b782b4ddc34ab624c2066a837c1e463a89e360f76db298816a9f9",
       "executable": false
     },
+    "src/pier/import-cin7.ts": {
+      "sha256": "17314e1e7d23e2a05c2474760bd0f9336fd484226deb7c06fbf7fe712ee110b1",
+      "executable": false
+    },
     "src/pier/import-csv.ts": {
       "sha256": "493d9b72b8d871875056dfaa7abf6f7da6634a999612881827239451db433d1b",
       "executable": false
@@ -3855,7 +3863,7 @@
       "executable": false
     },
     "src/pier/imports.ts": {
-      "sha256": "84082bb3f815f82dc83bae8886914dd891c850f37d76a0b9a56c9e8d217deb0d",
+      "sha256": "e93212ff51d109ebae2ac1d001531e9f6d720f3b3544919ff87236e844a8641c",
       "executable": false
     },
     "src/pier/integration-health.ts": {
@@ -3979,7 +3987,7 @@
       "executable": false
     },
     "src/pier/native-mapping.ts": {
-      "sha256": "381716f23733c85b9ffb2fb3140fd2d5cc0a5848d00a8f0efbff9dede5f194c1",
+      "sha256": "15739da06498099048d63f800fae58b5daaff1e29976658a378c76c42467eb78",
       "executable": false
     },
     "src/pier/native-reservations.ts": {
@@ -4863,11 +4871,11 @@
       "executable": false
     },
     "src/ui/import-source.tsx": {
-      "sha256": "973e6d07523bdd2301fc989fc26ab090ed6e9d4f78d7e970d39efaec4cb48569",
+      "sha256": "aeb1fbe49282da4768881c19b2dd9c7cc3a179938e9bf4135174f8c7cbdcbea8",
       "executable": false
     },
     "src/ui/import-summary.tsx": {
-      "sha256": "19437aa39057aa1afd549d6c0aaf60e0257f9d98487af924f95c5ed27a42fc91",
+      "sha256": "9f8577f95bb731f3bb718ed6630232b84fcfe20ad822d8d1583323b57eacfab5",
       "executable": false
     },
     "src/ui/import-words.ts": {
@@ -5250,6 +5258,10 @@
       "sha256": "ccbf23f7c1a3dcb4d34dfc3a1a07be27bf47c4f7416b46d0926f847d7308b0a6",
       "executable": false
     },
+    "tests/api/cin7-movein.test.mjs": {
+      "sha256": "d116f118de88875329c987376f2a085a368ca99dda3840052f7069c98f9df24f",
+      "executable": false
+    },
     "tests/api/costing.test.mjs": {
       "sha256": "43bc3cde8077b5cad6f611043e5e89356213035ef8bfaf8b554fab337bdb340c",
       "executable": false
@@ -5456,6 +5468,10 @@
     },
     "tests/browser/channel-publication.spec.ts": {
       "sha256": "bb0e06a009cf0c66fba8b6c104090f7c28ad0e8ace8a3bb48f86e12a97cfa3bb",
+      "executable": false
+    },
+    "tests/browser/cin7-movein.spec.ts": {
+      "sha256": "c2b8f0555d77d57f2d9564094217a21b462aa40f340f9641382441f063b9aab4",
       "executable": false
     },
     "tests/browser/dispatch.spec.ts": {
@@ -5702,6 +5718,86 @@
       "sha256": "36eb01285d294be037f2751bde13284cca21ac212db56c03c074be311c5f4e0e",
       "executable": false
     },
+    "tests/fixtures/movein/cin7-core-v2/availability-1.json": {
+      "sha256": "d1c0f5a90cad40c133cb37c64de9bc2b010c072ba86c4a5ea6c59d8fc6e3ae9b",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/availability-2.json": {
+      "sha256": "a50cf712958473a967495ab5a70da4bf8b18c5dc9e237f66b78e3173d3e11e12",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/customers-1.json": {
+      "sha256": "4bb5a3fff7e1002091be361b15b5ed8ff05d55bbc76918a9b4eed89a2b43bcce",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/customers-2.json": {
+      "sha256": "4e4f68d38f8df6ad1376176d144777f0ba089f466b3e713e4a40a2cb4656aa1f",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/locations.json": {
+      "sha256": "ff657432e7a4cda7f31c011cb0ed50a58d095568fc400634b316870f0226fb56",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/manifest.json": {
+      "sha256": "e14b55381a1bf4a0739005706ff9e4e92f20dcf338307a00aa50835301d032fa",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/me.json": {
+      "sha256": "3fadc0b936670c5031bcb788e4092aee82878f6754b7414015d36cd2f5dc9539",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/products-1.json": {
+      "sha256": "bd8871a53bc4ccf71335295a7ce88b6c06e652f1a7c9146c2c0fde7a7f32e2e6",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/products-2.json": {
+      "sha256": "0709a9edad3af7b35bf299dac775af90e4e5fe71b7adef9b98d61461ca977d2f",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/purchase-1.json": {
+      "sha256": "57587844bedf2e8c7092e8d6b89c4890241f7e1efd7dbfe15fd838d5accb7c9c",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/purchase-2.json": {
+      "sha256": "b9a19145b6758e31f940a8184c8c8c577bb0de0d03850b26545db0aaf7f811b1",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/purchase-3.json": {
+      "sha256": "bad5b31b219432afc13f122094e7642a2e3329288cef44c3d4c1f4e2356b4b69",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/purchase-list.json": {
+      "sha256": "02739111c16883ee590445e6dd4300ddeb09c66a5b360cfd29a7a633df0b1af6",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/sale-1.json": {
+      "sha256": "807920755b0cb42cb2058c0407635c959ad5605706ea5052d18b9339f993a884",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/sale-2.json": {
+      "sha256": "240ded966ecee86791c86ec83b15fe737a20eac9b1e0c6a4794787107cf0e0ef",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/sale-3.json": {
+      "sha256": "6e0b0238b6558d020ec14d10e07976d7dacad2c7dfb9c64e670103fecbac1244",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/sale-4.json": {
+      "sha256": "141446287d6a44081a3439634a661a7d18f234629f309cb30ce0eac8c3bfd3b1",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/sale-list.json": {
+      "sha256": "21336074c9010600ef9b526b4c62b908fd519917ff2e644cf51d63f56c6eb329",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/stock-check.csv": {
+      "sha256": "01442044c3925428b039c4455eea6edfc0d31cebcc856112f64b3a76a74cf003",
+      "executable": false
+    },
+    "tests/fixtures/movein/cin7-core-v2/suppliers.json": {
+      "sha256": "73315bff07e540c200a98e39fab4ed540d624a2fcad40a27a3974f7186028752",
+      "executable": false
+    },
     "tests/fixtures/movein/cin7-core/catalogue.csv": {
       "sha256": "91b6cb577aa07adc880a1c8dc46cb193ab5e429dc7989107e33d7d99a13ccda2",
       "executable": false
@@ -5840,6 +5936,10 @@
     },
     "tests/typecheck-checks.mjs": {
       "sha256": "8f89c86aaff623fa8f105c0816a381bdc978e308e0c0b8ca189fd2b0798de417",
+      "executable": false
+    },
+    "tools/cin7-core-move-in.md": {
+      "sha256": "293f2b56382a6f96ec9c72af7da60db3e9d6733d75e03eafe4b062b405be0742",
       "executable": false
     },
     "tsconfig.json": {

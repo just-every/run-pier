@@ -1,0 +1,41 @@
+{
+  "ID": "00000000-0000-4000-8000-00000000232b",
+  "Supplier": "Vendor 03",
+  "SupplierID": "00000000-0000-4000-8000-000000000fa3",
+  "BaseCurrency": "USD",
+  "SupplierCurrency": "USD",
+  "Location": "Québec · East",
+  "OrderNumber": "PO-00713",
+  "RequiredBy": "2026-12-12T00:00:00",
+  "LastUpdatedDate": "2026-11-01T06:35:00Z",
+  "Status": "COMPLETED",
+  "Order": {
+    "Status": "AUTHORISED",
+    "Lines": [
+      {
+        "ProductID": "00000000-0000-4000-8000-000000000002",
+        "SKU": "TL-0002",
+        "Name": "Ternline Adapter 002",
+        "Quantity": 6.5,
+        "Price": 2.125,
+        "Discount": 0,
+        "Tax": 0
+      }
+    ],
+    "AdditionalCharges": []
+  },
+  "StockReceived": {
+    "Status": "AUTHORISED",
+    "Lines": [
+      {
+        "Date": "2026-11-01T00:00:00",
+        "Quantity": 6.5,
+        "ProductID": "00000000-0000-4000-8000-000000000002",
+        "SKU": "TL-0002",
+        "Location": "Québec · East",
+        "Received": true
+      }
+    ]
+  },
+  "Attachments": []
+}

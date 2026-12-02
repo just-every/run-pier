@@ -1,0 +1,50 @@
+{
+  "Total": 4,
+  "Page": 1,
+  "SaleList": [
+    {
+      "Customer": "Trade account 001",
+      "CustomerID": "00000000-0000-4000-8000-0000000003e9",
+      "Status": "BACKORDERED",
+      "BaseCurrency": "USD",
+      "CustomerCurrency": "USD",
+      "OrderNumber": "SO-01701",
+      "SaleID": "00000000-0000-4000-8000-000000001f41",
+      "OrderDate": "2026-11-01T01:35:00",
+      "Updated": "2026-11-01T06:35:00Z"
+    },
+    {
+      "Customer": "Trade account 002",
+      "CustomerID": "00000000-0000-4000-8000-0000000003ea",
+      "Status": "BACKORDERED",
+      "BaseCurrency": "USD",
+      "CustomerCurrency": "USD",
+      "OrderNumber": "SO-01702",
+      "SaleID": "00000000-0000-4000-8000-000000001f42",
+      "OrderDate": "2026-11-01T01:35:00",
+      "Updated": "2026-11-01T06:35:00Z"
+    },
+    {
+      "Customer": "Trade account 003",
+      "CustomerID": "00000000-0000-4000-8000-0000000003eb",
+      "Status": "BACKORDERED",
+      "BaseCurrency": "USD",
+      "CustomerCurrency": "USD",
+      "OrderNumber": "SO-01703",
+      "SaleID": "00000000-0000-4000-8000-000000001f43",
+      "OrderDate": "2026-11-01T01:35:00",
+      "Updated": "2026-11-01T06:35:00Z"
+    },
+    {
+      "Customer": "Trade account 004",
+      "CustomerID": "00000000-0000-4000-8000-0000000003ec",
+      "Status": "VOIDED",
+      "BaseCurrency": "USD",
+      "CustomerCurrency": "USD",
+      "OrderNumber": "SO-01704",
+      "SaleID": "00000000-0000-4000-8000-000000001f44",
+      "OrderDate": "2026-11-01T01:35:00",
+      "Updated": "2026-11-01T06:35:00Z"
+    }
+  ]
+}

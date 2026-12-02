@@ -106,6 +106,7 @@ import { costing } from "./costing";
 import { reports } from "./reports";
 import { warehouse, countView } from "./warehouse";
 import { imports, importOriginal } from "./imports";
+import { cin7Format } from "./import-cin7";
 import { proposals, reorder } from "./proposals";
 import { floor, floorState } from "./floor";
 import { dispatchSummary } from "./floor/summary";
@@ -296,7 +297,7 @@ export async function execute(
     validatePlacements(s, before);
     if (type === "import.commit" || type === "import.undo") {
       refreshReorderExceptions(c);
-      captureOrderWebhooks(c, before);
+      if (result.sourceFormat !== cin7Format) captureOrderWebhooks(c, before);
       await publishImport(
         env,
         c,
@@ -314,7 +315,7 @@ export async function execute(
       return outcome;
     }
     // Retaining and reviewing untrusted evidence never triggers unrelated plans.
-    if (type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
+    if (!(type.startsWith('import.') && result.sourceFormat === cin7Format) && type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
     // Immediate planning stays within the signing buyer's own approved policies.
     for (const policy of c.s.replenishmentPolicies.filter(p => p.autoDraft && p.approvedBy === actor.id && ['owner','buyer'].includes(actor.role))) {
       if (!backgroundPolicy && type !== 'po.delete' && !type.startsWith('itemAgent.') && !type.startsWith('ai.')) draftReplenishment(c, { policyId: policy.id, autoOnly: true });
@@ -723,6 +724,7 @@ export async function pierResponse(
       if (error instanceof Problem) await refusedScan(env.DB, actor, commandId, type, payload, error.code, await load(env.DB));
       throw error;
     }
+    if (outcome && type.startsWith('import.') && outcome.result?.sourceFormat === cin7Format) return reply(outcome);
     if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
     if(outcome && ['quote.send','order.confirm','print.send'].includes(type)) await deliverDocument(env,actor,outcome.result.id);
     if (outcome && type === 'print.send' && outcome.result.kind === 'purchase-order') await deliverCorrespondence(env, new Date().toISOString(), outcome.result.id, actor);

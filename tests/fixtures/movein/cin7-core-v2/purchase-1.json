@@ -1,0 +1,41 @@
+{
+  "ID": "00000000-0000-4000-8000-000000002329",
+  "Supplier": "Fonderie Estérel",
+  "SupplierID": "00000000-0000-4000-8000-000000000fa1",
+  "BaseCurrency": "USD",
+  "SupplierCurrency": "USD",
+  "Location": "Québec · East",
+  "OrderNumber": "PO-00711",
+  "RequiredBy": "2026-12-12T00:00:00",
+  "LastUpdatedDate": "2026-11-01T06:35:00Z",
+  "Status": "ORDERED",
+  "Order": {
+    "Status": "AUTHORISED",
+    "Lines": [
+      {
+        "ProductID": "00000000-0000-4000-8000-000000000001",
+        "SKU": "TL-0001",
+        "Name": "Raccord «été», acier 雪",
+        "Quantity": 6.5,
+        "Price": 2.125,
+        "Discount": 0,
+        "Tax": 0
+      },
+      {
+        "ProductID": "00000000-0000-4000-8000-00000000008c",
+        "SKU": "TL-0140",
+        "Name": "Ternline Coupling 140",
+        "Quantity": 9,
+        "Price": 2.125,
+        "Discount": 0,
+        "Tax": 0
+      }
+    ],
+    "AdditionalCharges": []
+  },
+  "StockReceived": {
+    "Status": "NOT AVAILABLE",
+    "Lines": []
+  },
+  "Attachments": []
+}

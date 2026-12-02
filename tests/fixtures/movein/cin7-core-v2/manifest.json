@@ -1,0 +1,83 @@
+{
+  "namespace": "cin7:ternline-wholesale",
+  "sourceVersion": "Cin7 Core API v2",
+  "exportedAt": "2026-11-01T06:35:00Z",
+  "cutoffTimezone": "America/Chicago",
+  "mappingRevision": "1",
+  "filters": "Complete catalogue, parties, locations, availability, and sales/purchase detail for the supplied document indexes as of the frozen snapshot.",
+  "files": [
+    {
+      "name": "availability-1.json",
+      "endpoint": "ref/productavailability"
+    },
+    {
+      "name": "availability-2.json",
+      "endpoint": "ref/productavailability"
+    },
+    {
+      "name": "customers-1.json",
+      "endpoint": "customer"
+    },
+    {
+      "name": "customers-2.json",
+      "endpoint": "customer"
+    },
+    {
+      "name": "locations.json",
+      "endpoint": "ref/location"
+    },
+    {
+      "name": "products-1.json",
+      "endpoint": "product"
+    },
+    {
+      "name": "products-2.json",
+      "endpoint": "product"
+    },
+    {
+      "name": "purchase-1.json",
+      "endpoint": "purchase"
+    },
+    {
+      "name": "purchase-2.json",
+      "endpoint": "advanced-purchase"
+    },
+    {
+      "name": "purchase-3.json",
+      "endpoint": "purchase"
+    },
+    {
+      "name": "sale-1.json",
+      "endpoint": "sale"
+    },
+    {
+      "name": "sale-2.json",
+      "endpoint": "sale"
+    },
+    {
+      "name": "sale-3.json",
+      "endpoint": "sale"
+    },
+    {
+      "name": "sale-4.json",
+      "endpoint": "sale"
+    },
+    {
+      "name": "suppliers.json",
+      "endpoint": "supplier"
+    },
+    {
+      "name": "sale-list.json",
+      "endpoint": "saleList"
+    },
+    {
+      "name": "purchase-list.json",
+      "endpoint": "purchaseList"
+    },
+    {
+      "name": "me.json",
+      "endpoint": "me"
+    }
+  ],
+  "controls": "stock-check.csv"
+}

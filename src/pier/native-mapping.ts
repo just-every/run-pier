@@ -1,5 +1,8 @@
 import { customFieldCommands, typedFields } from './custom-fields';
 import { nativeMetadata } from './native-catalogue';
+import { customers } from './customers';
+import { orderPrice } from './pricing';
+import { money } from './money';
 import {
   decimal,
   format,
@@ -118,6 +121,15 @@ export function applyImport(c: Context, b: Row) {
         { ...p, ...metadata,
           ...(old ? { id: old.id, version: old.version } : {}) },
       );
+      if (p.cin7Profile) {
+        const profile = JSON.parse(p.cin7Profile);
+        if (profile.paymentTerms) {
+          result = customers(c, 'customer.profile', { ...profile, customerId: result.id, version: result.version, reason: 'Reviewed Cin7 Core cutover' });
+        } else {
+          Object.assign(result, { contacts: profile.contacts, addresses: profile.addresses });
+          // An unknown source term stays in custody. Do not create a due-on-receipt term.
+        }
+      }
     } else {
       const itemId = lookup("items", p.itemKey);
       if (get(c.s, "items", itemId).unit !== p.unit)
@@ -205,11 +217,14 @@ export function applyImport(c: Context, b: Row) {
             key: documentKey,
             partyId,
             promiseDate: p.promiseDate,
+            reference: p.reference,
+            warehouse: p.warehouse,
             rows: [],
           };
           groups.set(groupKey, group);
         }
-        if (group.partyId !== partyId || group.promiseDate !== p.promiseDate)
+        if (group.partyId !== partyId || group.promiseDate !== p.promiseDate ||
+            group.reference !== p.reference || group.warehouse !== p.warehouse)
           fail(
             "DOCUMENT_CONFLICT",
             "Grouped document lines must agree on counterparty and promise date.",
@@ -279,7 +294,7 @@ export function applyImport(c: Context, b: Row) {
           itemId: x.itemId,
           quantity: format(decimal(x.p.quantity, true)),
           ...(group.kind === "orders"
-            ? { dispatched: "0", cancelled: "0" }
+            ? { dispatched: "0", cancelled: "0", ...(x.p.reference ? orderPrice(c, group.partyId, x.itemId, decimal(x.p.quantity), x.p.price) : {}) }
             : {
                 ...linePrice(b, x.p),
                 received: "0",
@@ -294,10 +309,16 @@ export function applyImport(c: Context, b: Row) {
       result.version++;
       if (group.kind === "orders") {
         result.customerId = group.partyId;
+        if (group.reference) {
+          result.warehouse = group.warehouse;
+          result.total = money(result.lines.reduce((sum: bigint, l: any) => sum + decimal(l.quantity) * decimal(l.price), 0n));
+          result.pricingStatus = 'priced';
+        }
         reserve(c, result);
       } else {
         result.supplierId = group.partyId;
         result.supplierSnapshot = structuredClone(party);
+        if (group.reference) result.destinationWarehouse = group.warehouse;
         for (const line of result.lines) {
           const terms = c.s.supplierItems.find(
             (t) => t.itemId === line.itemId && t.supplierId === group.partyId,
@@ -325,12 +346,14 @@ export function applyImport(c: Context, b: Row) {
           nativeCutover:true,
           customerId: group.partyId,
           promiseDate: group.promiseDate,
+          warehouse: group.warehouse,
           lines,
         });
       else {
         result = purchasing(c, "po.draft", {
           supplierId: group.partyId,
           promiseDate: group.promiseDate,
+          destinationWarehouse: group.warehouse,
           reason: "Reviewed open commitment at migration cutoff",
           lines,
         });
@@ -347,6 +370,13 @@ export function applyImport(c: Context, b: Row) {
         x.lineId = result.lines[n].id;
         if ((lines[n] as any).source) result.lines[n].source = (lines[n] as any).source;
       });
+    }
+    if (group.reference) {
+      const record = get(c.s, group.kind, result.id);
+      if (c.s[group.kind as 'orders' | 'purchaseOrders'].some(doc => doc.id !== result.id && doc.reference === group.reference))
+        fail('DOCUMENT_CONFLICT', 'The Cin7 document reference already belongs to a different document.', { key: group.key });
+      result.reference = group.reference;
+      record.reference = group.reference;
     }
     if (group.kind === 'orders') {
       const metadata=group.rows.map((x:any)=>nativeMetadata('orders',x.p.metadata));
