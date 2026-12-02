@@ -5823,7 +5823,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "f9476dfee993b139da116dae5db8f0d907ca7e498a25ce61d12674066630d15a",
+      "sha256": "12894a0d57eb4e672cf8c6a2321863bd8d560c6ddf4442c02ac88d033a6eff33",
       "executable": false
     },
     "tests/runtime.mjs": {
@@ -5831,7 +5831,7 @@
       "executable": false
     },
     "tests/server-admission.mjs": {
-      "sha256": "86777f699b161adfcd8676a517364245159b913df407e7398d09935509b90e40",
+      "sha256": "7e7f76e4673466b86a5bead227f66c66eb2e78d4e43d7338823d3c929f29b0c4",
       "executable": false
     },
     "tests/site/site.test.mjs": {

@@ -2,7 +2,7 @@ import { authenticatorCode } from './api/strong-auth-fixture.mjs';
 // Full public-command portability proof. Runs sequential fresh installations;
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
-import { admittedServer } from "./server-admission.mjs";
+import { admittedServer, privateDevLink } from "./server-admission.mjs";
 import { spawn } from "node:child_process";
 import { mkdtemp, readdir, cp, rm, readFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -117,7 +117,7 @@ async function start(root, p) {
         headers: { origin, "content-type": "application/json", cookie: as },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    const open = runtime.output().match(/RER_OPEN (\S+)/)?.[1];
+    const open = privateDevLink(runtime.output());
     assert.ok(open, "rer dev supplies the private one-click sign-in link");
     const link = new URL(open), fragment = new URLSearchParams(link.hash.slice(1));
     const gate = await request(link.pathname, "POST", { key: fragment.get("rer-dev") });
