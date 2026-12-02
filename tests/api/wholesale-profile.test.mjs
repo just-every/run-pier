@@ -31,7 +31,13 @@ test('company setup initializes the wholesale page once and preserves the ownerâ
   assert.equal(initial.auditEvents.filter(event => event.actorId === 'installer' && event.type === 'wholesaleProfile.initialize').length, 1);
   assert.equal(initial.version, 1);
 
+  const entered = await h.request('/auth/dev/enter?as=member', { as: '', headers: { 'x-rer-dev-key': h.devKey } });
+  assert.equal(entered.status, 303);
+  const member = entered.headers.getSetCookie().map(cookie => cookie.split(';')[0]).join('; ');
+  const memberState = async () => (await h.request('/api/pier/state', { as: member })).json();
+  assert.equal((await memberState()).wholesaleProfiles[0].id, initial.wholesaleProfiles[0].id);
   const edited = { version: 1, name: 'Ownerâ€™s updated page', published: false };
+  await h.command('wholesaleProfile.save', edited, { as: member, error: 'FORBIDDEN' });
   await h.command('wholesaleProfile.save', { ...edited, website: 'javascript:alert(1)' }, { error: 'INPUT' });
   await h.command('wholesaleProfile.save', edited);
   await h.command('wholesaleProfile.save', { ...edited, published: true }, { error: 'STALE' });
@@ -41,5 +47,43 @@ test('company setup initializes the wholesale page once and preserves the ownerâ
   assert.equal(state.wholesaleProfiles[0].published, false);
   assert.equal(state.version, 2);
   assert.equal(state.auditEvents.filter(event => event.type.startsWith('wholesaleProfile.')).length, 2);
+  assert.deepEqual((await memberState()).wholesaleProfiles, []);
   assert.equal((await h.request('/', { as: '' })).status, 404);
+});
+
+test('concurrent first requests all see the initialized public page', async t => {
+  const h = await installation({
+    firstRun: { name: 'Parcel Supply', offers: [{ name: 'Cartons' }] },
+    async beforeBootstrap(request) {
+      const pages = await Promise.all(Array.from({ length: 16 }, () => request('/', { as: '' })));
+      assert.deepEqual(pages.map(page => page.status), Array(16).fill(200));
+      await Promise.all(pages.map(page => page.arrayBuffer()));
+    },
+  });
+  t.after(() => h.close());
+  const state = await h.state();
+  assert.deepEqual(state.wholesaleProfiles[0]?.offers, ['Cartons']);
+  assert.equal(state.auditEvents.filter(event => event.type === 'wholesaleProfile.initialize').length, 1);
+});
+
+test('company setup accepts a website normalized from a valid international address', async t => {
+  const website = new URL('https://example.test/' + 'Ã©'.repeat(60)).href;
+  const h = await installation({ firstRun: { name: 'Parcel Supply', website } });
+  t.after(() => h.close());
+  const [saved] = (await h.state()).wholesaleProfiles;
+  assert.equal(saved.website, website);
+  await h.command('wholesaleProfile.save', { version: saved.version, name: saved.name, website, published: true });
+  const page = await h.request('/', { as: '' });
+  assert.ok((await page.text()).includes(`href="${website}"`));
+});
+
+test('setup preserves the count of supplied offerings with the same name', async t => {
+  const h = await installation({
+    firstRun: { name: 'Parcel Supply', offers: [{ name: 'Cartons', price: 42 }, { name: 'Cartons', price: 80 }] },
+  });
+  t.after(() => h.close());
+  const [saved] = (await h.state()).wholesaleProfiles;
+  assert.deepEqual(saved.offers, ['Cartons', 'Cartons']);
+  const page = await h.request('/', { as: '' });
+  assert.equal((await page.text()).match(/<li>Cartons<\/li>/g)?.length, 2);
 });

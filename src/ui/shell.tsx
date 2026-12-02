@@ -1,12 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import branding from '../branding.json' with { type: 'json' }
+import { brandName } from '../brand-name'
 import { label, records, type PierState } from './api'
 import { words } from './display'
 import { Icon, type IconName } from './icons'
 import { ago, inWarehouse, isOpen, warehouses } from './orders/model'
 import { connections, providerName } from './channels/model'
-
-const brandName = (branding as { name?: string }).name?.trim() || 'Pier'
 
 // The app's frame, drawn from the owner-picked workbench: a top bar with the
 // lockup, the warehouse switcher, search and the sync line; a labelled left rail.

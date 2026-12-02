@@ -699,7 +699,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "01f1809c4f33528271c1b96b1c2d567813773f8cd0a16a198ae99ebbf94bed27",
+      "sha256": "7061245d69fb17d3e6647ca9a3c74ff14871cfb58c490ec0b4e07342d33e1506",
       "executable": false
     },
     "package.json": {
@@ -1179,7 +1179,7 @@
       "executable": false
     },
     "scripts/installer/archive-policy.mjs": {
-      "sha256": "366522c13b63b03d7919f30667e74c222f793e9b0b8ac71310cb6551837ee1eb",
+      "sha256": "9d537fd46fd6a3e1b45bf3492eb8cbf3f66c333a64a6c9506a04ea4531ea677a",
       "executable": false
     },
     "scripts/installer/local.mjs": {
@@ -1316,6 +1316,10 @@
     },
     "src/base/theme-frame.ts": {
       "sha256": "b65a43496156ee6ebe86ab9d0158ea0d18659146aa1d22aaa380ac14d83d64d0",
+      "executable": false
+    },
+    "src/brand-name.ts": {
+      "sha256": "8eb06674fba28988aa26139fc569adc6af80ef1e731ff3ed2453833b387abbc6",
       "executable": false
     },
     "src/branding.json": {
@@ -4375,7 +4379,7 @@
       "executable": false
     },
     "src/pier/wholesale-profile.ts": {
-      "sha256": "24ec18cf5745060e7e8075713c970d1640cb3e71552b58806cb6d524ea2213cc",
+      "sha256": "c427640ed9a8aaf87cf4f229be62e67eca35db4926887d321e8c3252c1b82bc6",
       "executable": false
     },
     "src/pier/workflow-rules.ts": {
@@ -4395,11 +4399,11 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "c7a4759625ce1da79d9587810d3120cc1f3c567093f24019a87cc768392761d3",
+      "sha256": "63ca31698b9b79c9e0d084f1d5c9825729a5362d6266300fdd7af95bf650954c",
       "executable": false
     },
     "src/routes/app.tsx": {
-      "sha256": "b2c7a9213f38e74c88cea0a98346840110725e52c25cee597e004358243469ab",
+      "sha256": "ae22f38f518d68980db8f6dd16220f9d5a21aaa57abb6b591a68ed501ffa5119",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -5095,7 +5099,7 @@
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "158293623c3bb8d56341d6851bb8b832c7a7b2d6c816b78f21dc97fec22dc4e6",
+      "sha256": "fd1c9f364b73bfff7171cd95b0ec794d39f78dbf69ee04d664736eda5b559baf",
       "executable": false
     },
     "src/ui/shipping.css": {
@@ -5231,7 +5235,7 @@
       "executable": false
     },
     "src/ui/wholesale-profile.tsx": {
-      "sha256": "44ca9c3de2ceb6e95c584cd01f4f1302ac4a05dcfcee19cfde079005b6150eba",
+      "sha256": "4069dd00348da77cef2ddd7fbc71460a152f1e5a11843edffee42d9c37966a8f",
       "executable": false
     },
     "src/ui/wire.ts": {
@@ -5299,7 +5303,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "1b23eef74ccfe87e3b9288ff6db8669f07804ef2801f0ec449c8a06ba9de1f5f",
+      "sha256": "e9b612a7a42247bf78d2e7e7ccfe87ada291f019a6678a074c1386e6f946f708",
       "executable": false
     },
     "tests/api/inbound-asn-fixture.mjs": {
@@ -5455,11 +5459,11 @@
       "executable": false
     },
     "tests/api/wholesale-profile.test.mjs": {
-      "sha256": "d761b8ef1d4ac9c241dae70890be13d9588cf65906484bb0039cf8a3e2ea5a93",
+      "sha256": "65d74c4649ffbd668f0696da1705dad19ada6dafb15b8c50617ac6b1dfd5bc07",
       "executable": false
     },
     "tests/api/worker.ts": {
-      "sha256": "d05ac304ca48ac8da05c7ba1e04624c61cc3a473b4c0829c346a423bc7a38084",
+      "sha256": "8655bec1a0f94f209356b58fcffb255f2cd9f16a925cb60005e4456ce9e89fce",
       "executable": false
     },
     "tests/browser/acceptance.mjs": {
@@ -5847,7 +5851,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "581a61ed176519be62a225363cd2ef9d708c5ab223b8ecb13a62f02c9f561300",
+      "sha256": "0a89f443049eaf1edd1e67f0a18e4c9fc19beabfe2ed8b35c42e6a681178dc47",
       "executable": false
     },
     "tests/runtime.mjs": {
@@ -5871,7 +5875,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "6f986ca2d7b8517b97f196040e5a24847e7983dd26fb5eae32fb841bc21cafe0",
+      "sha256": "964b723fff19703249022f621563480faf9bde1e542f013edc71fb6591a45ddd",
       "executable": false
     },
     "vite.site.config.ts": {

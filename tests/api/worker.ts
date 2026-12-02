@@ -2,11 +2,14 @@ import { runReplenishmentSchedule } from "../../src/pier/scheduled";
 import { pierResponse } from "../../src/pier/api";
 import { authConfig, authResponse, runtimeBindings } from "../../src/auth.server";
 import { devPersonas } from "../../src/dev-personas";
+import { withFirstRun, type FirstRunContent } from "@runeditrun/rer/modules/first-run";
+import { applyWholesaleProfile } from "../../src/pier/wholesale-profile";
 import { wholesaleHome } from "../../src/pier/wholesale-home";
 import { withDevIdentity } from "../../src/modules/operator-auth/dev/index.mjs";
 const pauses = new Map<string, {ready: boolean; released: boolean}>();
 // The local dev layer (as src/server.dev.ts) supplies the member persona; local mail is suppressed.
-export default withDevIdentity({
+declare const PIER_TEST_FIRST_RUN: FirstRunContent | undefined;
+export default withDevIdentity(withFirstRun({
   async scheduled(_event: any, env: any, ctx: any) { ctx.waitUntil(runReplenishmentSchedule(env, _event.scheduledTime)); },
   async fetch(request: Request, env: any) {
     const path = new URL(request.url).pathname;
@@ -29,4 +32,4 @@ export default withDevIdentity({
       new Response("Not found", { status: 404 })
     ); } finally { globalThis.Date=RealDate; }
   },
-}, { bindings: runtimeBindings, config: authConfig, personas: devPersonas });
+}, { content: typeof PIER_TEST_FIRST_RUN === "undefined" ? undefined : PIER_TEST_FIRST_RUN, apply: (env, content) => applyWholesaleProfile(env, content, "Pier") }), { bindings: runtimeBindings, config: authConfig, personas: devPersonas });

@@ -3,6 +3,8 @@ import { fail, fresh, requireRole, row, type Context } from './model'
 
 export const wholesaleProfileId = 'wholesale'
 export const saveWholesaleProfile = 'wholesaleProfile.save'
+// RER can percent-encode a 300-character input when it normalizes the company website.
+export const wholesaleWebsiteLimit = 9 * 300 + 'https://'.length
 
 function optional(value: unknown, label: string, limit: number) {
   if (value === undefined) return ''
@@ -16,7 +18,7 @@ function profile(input: Record<string, unknown>) {
   const about = optional(input.about, 'Wholesale introduction', 500)
   const email = optional(input.email, 'Public email', 254)
   const phone = optional(input.phone, 'Public phone', 40)
-  const website = optional(input.website, 'Public website', 300)
+  const website = optional(input.website, 'Public website', wholesaleWebsiteLimit)
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('INPUT', 'Enter a public email address.')
   if (website) {
     const url = URL.parse(website)
@@ -24,7 +26,7 @@ function profile(input: Record<string, unknown>) {
   }
   const offers = input.offers ?? []
   if (!Array.isArray(offers) || offers.length > 50) return fail('INPUT', 'Enter up to 50 wholesale offering names.')
-  return { name, about, email, phone, website, offers: [...new Set(offers.map(offer => optional(offer, 'Offering name', 160)).filter(Boolean))], published: input.published === true }
+  return { name, about, email, phone, website, offers: offers.map(offer => optional(offer, 'Offering name', 160)).filter(Boolean), published: input.published === true }
 }
 
 export type WholesaleProfile = ReturnType<typeof profile> & { id: string; version: number }
