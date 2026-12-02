@@ -335,7 +335,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "61365756c69645f73959bdc1f7517c39da5e6c35e20d7be9baef1a0d048293c2",
+      "sha256": "f15d838ad894013a5415c8c09bea4e5dfd1b6e1809d50d2d6ec84e05e279fc21",
       "executable": false
     },
     "base-copies.json": {
@@ -3471,7 +3471,7 @@
       "executable": false
     },
     "src/pier/api.ts": {
-      "sha256": "6565faff38ea805d7efe239a22d30b39ce3aedbed98d3dd25f8b68294b840bfb",
+      "sha256": "605014b70e917e90430da9418847f40ba53f84f0cea5abf3d254d2dfea12d594",
       "executable": false
     },
     "src/pier/audit.ts": {
@@ -4159,7 +4159,7 @@
       "executable": false
     },
     "src/pier/purchase-recovery.ts": {
-      "sha256": "f7435d30d91bafe5ea05f2706ce85609b7321f09a3cf821df66a35dbbe79aa91",
+      "sha256": "b21bcbb6d1c39fb753f9793e5d70b652195ac41342e280ec425557ec7bcda2e0",
       "executable": false
     },
     "src/pier/purchase-send.ts": {
@@ -5339,7 +5339,7 @@
       "executable": false
     },
     "tests/api/purchase-recovery.test.mjs": {
-      "sha256": "6a65c433f8922eb7cc90254c44f74a7f20bd6230aaaa89a1fb46944848444dee",
+      "sha256": "9efc6ae27ef509c47ac34f0e1ec3d1ea201be8026b5a62a2967d58e05215e64c",
       "executable": false
     },
     "tests/api/purchase-send.test.mjs": {
@@ -5443,7 +5443,7 @@
       "executable": false
     },
     "tests/api/worker.ts": {
-      "sha256": "8e3cdf796f624d93983f6d5d6ab8de611edd54d2252d46f1db53f08a5404671c",
+      "sha256": "14bb990271a38ad793444a54eb4de04da0482bf0d0d961e07193651ab802c201",
       "executable": false
     },
     "tests/browser/acceptance.mjs": {

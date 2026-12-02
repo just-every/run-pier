@@ -224,9 +224,21 @@ export async function execute(
     if (type.startsWith('substitute.')) c.substituteActors = await substituteActors(env.DB);
     admitScopedCommand(before, actor, type, payload);
     await approver(env, c, type, payload);
-    let result: any = type === 'po.restoreDraft'
-      ? await restorePurchaseDraft(env.DB, c, payload)
-      : await webhooks(c, type, payload, env);
+    let result: any;
+    if (type === 'po.restoreDraft') {
+      try {
+        result = await restorePurchaseDraft(env.DB, c, payload);
+      } catch (error) {
+        // A concurrent retry can consume the deletion receipt after the first
+        // replay check. Only the same command and actor get the saved outcome.
+        if (!(error instanceof Problem) || error.code !== 'PO_RECOVERY_SOURCE') throw error;
+        const replay = await saved(env.DB, commandId, digest, actor, backgroundPolicy);
+        if (!replay) throw error;
+        return { ...replay, replayed: true, result: physicalResult(await load(env.DB), actor, replay.result) };
+      }
+    } else {
+      result = await webhooks(c, type, payload, env);
+    }
     if (result === undefined) result = await privacy(c, type, payload, env);
     if (result === undefined) result = supplierBills(c, type, payload);
     if (result === undefined) result = await shipping(c, type, payload, env);

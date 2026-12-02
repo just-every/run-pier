@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { basics, installation } from './harness.mjs';
 
 test('an owner restores a deleted purchase draft in place and keeps later business records', async t => {
@@ -37,6 +38,8 @@ test('an owner restores a deleted purchase draft in place and keeps later busine
   const restored = await h.command('po.restoreDraft', payload, { commandId: recoveryId });
   assert.deepEqual(restored, { ...approved, version: draft.version + 1, approval: null, approvalEscalation: null });
   assert.deepEqual(await h.command('po.restoreDraft', payload, { commandId: recoveryId }), restored);
+  await h.command('po.commit', { poId: restored.id, version: draft.version }, { error: 'STALE' });
+  await h.command('po.commit', { poId: restored.id, version: restored.version }, { error: 'APPROVAL' });
   const after = await h.state();
   assert.equal(after.purchaseOrders.length, before.purchaseOrders.length + 1);
   assert.deepEqual(after.purchaseOrders.find(po => po.id === laterPurchase.id), before.purchaseOrders.find(po => po.id === laterPurchase.id));
@@ -62,4 +65,71 @@ test('an owner restores a deleted purchase draft in place and keeps later busine
   const final = await h.state();
   assert.ok(!final.purchaseOrders.some(po => po.id === laterPurchase.id));
   assert.equal(final.purchaseOrders.find(po => po.reference === replacement.reference).id, replacement.id);
+});
+
+test('draft recovery preserves the unit and conversion used by the deleted quantities and prices', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const { supplier, item } = await basics(h);
+  const originalItem = await h.command('item.save', { ...item, barcodes: [{ code: 'BOLT-BOX', quantity: '6' }] });
+  const draft = await h.command('po.draft', {
+    supplierId: supplier.id, promiseDate: '2026-12-18',
+    lines: [{ itemId: item.id, quantity: '2.5', price: '4.25' }], reason: 'Stock in eaches',
+  });
+  const deleteCommandId = randomUUID();
+  await h.command('po.delete', { poId: draft.id, version: draft.version }, { commandId: deleteCommandId });
+  const payload = { poId: draft.id, deletedVersion: draft.version, deleteCommandId, reason: 'Reviewed deletion' };
+
+  const changedUnit = await h.command('item.save', { ...originalItem, unit: 'carton' });
+  await h.command('po.restoreDraft', payload, { error: 'PO_RECOVERY_ITEM' });
+  const changedPack = await h.command('item.save', { ...changedUnit, unit: item.unit, packSize: '12' });
+  await h.command('po.restoreDraft', payload, { error: 'PO_RECOVERY_ITEM' });
+  const changedBarcode = await h.command('item.save', { ...changedPack, packSize: item.packSize, barcodes: [{ code: 'BOLT-BOX', quantity: '12' }] });
+  await h.command('po.restoreDraft', payload, { error: 'PO_RECOVERY_ITEM' });
+  assert.ok(!(await h.state()).purchaseOrders.some(po => po.id === draft.id));
+
+  await h.command('item.save', { ...changedBarcode, name: 'Renamed brass bolt', barcodes: originalItem.barcodes });
+  const restored = await h.command('po.restoreDraft', payload);
+  assert.deepEqual(restored.lines, draft.lines);
+});
+
+test('concurrent retries of one draft recovery return the same durable outcome', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const { supplier, item } = await basics(h);
+  const draft = await h.command('po.draft', {
+    supplierId: supplier.id, promiseDate: '2026-12-18',
+    lines: [{ itemId: item.id, quantity: '2.5', price: '4.25' }], reason: 'Stock',
+  });
+  const deleteCommandId = randomUUID();
+  await h.command('po.delete', { poId: draft.id, version: draft.version }, { commandId: deleteCommandId });
+  const commandId = randomUUID(), barrier = randomUUID(), barrierPath = '/__test/prepared/' + barrier;
+  const body = {
+    commandId, type: 'po.restoreDraft',
+    payload: { poId: draft.id, deletedVersion: draft.version, deleteCommandId, reason: 'Reviewed deletion' },
+  };
+  const pending = h.request('/api/pier/commands', {
+    method: 'POST', body,
+    // Let this request finish its initial replay check before another one commits.
+    headers: { 'x-pier-test-pause': barrier, 'x-pier-test-pause-before-batch': '4' },
+  });
+  let accepted;
+  try {
+    let ready = false;
+    for (let attempt = 0; attempt < 100 && !ready; attempt++) {
+      ready = (await (await h.request(barrierPath)).json()).ready;
+      if (!ready) await delay(10);
+    }
+    assert.ok(ready);
+    accepted = await h.command(body.type, body.payload, { commandId });
+  } finally {
+    await h.request(barrierPath, { method: 'DELETE' });
+  }
+  const retry = await pending;
+  const replay = await retry.json();
+  assert.equal(retry.status, 200, JSON.stringify(replay));
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.result, accepted);
+  const audit = await (await h.request('/api/pier/audit?documentId=' + draft.id)).json();
+  assert.equal(audit.filter(event => event.type === body.type && event.outcome === 'accepted').length, 1);
 });
