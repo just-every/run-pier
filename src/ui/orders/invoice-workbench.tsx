@@ -66,7 +66,7 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
         });
       }}>
       <label className="field"><span>Apply invoicing policy to</span>
-        <select value={policyScope} onChange={e => setPolicyScope(e.target.value)}>
+        <select aria-label="Apply invoicing policy to" value={policyScope} onChange={e => setPolicyScope(e.target.value)}>
           <option value="customer">Customer</option><option value="order">Sales order</option>
         </select>
       </label>

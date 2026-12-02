@@ -641,11 +641,12 @@ try {
     before.commands.map(command => ({ ...command, result: inactiveValue(command.result) })),
     "durable command outcomes survived restore without active provider links",
   );
-  assert.equal(before.webhookDeliveries.length, 2, 'source retains queued order and stock notifications');
-  for (const subscription of [orderWebhook, stockWebhook]) {
-    const delivery = before.webhookDeliveries.find(row => row.subscriptionId === subscription.id);
+  assert.equal(before.webhookDeliveries.length, 3, 'source retains queued order and stock notifications');
+  assert.equal(before.webhookDeliveries.filter(row => row.subscriptionId === orderWebhook.id).length, 1);
+  assert.equal(before.webhookDeliveries.filter(row => row.subscriptionId === stockWebhook.id).length, 2);
+  for (const delivery of before.webhookDeliveries) {
     const restored = after.webhookDeliveries.find(row => row.id === delivery.id);
-    const restoredSubscription = after.webhookSubscriptions.find(row => row.id === subscription.id);
+    const restoredSubscription = after.webhookSubscriptions.find(row => row.id === delivery.subscriptionId);
     assert.equal(delivery.status, 'queued');
     assert.equal(restoredSubscription.enabled, false, 'restore pauses prior webhook approval');
     assert.equal(restoredSubscription.restorePaused, true);
@@ -653,7 +654,7 @@ try {
     assert.deepEqual(restored.preRestoreOutcome, { status: 'queued', problem: null });
     assert.equal(restored.body, delivery.body);
   }
-  const stockDelivery = after.webhookDeliveries.find(row => row.subscriptionId === stockWebhook.id);
+  const stockDelivery = after.webhookDeliveries.find(row => row.subscriptionId === stockWebhook.id && JSON.parse(row.body).data?.sku === 'PORTABLE');
   const stockEvent = JSON.parse(stockDelivery.body);
   assert.equal(stockEvent.type, 'stock.changed');
   assert.deepEqual(stockEvent.data, { sku: 'PORTABLE', bin: 'A1', warehouse: 'Main', unit: 'each', quantity: '0.15' });

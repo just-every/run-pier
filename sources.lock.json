@@ -5067,7 +5067,7 @@
       "executable": false
     },
     "src/ui/orders/invoice-workbench.tsx": {
-      "sha256": "b117441af5048b007b29d65458f9156fb93deb460aafe93868b796f7510bd3ca",
+      "sha256": "272c491fe0c851a1fa95f3cea1b49244bdfad965b30f17cef1edbff3d32ea2de",
       "executable": false
     },
     "src/ui/orders/model.ts": {
@@ -6059,7 +6059,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "9bcb33ab6dbab195eff240a9881ecb3161b4efc3df0212c4231a475654e1ec31",
+      "sha256": "66ced2667b2d2942a0433811f944d51faec5f7e4cc5addb9e028742a713eb473",
       "executable": false
     },
     "tests/runtime.mjs": {
