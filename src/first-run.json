@@ -1,0 +1,7 @@
+{
+  "opens": "wholesale enquiries at / and the staff workbench at /app",
+  "takes": {
+    "about": { "label": "wholesale introduction" },
+    "offers": { "label": "wholesale offering names" }
+  }
+}

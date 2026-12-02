@@ -2,6 +2,7 @@ import { runReplenishmentSchedule } from "../../src/pier/scheduled";
 import { pierResponse } from "../../src/pier/api";
 import { authConfig, authResponse, runtimeBindings } from "../../src/auth.server";
 import { devPersonas } from "../../src/dev-personas";
+import { wholesaleHome } from "../../src/pier/wholesale-home";
 import { withDevIdentity } from "../../src/modules/operator-auth/dev/index.mjs";
 const pauses = new Map<string, {ready: boolean; released: boolean}>();
 // The local dev layer (as src/server.dev.ts) supplies the member persona; local mail is suppressed.
@@ -24,6 +25,7 @@ export default withDevIdentity({
     try { return (
       (await pierResponse(request, env)) ??
       (await authResponse(request, env)) ??
+      (await wholesaleHome(request, runtimeBindings(env))) ??
       new Response("Not found", { status: 404 })
     ); } finally { globalThis.Date=RealDate; }
   },

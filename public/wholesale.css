@@ -1,0 +1,21 @@
+.wholesale-home {
+  overflow-wrap: anywhere;
+}
+
+.wholesale-home section {
+  margin-top: 1.75rem;
+}
+
+.wholesale-home ul {
+  padding-inline-start: 1.25rem;
+}
+
+.wholesale-home li + li {
+  margin-top: 0.4rem;
+}
+
+.wholesale-home footer {
+  border-top: 1px solid var(--rer-border);
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+}
