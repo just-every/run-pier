@@ -8,6 +8,7 @@ import { customFieldCommands, customFieldRead, customFieldProjection, privateFie
 import { stockFeed } from './stock-feed';
 import { purchaseChanges } from './purchase-changes';
 import { purchaseApproval, purchaseApprovalRoute } from './purchase-approval';
+import { restorePurchaseDraft } from './purchase-recovery';
 import { customers, customerViews } from './customers';
 import { releaseBackorders } from './backorder-release';
 import { stocktakes, stocktakeView, enforceStocktakeFreeze } from './stocktakes';
@@ -223,7 +224,9 @@ export async function execute(
     if (type.startsWith('substitute.')) c.substituteActors = await substituteActors(env.DB);
     admitScopedCommand(before, actor, type, payload);
     await approver(env, c, type, payload);
-    let result: any = await webhooks(c, type, payload, env);
+    let result: any = type === 'po.restoreDraft'
+      ? await restorePurchaseDraft(env.DB, c, payload)
+      : await webhooks(c, type, payload, env);
     if (result === undefined) result = await privacy(c, type, payload, env);
     if (result === undefined) result = supplierBills(c, type, payload);
     if (result === undefined) result = await shipping(c, type, payload, env);
@@ -314,7 +317,9 @@ export async function execute(
       return outcome;
     }
     // Retaining and reviewing untrusted evidence never triggers unrelated plans.
-    if (type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
+    if (type === 'po.restoreDraft') {
+      refreshReorderExceptions(c);
+    } else if (type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
     // Immediate planning stays within the signing buyer's own approved policies.
     for (const policy of c.s.replenishmentPolicies.filter(p => p.autoDraft && p.approvedBy === actor.id && ['owner','buyer'].includes(actor.role))) {
       if (!backgroundPolicy && type !== 'po.delete' && !type.startsWith('itemAgent.') && !type.startsWith('ai.')) draftReplenishment(c, { policyId: policy.id, autoOnly: true });
@@ -324,7 +329,7 @@ export async function execute(
     refreshSlowStock(c, backgroundPolicy?.collection === "slowStockPolicies");
     markChannelPending(c, before);
     }
-    if (type !== 'proposal.prepare' && !type.startsWith('substitute.')) {
+    if (type !== 'po.restoreDraft' && type !== 'proposal.prepare' && !type.startsWith('substitute.')) {
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }
@@ -733,6 +738,7 @@ export async function pierResponse(
     if (outcome && type === 'po.sendApproved') await deliverCorrespondence(env, new Date().toISOString(), outcome.result.id, actor);
     if (outcome && ['po.send','slowStock.check','slowStock.flag','order.repromise','order.promisePolicy','po.confirm'].includes(type)) await deliverCorrespondence(env);
     if (outcome && type === "dispatch.close") return reply(await deliver(env, actor, commandId, outcome));
+    if (outcome && type === 'po.restoreDraft') return reply(outcome);
     if (outcome) {
       // Settled replays recover their durable result. Uncertain ledger work
       // still reconciles, while explicit and scheduled syncs always read back.
