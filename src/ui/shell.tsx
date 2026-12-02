@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import branding from '../branding.json' with { type: 'json' }
 import { label, records, type PierState } from './api'
-
-const brandName = (branding as { name?: string }).name?.trim() || 'Pier'
 import { words } from './display'
 import { Icon, type IconName } from './icons'
 import { ago, inWarehouse, isOpen, warehouses } from './orders/model'
 import { connections, providerName } from './channels/model'
+
+const brandName = (branding as { name?: string }).name?.trim() || 'Pier'
 
 // The app's frame, drawn from the owner-picked workbench: a top bar with the
 // lockup, the warehouse switcher, search and the sync line; a labelled left rail.
@@ -28,7 +28,7 @@ export function TopBar({ state, warehouse, setWarehouse, signOut }: { state: Pie
   const names = state ? warehouses(state) : []
   const name = state?.actor.name || 'Your session', role = state ? words(state.actor.role) : ''
   return <header className="topbar">
-    <a className="wordmark" href="#sales"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span data-rer-name>{brandName}</span></a>
+    <a className="wordmark" href="#sales" data-long={brandName.length > 12 || undefined}><img src="/brand/mark.svg" alt="" width="40" height="40" /><span data-rer-name>{brandName}</span></a>
     {names.length > 0 && <div className="switcher" role="group" aria-label="Warehouse">{[...names, ''].map(value => <button key={value || 'all'} type="button" aria-pressed={warehouse === value} onClick={() => setWarehouse(value)}>{value || 'All'}</button>)}</div>}
     {state && <GlobalSearch state={state} />}
     {state && <SyncLine state={state} />}

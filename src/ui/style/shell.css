@@ -19,8 +19,10 @@ body:has(.pier-app) { margin: 0; padding: 0; background: var(--app-ground); }
 
 /* ---------- Top bar ---------- */
 .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; min-height: var(--app-bar); padding: 0 24px; border-bottom: 1px solid var(--app-line); background: var(--surface); }
-.topbar .wordmark { display: flex; flex: 0 1 auto; align-items: center; gap: 10px; min-width: 0; max-width: 260px; color: var(--ink); font: 400 clamp(18px, 4.5vw, 34px)/1.05 var(--font-head); letter-spacing: .005em; text-decoration: none; white-space: normal; }
+.topbar .wordmark { display: flex; flex: 0 1 auto; align-items: center; gap: 10px; min-width: 0; max-width: clamp(220px, 26vw, 380px); color: var(--ink); font: 400 clamp(18px, 4.5vw, 34px)/1.05 var(--font-head); letter-spacing: .005em; text-decoration: none; white-space: normal; }
 .topbar .wordmark [data-rer-name] { min-width: 0; overflow-wrap: anywhere; }
+/* A long business name takes two lines inside the 64 px bar on desktop; short names keep the 34 px lockup. */
+@media (min-width: 600px) { .topbar .wordmark[data-long] { font-size: clamp(18px, 2vw, 24px); } }
 .topbar .wordmark img { flex: none; width: 40px; height: 40px; }
 .switcher { display: flex; flex: 0 1 auto; min-width: 0; max-width: 40vw; overflow-x: auto; padding: 3px; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-ground); }
 .pier-app .switcher button { min-height: 34px; padding: 0 18px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 14.5px; font-weight: 450; white-space: nowrap; }

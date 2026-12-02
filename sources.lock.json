@@ -5079,7 +5079,7 @@
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "0fcf4c5acab70c4f17c574d4116aea3f352a3d44efa6f055a696883abebffc8d",
+      "sha256": "158293623c3bb8d56341d6851bb8b832c7a7b2d6c816b78f21dc97fec22dc4e6",
       "executable": false
     },
     "src/ui/shipping.css": {
@@ -5163,7 +5163,7 @@
       "executable": false
     },
     "src/ui/style/shell.css": {
-      "sha256": "1da350f773023dc4ed92390439ccf13c269f91b9b464650f6349fe5eec3930e8",
+      "sha256": "b37a5d061f78b2aada5a676640f014ce5567a7d29490ada5b9e06474f9353cbb",
       "executable": false
     },
     "src/ui/style/stock.css": {
