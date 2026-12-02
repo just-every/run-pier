@@ -5,6 +5,9 @@ import { basename, resolve } from 'node:path';
 
 export async function cin7Input(manifestUrl) {
   const { files, controls, ...details } = JSON.parse(await readFile(manifestUrl, 'utf8'));
+  const metadata = ['namespace', 'sourceVersion', 'exportedAt', 'cutoffTimezone', 'mappingRevision', 'filters'];
+  if (Object.keys(details).some(key => !metadata.includes(key) || typeof details[key] !== 'string'))
+    throw new Error('Unknown or invalid manifest metadata. Include only the documented source fields.');
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const readExport = async name => {
     if (typeof name !== 'string' || basename(name) !== name || !/^[^:%?#\\/]+\.(json|csv)$/.test(name))
@@ -53,7 +56,11 @@ async function main() {
       (mode === 'apply' && (!/^\d+$/.test(version ?? '') || !reason))) {
     throw new Error('Use preview ORIGIN COOKIE_FILE MANIFEST, or apply ORIGIN COOKIE_FILE BATCH_ID VERSION OWNER_REVIEW_REASON.');
   }
-  const base = new URL(origin).origin, cookie = (await readFile(cookieFile, 'utf8')).trim();
+  const url = new URL(origin);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.username || url.password || !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback)))
+    throw new Error('Use a Pier HTTPS origin or a local loopback HTTP origin.');
+  const base = url.origin, cookie = (await readFile(cookieFile, 'utf8')).trim();
   const command = async (type, payload, { commandId }) => {
     const response = await fetch(base + '/api/pier/commands', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60_000),

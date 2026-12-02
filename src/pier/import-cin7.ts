@@ -1,6 +1,7 @@
 import { parseApiJson } from '../modules/import-kit/src/readers/numeric-lexemes';
 import type { Json, SourceLocation } from '../modules/import-kit/src/types';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
+import { amount } from './money';
 import { decimal, fail, format, text } from './model';
 import { sourcePromiseDate } from './import-normalize';
 import { parseCSV } from './import-csv';
@@ -35,10 +36,13 @@ function day(input: Json | undefined) {
 }
 const hasValue = (v: Json) => v !== null && v !== '' && (!Array.isArray(v) || v.length > 0);
 const numberFields = new Set(['Total', 'Page', 'AverageCost', 'CartonQuantity', 'OnHand', 'Allocated', 'Available', 'InTransit', 'OnOrder',
-  'Quantity', 'Price', 'Discount', 'Tax', 'BackorderQuantity', 'CreditLimit']);
+  'Quantity', 'Price', 'TotalBeforeTax', 'InvoiceAmount', 'PaidAmount', 'CombinedPaymentTotal', 'SaleInvoicesTotalAmount', 'Discount', 'Tax', 'BackorderQuantity', 'CreditLimit']);
 const contactFields = ['ID', 'Name', 'Email', 'Phone', 'MobilePhone', 'JobTitle', 'Fax', 'Website', 'Comment', 'Default'];
 const addressFields = ['ID', 'Type', 'DefaultForType', 'Line1', 'Line2', 'City', 'State', 'Postcode', 'Country'];
 const arrayReasons: Record<string, [string, string]> = {
+  Prepayments: ['prepayments', 'Prepayments cannot be posted as unpaid opening commitments.'],
+  Payments: ['payments', 'Historical payments have no opening-order mapping.'],
+  Refunds: ['refunds', 'Historical refunds have no opening-order mapping.'],
   Attachments: ['attachments', 'Attachment links stay in the original. Pier has no verified copy of the referenced bytes.'],
   Movements: ['historicMovements', 'Historical movements cannot become opening stock postings.'],
   InventoryMovements: ['historicMovements', 'Historical movements cannot become opening stock postings.'],
@@ -60,16 +64,49 @@ const arrayReasons: Record<string, [string, string]> = {
   Contacts: ['contacts', 'No active destination profile for this contact.'],
 };
 
+function equalAmount(value: Json | undefined, expected: bigint) {
+  return value === undefined || (typeof value === 'string' && /^\d{1,20}(?:\.\d{1,12})?$/.test(value) && amount(value) === expected);
+}
+
+function totalsMatch(order: JsonObject, lines: Entry[]) {
+  let total = 0n;
+  for (const { value: line } of lines) {
+    const extended = decimal(line.Quantity, true) * decimal(line.Price);
+    if (!equalAmount(line.Total, extended)) return false;
+    total += extended;
+  }
+  return equalAmount(order.Total, total) && equalAmount(order.TotalBeforeTax, total) && equalAmount(order.Tax, 0n);
+}
+
+function hasFinancialHistory(v: JsonObject) {
+  const active = (key: string, empty: string[]) => v[key] != null && !empty.includes(String(v[key]));
+  if (active('CombinedPaymentStatus', ['UNPAID', 'NOT AVAILABLE']) ||
+      active('CombinedInvoiceStatus', ['NOT AVAILABLE', 'NOT INVOICED']) ||
+      active('InvoiceStatus', ['NOT AVAILABLE']) || v.InvoiceNumber || v.CreditNoteNumber ||
+      ['PaidAmount', 'InvoiceAmount', 'SaleInvoicesTotalAmount', 'CombinedPaymentTotal'].some(k => !equalAmount(v[k], 0n))) return true;
+  for (const key of ['Invoices', 'Invoice', 'CreditNotes', 'CreditNote']) {
+    const value = v[key];
+    const documents = value == null ? [] : Array.isArray(value) ? value : [value];
+    if (documents.map(object).some(d => d.Status !== 'NOT AVAILABLE' || nested(d.Payments).length || nested(d.Refunds).length)) return true;
+  }
+  return ['Order', 'Quote'].some(k => v[k] != null && nested(object(v[k]).Prepayments).length > 0);
+}
+
+function fulfilmentStarted(v: JsonObject) {
+  return [['CombinedPickingStatus', 'NOT PICKED'], ['CombinedPackingStatus', 'NOT PACKED'], ['CombinedShippingStatus', 'NOT SHIPPED']]
+    .some(([key, idle]) => v[key] != null && v[key] !== 'NOT AVAILABLE' && v[key] !== idle);
+}
+
 /** Takes saved GET response bodies only. The adapter never requests a source URL. */
 export function cin7Source(p: { namespace: string; cutoffTimezone: string; exportedAt: string; files: InputFile[]; controls: { csv: string; name: string } }) {
   if (!Array.isArray(p.files) || !p.files.length || p.files.length > 250) fail('FILES', 'Supply 1–250 saved Cin7 response files.');
   if (!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(p.exportedAt) || !Number.isFinite(Date.parse(p.exportedAt)))
     fail('CIN7_CUTOFF', 'Supply the export cutoff as an ISO timestamp with an explicit timezone offset.');
   const namespace = text(p.namespace), source: SourceBundle = { records: [], artifacts: [], diagnostics: [] };
-  const counts: Record<string, Tally> = {}, excluded: Reason[] = [];
+  const counts: Record<string, Tally> = Object.create(null), excluded: Reason[] = [];
   const fields = new Map<string, { kind: string; field: string; reason: string; affectedRows: number }>();
-  const identities = new Set<string>(), stock = new Map<string, { allocated: bigint; entry: Entry }>();
-  const products = new Map<string, { unit: string; cost: string; archived: boolean }>();
+  const identities = new Set<string>(), stock = new Set<string>();
+  const products = new Map<string, { sku: string; unit: string; cost: string; archived: boolean }>();
   const bins = new Map<string, string>(), binNames = new Set<string>(), warehouses = new Set<string>();
   const parties = { customers: new Set<string>(), suppliers: new Set<string>() };
   const pages = new Map<string, { entries: Entry[]; pages: Set<number>; total: number }>();
@@ -100,13 +137,23 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
     for (const [key, value] of Object.entries(row.value)) {
       if (mapped.includes(key) || !hasValue(value)) continue;
       const rule = Object.hasOwn(arrayReasons, key) ? arrayReasons[key] : undefined;
-      if (rule && Array.isArray(value)) for (const child of children(row, key)) exclude(rule[0], child, rule[1]);
-      else if (rule && value && typeof value === 'object' && !Array.isArray(value) && (key === 'Invoice' || key === 'CreditNote')) {
-        if (value.Status !== 'NOT AVAILABLE') exclude(rule[0], entry(value, row, '/' + key), rule[1]);
-      }
-      else field(kind, key, key === 'MarketingConsent' || key === 'IncludeInEmail'
+      const reason = rule?.[1] ?? 'This field stays in the original because the opening mapping has no equivalent.';
+      const childKind = rule?.[0] ?? `${kind}.${key}`;
+      const pointer = '/' + key.replaceAll('~', '~0').replaceAll('/', '~1');
+      if (Array.isArray(value) && value.every(child => child && typeof child === 'object' && !Array.isArray(child))) {
+        for (const [index, child] of value.entries()) {
+          const record = entry(child, row, pointer + '/' + index);
+          exclude(childKind, record, reason);
+          coverage(childKind, record, []);
+        }
+      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const record = entry(value, row, pointer);
+        if (rule && value.Status !== 'NOT AVAILABLE') exclude(childKind, record, reason);
+        else field(kind, key, reason);
+        coverage(childKind, record, []);
+      } else field(kind, key, key === 'MarketingConsent' || key === 'IncludeInEmail'
         ? 'Source communication preference is retained. The import creates no subscription or delivery permission.'
-        : 'This field stays in the original because the opening mapping has no equivalent.');
+        : reason);
     }
   }
   function add(kind: string, key: string, payload: Record<string, string>, row: Entry) {
@@ -143,11 +190,18 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
     if (typeof file?.json !== 'string') fail('CIN7_SHAPE', 'Supply the untouched Cin7 response as JSON text.');
     const name = text(file.name), endpoint = file.endpoint;
     if (!name.endsWith('.json')) fail('FILES', 'Name saved Cin7 responses with a .json extension.');
-    const location = { artifact: name, pointer: '' }, hash = retain(name, file.json);
+    const location = { artifact: name, pointer: '' };
+    let value: Json;
+    if (new TextEncoder().encode(file.json).length > 1024 * 1024) fail('SIZE', 'Each Cin7 response must be at most 1 MiB.');
     try {
-      const { value } = parseApiJson(file.json.replace(/^\uFEFF/, ''), location, [], {
+      ({ value } = parseApiJson(file.json.replace(/^\uFEFF/, ''), location, [], {
         namespace, url: '', parsePage: () => ({ records: [] }), preserveNumberLexeme: path => numberFields.has(String(path.at(-1))),
-      });
+      }));
+    } catch {
+      return fail('CIN7_SOURCE', 'Source JSON failed syntax or safe-content validation. No import was retained.', location);
+    }
+    const hash = retain(name, file.json);
+    try {
       if (endpoint === 'me') {
         if (settings) fail('CIN7_SETTINGS', 'Supply one /me response for the source company.');
         settings = entry(value, { location, hash }, '');
@@ -202,9 +256,10 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
     } else {
       const archived = v.Status === 'Deprecated', unit = text(v.UOM, 'Product UOM');
       const pack = decimal(v.CartonQuantity ?? '0'), cost = v.AverageCost == null ? '' : format(decimal(v.AverageCost));
-      add('items', key, { key, sku: text(v.SKU), name: text(v.Name), unit, packSize: pack ? format(pack) : '1',
+      const sku = text(v.SKU);
+      add('items', key, { key, sku, name: text(v.Name), unit, packSize: pack ? format(pack) : '1',
         barcode: typeof v.Barcode === 'string' ? v.Barcode : '', metadata: JSON.stringify({ category: text(v.Category), archived }) }, row);
-      products.set(key, { unit, cost, archived });
+      products.set(key, { sku, unit, cost, archived });
       carried('items');
     }
     coverage('items', row, ['ID', 'Type', 'CostingMethod', 'Status', 'Sellable', 'BillOfMaterial', 'SKU', 'Name', 'UOM', 'CartonQuantity', 'AverageCost', 'Category', 'Barcode']);
@@ -240,60 +295,82 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
       parties[kind].add(key);
       carried(kind);
       for (const contact of contacts) {
-        if (profile) { carried('contacts'); coverage('contacts', contact, contactFields.filter(key => key !== 'Default')); }
-        else if (contact === defaultContacts[0] && email) { carried('contacts'); coverage('contacts', contact, ['ID', 'Email', 'Default']); }
+        if (profile) { carried('contacts'); coverage('contacts', contact, contactFields.slice(1, -1)); }
+        else if (contact === defaultContacts[0] && email) { carried('contacts'); coverage('contacts', contact, ['Email', 'Default']); }
         else exclude('contacts', contact, 'The supplier record supports only one email address.');
       }
       for (const address of addresses) {
-        if (profile) { carried('addresses'); coverage('addresses', address, addressFields.filter(key => key !== 'DefaultForType')); }
+        if (profile) { carried('addresses'); coverage('addresses', address, addressFields.filter(key => key !== 'ID' && key !== 'DefaultForType')); }
         else exclude('addresses', address, 'The supplier opening record has no structured address field.');
       }
       coverage(kind, row, ['ID', 'Status', 'Currency', v.DisplayName ? 'DisplayName' : 'Name', 'Contacts', 'Addresses',
         ...(profile?.paymentTerms ? ['PaymentTerm'] : [])]);
     });
   }
-  const locationRows = rows('ref/location'), flatIds = new Set(locationRows.filter(row => row.value.ParentID).map(row => row.id.toLowerCase()));
+  const locationRows = rows('ref/location');
+  const flatBins = new Map(locationRows.filter(r => r.value.ParentID).map(r => [r.id.toLowerCase(), r]));
+  const eligibleParents = new Map<string, Entry>();
+  const represented = new Set<string>();
   for (const row of locationRows.filter(row => !row.value.ParentID)) inspect('warehouses', row, () => {
-    const v = row.value, name = text(v.Name), key = unique('ref/location', row);
+    const v = row.value, name = text(v.Name), key = unique('ref/location', row).toLowerCase();
     const eligible = v.IsDeprecated === false && !v.FixedAssetsLocation && !v.IsShopfloor && !v.IsCoMan && !v.IsStaging;
     if (!eligible) exclude('warehouses', row, 'Deprecated or specialized locations cannot be opened as ordinary stock.');
     else {
       if (warehouses.has(name)) fail('DUPLICATE', 'Warehouse name is ambiguous.');
-      warehouses.add(name); carried('warehouses');
-      if (!nested(v.Bins).length && !locationRows.some(bin => bin.value.ParentID === key)) {
-        add('locations', key, { key, name, warehouse: name, kind: 'bin' }, row);
-        binNames.add(JSON.stringify([name, ''])); bins.set(JSON.stringify([name, '']), key);
+      warehouses.add(name);
+      eligibleParents.set(key, row);
+      if (!nested(v.Bins).length && !locationRows.some(bin => String(bin.value.ParentID).toLowerCase() === key)) {
+        add('locations', row.id, { key: row.id, name, warehouse: name, kind: 'bin' }, row);
+        bins.set(JSON.stringify([name, '']), row.id);
+        represented.add(key);
       }
     }
-    for (const bin of children(row, 'Bins')) if (!flatIds.has(bin.id.toLowerCase())) locationBin(bin, name);
+    for (const bin of children(row, 'Bins')) {
+      const flat = flatBins.get(bin.id.toLowerCase());
+      if (!flat) locationBin(bin, key);
+      else if (String(flat.value.ParentID).toLowerCase() !== key ||
+        ['Name', 'IsDeprecated', 'IsStaging'].some(k => bin.value[k] != null && bin.value[k] !== flat.value[k]))
+        fail('CIN7_LOCATION', 'Nested and flat bin records disagree about the parent, name or active state.');
+    }
     coverage('warehouses', row, ['ID', 'Name', 'ParentID', 'IsDeprecated', 'FixedAssetsLocation', 'IsShopfloor', 'IsCoMan', 'IsStaging', 'Bins']);
   });
-  function locationBin(row: Entry, warehouse: string) {
+  function locationBin(row: Entry, parentId: string) {
     inspect('bins', row, () => {
       const v = row.value, key = text(v.ID, 'Cin7 bin ID').toLowerCase(), name = text(v.Name, 'Bin name');
-      if (!warehouses.has(warehouse) || v.IsDeprecated !== false || v.IsStaging) {
+      const warehouse = eligibleParents.get(parentId)?.value.Name;
+      if (typeof warehouse !== 'string' || v.IsDeprecated !== false || v.IsStaging || v.FixedAssetsLocation || v.IsShopfloor || v.IsCoMan) {
         exclude('bins', row, 'Inactive, staging or unsupported warehouse bin.'); return;
       }
       const identity = JSON.stringify([warehouse, name]);
       if (binNames.has(identity)) fail('DUPLICATE', 'Warehouse/bin name is ambiguous.');
       add('locations', key, { key, name, warehouse, kind: 'bin' }, row);
-      binNames.add(identity); bins.set(identity, key); carried('bins');
+      binNames.add(identity); bins.set(identity, key); represented.add(parentId); carried('bins');
       coverage('bins', row, ['ID', 'Name', 'ParentID', 'ParentName', 'IsDeprecated', 'IsStaging']);
     });
   }
-  for (const row of locationRows.filter(row => row.value.ParentID)) {
-    const parent = locationRows.find(candidate => candidate.id.toLowerCase() === String(row.value.ParentID).toLowerCase() && !candidate.value.ParentID);
-    locationBin(row, String(parent?.value.Name ?? ''));
+  for (const row of locationRows.filter(row => row.value.ParentID)) locationBin(row, String(row.value.ParentID).toLowerCase());
+  for (const [key, parent] of eligibleParents) {
+    if (represented.has(key)) carried('warehouses');
+    else {
+      warehouses.delete(String(parent.value.Name));
+      exclude('warehouses', parent, 'No active destination bin represents this warehouse.');
+    }
   }
   for (const row of rows('ref/productavailability')) inspect('positions', row, () => {
     const v = row.value, itemKey = text(v.ID, 'Cin7 product ID'), product = products.get(itemKey);
+    const allocated = decimal(v.Allocated ?? '0');
+    if (allocated > 0n) {
+      exclude('stockAllocations', row, 'Cin7 reports an allocation without an exact supported order/bin allocation.');
+      source.diagnostics.push({ severity: 'error', code: 'CIN7_ALLOCATION', message: 'Opening would release existing allocated stock. Reconcile the allocation before cutover.', location: row.location });
+    }
     const locationKey = bins.get(JSON.stringify([v.Location, v.Bin ?? '']));
     if (!locationKey || !product || v.Batch || v.ExpiryDate || decimal(v.InTransit ?? '0') > 0n) {
       exclude('positions', row, 'Unmapped item or bin, lot/serial/expiry, or stock in transit requires its own reconciled move.'); return;
     }
-    const key = JSON.stringify([itemKey, locationKey]), allocated = decimal(v.Allocated ?? '0');
+    if (v.SKU != null && product.sku !== v.SKU) fail('CIN7_PRODUCT', 'Availability product ID and SKU disagree with the product catalogue.');
+    const key = JSON.stringify([itemKey, locationKey]);
     if (stock.has(key)) fail('DUPLICATE', 'Repeated availability row for the same SKU and bin.');
-    stock.set(key, { allocated, entry: row });
+    stock.add(key);
     const quantity = decimal(v.OnHand);
     if (quantity > 0n && allocated === 0n && decimal(v.Available) !== quantity)
       fail('CIN7_AVAILABILITY', 'Available stock differs from on-hand stock without a preserved allocation. Reconcile this bin before applying.');
@@ -309,7 +386,7 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
   for (const direction of ['sale', 'purchase'] as const) {
     const sales = direction === 'sale', kind = sales ? 'orders' : 'purchaseOrders', lineKind = sales ? 'orderLines' : 'purchaseOrderLines';
     const detailIds = new Set(details[direction].map(row => row.id));
-    const indexed = new Set<string>();
+    const indexed = new Map<string, Entry>();
     for (const row of rows(sales ? 'saleList' : 'purchaseList')) {
       if (indexed.has(row.id)) {
         source.diagnostics.push({ severity: 'error', code: 'CIN7_DUPLICATE', message: 'Repeated Cin7 document ID in the index.', kind, sourceId: row.id, location: row.location });
@@ -317,29 +394,49 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
         exclude(kind, row, 'Document detail response is absent.');
         source.diagnostics.push({ severity: 'error', code: 'CIN7_DETAIL', message: 'Supply the saved document detail named in the index.', kind, sourceId: row.id, location: row.location });
       }
-      indexed.add(row.id);
+      indexed.set(row.id, row);
+      coverage(kind + 'Index', row, [sales ? 'SaleID' : 'ID']);
     }
     for (const row of details[direction]) inspect(kind, row, () => {
       const v = row.value, key = unique(direction, row);
       if (!indexed.has(key)) fail('CIN7_DETAIL', 'Document detail was absent from the source document index.');
+      const index = indexed.get(key)!.value;
       const order = v.Order == null ? {} : object(v.Order);
       const lines = nested(order.Lines).map((line, n) => entry(line, row, `/Order/Lines/${n}`));
       const reason = (why: string) => {
         exclude(kind, row, why);
         for (const line of lines) exclude(lineKind, line, why);
       };
-      const partyKey = v[sales ? 'CustomerID' : 'SupplierID'];
+      const partyField = sales ? 'CustomerID' : 'SupplierID';
+      const partyKey = v[partyField];
       const partyKind = sales ? 'customers' : 'suppliers';
       const advanced = v.Type === 'Advanced Purchase';
       const receipts = sales || v.StockReceived == null ? [] : (advanced ? list(v.StockReceived) : [v.StockReceived]).map(object);
       const charges = nested(order.AdditionalCharges);
-      if (order.Status !== 'AUTHORISED' || (sales ? v.Status !== 'BACKORDERED' : !['ORDERED', 'RECEIVING'].includes(String(v.Status))))
+      const currencyField = sales ? 'CustomerCurrency' : 'SupplierCurrency';
+      const sourceReference = sales ? order.SaleOrderNumber : v.OrderNumber;
+      const conflictingLine = lines.find(({ value: l }) => {
+        const product = products.get(String(l.ProductID));
+        return product && l.SKU != null && l.SKU !== product.sku;
+      });
+      if ([partyField, 'BaseCurrency', currencyField, 'Status'].some(k => index[k] != null && index[k] !== v[k]) ||
+          (index.OrderNumber != null && index.OrderNumber !== sourceReference) || (index.OrderStatus != null && index.OrderStatus !== order.Status)) {
+        source.diagnostics.push({ severity: 'error', code: 'CIN7_DETAIL', kind, sourceId: key, location: indexed.get(key)!.location,
+          message: 'The index and saved detail identify different counterparties, currencies, references or states.' });
+        reason('Document index and detail disagree about the counterparty, currency, reference or status. Reconcile the frozen source.');
+      } else if (conflictingLine) {
+        const message = 'Order line product ID and SKU disagree with the product catalogue.';
+        source.diagnostics.push({ severity: 'error', code: 'CIN7_PRODUCT', kind: lineKind, sourceId: key, location: conflictingLine.location, message });
+        reason(message);
+      } else if (order.Status !== 'AUTHORISED' || (sales ? v.Status !== 'BACKORDERED' : !['ORDERED', 'RECEIVING'].includes(String(v.Status))))
         reason('Only authorised wholly backordered sales and unreceived authorised purchase commitments become open documents.');
       else if (typeof partyKey !== 'string' || !parties[partyKind].has(partyKey) ||
         v.BaseCurrency !== 'USD' || v[sales ? 'CustomerCurrency' : 'SupplierCurrency'] !== 'USD' ||
-        charges.length || v.ServiceOnly === true || v.IsServiceOnly === true || v.RelatedDropShipSaleTask)
+        charges.length || index.IsServiceOnly === true || index.DropShipTaskID || v.ServiceOnly === true || v.IsServiceOnly === true || v.RelatedDropShipSaleTask)
         reason('Counterparty, currency, service, dropship or additional charges require separate review.');
-      else if (sales ? nested(v.Fulfilments).some(value => {
+      else if (hasFinancialHistory(v) || hasFinancialHistory(index))
+        reason('An invoice, payment, credit or prepayment cannot be reopened as a full unpaid commitment.');
+      else if (sales ? fulfilmentStarted(v) || fulfilmentStarted(index) || nested(v.Fulfilments).some(value => {
         const fulfillment = object(value);
         return ['Pick', 'Pack', 'Ship'].some(step => fulfillment[step] != null &&
           object(fulfillment[step]).Status !== 'NOT AVAILABLE');
@@ -350,12 +447,14 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
       else if (!lines.length || lines.some(({ value: line }) => {
         const product = products.get(String(line.ProductID));
         return !product || product.archived || line.DropShip === true || (sales && (
-          decimal(line.BackorderQuantity ?? '0') !== decimal(line.Quantity, true) || line.Backorder !== true)) ||
+          decimal(line.BackorderQuantity ?? '0') !== decimal(line.Quantity, true) || (line.Backorder !== undefined && line.Backorder !== true))) ||
           decimal(line.Discount ?? '0') > 0n || decimal(line.Tax ?? '0') > 0n;
       })) reason('A line is unavailable, tracked, discounted, taxed, or lacks exact wholly backordered allocation evidence.');
+      else if (!totalsMatch(order, lines))
+        reason('The source line total, tax or document total differs from the exact USD amount Pier would post.');
       else {
         const promiseDate = day(v[sales ? 'ShipBy' : 'RequiredBy']);
-        const reference = text(sales ? order.SaleOrderNumber : v.OrderNumber, 'Cin7 order number');
+        const reference = text(sourceReference, 'Cin7 order number');
         const warehouse = text(v.Location, 'Cin7 order location');
         if (!warehouses.has(warehouse)) fail('CIN7_LOCATION', 'Order names an unmapped warehouse.');
         const mapped = lines.map((line, index) => {
@@ -376,16 +475,10 @@ export function cin7Source(p: { namespace: string; cutoffTimezone: string; expor
       for (const [index, charge] of charges.entries()) exclude('charges', entry(charge, row, `/Order/AdditionalCharges/${index}`), 'Additional charges have no mapping in this opening import.');
       coverage(kind, row, ['ID', 'Order', sales ? 'CustomerID' : 'SupplierID', sales ? 'CustomerCurrency' : 'SupplierCurrency',
         'Status', 'BaseCurrency', 'Location', sales ? 'ShipBy' : 'RequiredBy', ...(sales ? [] : ['OrderNumber', 'StockReceived'])]);
-      coverage(kind, { ...row, value: order }, ['Status', 'Lines', 'SaleOrderNumber', 'AdditionalCharges']);
+      coverage(kind, entry(order, row, '/Order'), ['Status', 'Lines', 'SaleOrderNumber', 'AdditionalCharges']);
       for (const [receiptIndex, receipt] of receipts.entries()) for (const [index, value] of nested(receipt.Lines).entries())
         exclude('purchaseReceipts', entry(value, row, `/StockReceived${advanced ? '/' + receiptIndex : ''}/Lines/${index}`), 'Historical or draft receipt lines have no opening-stock mapping.');
     });
-  }
-  for (const { allocated, entry: row } of stock.values()) {
-    if (allocated > 0n) {
-      exclude('stockAllocations', row, 'Cin7 reports an allocation without an exact supported order/bin allocation.');
-      source.diagnostics.push({ severity: 'error', code: 'CIN7_ALLOCATION', message: 'Opening would release existing allocated stock. Reconcile the allocation before cutover.', location: row.location });
-    }
   }
   const controls = cin7Controls(control, controlHash, bins);
   const reconciled = reconcileMoveIn(source, controls);

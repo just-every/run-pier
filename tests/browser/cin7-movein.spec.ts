@@ -49,7 +49,8 @@ test('owner rehearses the Cin7 API move-in from saved files in a real local inst
       await page.getByRole('button', { name: 'Open order SO-01701' }).click()
       const profile = page.locator('.customer-workbench summary').filter({ hasText: 'Atelier Ångström' })
       await expect(profile).toHaveCount(2)
-      await profile.first().click({ timeout: 15_000 })
+      const account = page.locator('.customer-workbench details').filter({ hasText: 'buyer001@example.com' })
+      await account.locator('summary').click({ timeout: 15_000 })
       await expect(page.getByText('71 Rue des Érables', { exact: false })).toBeVisible()
 
       await page.goto(origin + '/app#purchasing')

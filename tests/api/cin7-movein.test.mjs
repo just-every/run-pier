@@ -142,3 +142,229 @@ test('Cin7 dry run names duplicate IDs, missing pages and allocations it cannot 
   await h.command('import.review', { batchId: preview.id, version: preview.version, stage: 'mapped', reason: reviewReason }, { error: 'IMPORT_ERRORS' });
   assert.equal((await h.state()).movements.length, 0);
 });
+
+function editFile(input, name, edit) {
+  const file = input.files.find(f => f.name === name);
+  const data = JSON.parse(file.json);
+  edit(data);
+  file.json = JSON.stringify(data);
+}
+
+// A small complete snapshot keeps multi-batch revision checks independent of D1's blob limit.
+async function smallSnapshot() {
+  const input = await cin7Input(manifest);
+  const keep = {
+    'products-1.json': ['Products', [0]],
+    'products-2.json': ['Products', [39]],
+    'customers-1.json': ['CustomerList', [0, 1]],
+    'suppliers.json': ['SupplierList', [0]],
+    'availability-1.json': ['ProductAvailabilityList', [0]],
+    'sale-list.json': ['SaleList', [0]],
+    'purchase-list.json': ['PurchaseList', [0]],
+  };
+  input.files = input.files.filter(f => Object.hasOwn(keep, f.name) ||
+    ['locations.json', 'me.json', 'sale-1.json', 'purchase-1.json'].includes(f.name));
+  for (const [name, [key, indices]] of Object.entries(keep)) editFile(input, name, data => {
+    data[key] = indices.map(i => data[key][i]);
+    data.Total = key === 'Products' ? 2 : indices.length;
+  });
+  input.controls.csv = 'Warehouse,Bin,Unit,Quantity,Value\nCascadia West,West B-02,Item,10.125,21.515625\n';
+  return input;
+}
+
+test('Cin7 reconciles the working document against source money, ownership and fulfilment evidence', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const cases = [
+    ['rounded sale line', 'sale-1.json', d => { d.Order.Lines[0].Total = 8.91; }, 'orders'],
+    ['purchase total', 'purchase-1.json', d => { d.Order.Total = 32; }, 'purchaseOrders'],
+    ['header tax', 'sale-1.json', d => { d.Order.Tax = 1; }, 'orders'],
+    ['prepaid PO', 'purchase-1.json', d => { d.Order.Prepayments = [{ Amount: 10 }]; }, 'purchaseOrders'],
+    ['deposit on sale quote', 'sale-1.json', d => { d.Quote = { Prepayments: [{ Amount: 3 }] }; }, 'orders'],
+    ['invoiced sale', 'sale-1.json', d => { d.Invoices = [{ Status: 'AUTHORISED', Lines: [], Payments: [{ Amount: 2 }] }]; }, 'orders'],
+    ['paid sale index', 'sale-list.json', d => { d.SaleList[0].PaidAmount = 5; }, 'orders'],
+    ['conflicting customer in index', 'sale-list.json', d => { d.SaleList[0].CustomerID = '00000000-0000-4000-8000-0000000003ea'; }, 'orders'],
+    ['partially shipped sale', 'sale-1.json', d => { d.CombinedShippingStatus = 'PARTIALLY SHIPPED'; }, 'orders'],
+  ];
+  for (const [label, name, edit, kind] of cases) await t.test(label, async () => {
+    const input = await smallSnapshot();
+    editFile(input, name, edit);
+    const batch = await stageCin7(h.command, input);
+    assert.equal(batch.moveIn.counts[kind].carried, 0);
+    assert.equal(batch.moveIn.counts[kind].reportedNotCarried, 1);
+    assert.ok(batch.moveIn.excluded.some(row => row.kind === kind && row.sourceId && row.reason));
+    assert.ok(!batch.source.records.some(r => r.kind === kind));
+    if (label === 'prepaid PO' || label === 'deposit on sale quote' || label === 'invoiced sale') {
+      const pointer = { 'prepaid PO': '/Order/Prepayments/0', 'deposit on sale quote': '/Quote/Prepayments/0', 'invoiced sale': '/Invoices/0/Payments/0' }[label];
+      assert.ok(batch.moveIn.excluded.some(r => r.location.artifact === name && r.location.pointer === pointer));
+    }
+  });
+});
+
+test('Cin7 keeps rejected stock, bins and surviving warehouse counts consistent', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  await t.test('allocation on excluded position still blocks cutover', async () => {
+    const input = await smallSnapshot();
+    editFile(input, 'availability-1.json', data => {
+      data.ProductAvailabilityList.push({ ...data.ProductAvailabilityList[0], OnHand: 0, Allocated: 1, Batch: 'held-lot' });
+      data.Total++;
+    });
+    const batch = await stageCin7(h.command, input);
+    assert.ok(batch.errors.some(e => e.code === 'CIN7_ALLOCATION' && e.location.pointer === '/ProductAvailabilityList/1'));
+    await h.command('import.review', { batchId: batch.id, version: batch.version, stage: 'mapped', reason: reviewReason }, { error: 'IMPORT_ERRORS' });
+  });
+  await t.test('a warehouse with only retired bins cannot be counted as carried', async () => {
+    const input = await smallSnapshot();
+    editFile(input, 'locations.json', d => { d.LocationList[4].Bins[0].IsDeprecated = d.LocationList[5].IsDeprecated = true; });
+    const batch = await stageCin7(h.command, input);
+    assert.equal(batch.moveIn.counts.warehouses.carried, 2);
+    assert.ok(batch.moveIn.excluded.some(r => r.kind === 'warehouses' && r.location.pointer === '/LocationList/4'));
+  });
+  await t.test('a nested bin cannot silently move to another parent in the flat list', async () => {
+    const input = await smallSnapshot();
+    editFile(input, 'locations.json', d => { d.LocationList[5].ParentID = d.LocationList[0].ID; });
+    const batch = await stageCin7(h.command, input);
+    assert.ok(batch.errors.some(e => e.code === 'CIN7_LOCATION'));
+  });
+});
+
+test('Cin7 restaging exposes a previously posted opening that disappeared from the mapping', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const input = await smallSnapshot();
+  const first = await stageCin7(h.command, input);
+  assert.deepEqual(first.errors, []);
+  await applyCin7(h.command, first.id, first.version, reviewReason);
+  editFile(input, 'availability-1.json', d => { Object.assign(d.ProductAvailabilityList[0], { OnHand: 0, StockOnHand: 0, Available: 0 }); });
+  input.controls.csv = 'Warehouse,Bin,Unit,Quantity,Value\nCascadia West,West B-02,Item,0,0\n';
+  const revised = await stageCin7(h.command, input);
+  assert.ok(revised.errors.some(e => e.kind === 'positions' && e.sourceId));
+  await h.command('import.review', { batchId: revised.id, version: revised.version, stage: 'mapped', reason: reviewReason }, { error: 'IMPORT_ERRORS' });
+  assert.equal((await h.state()).positions[0].quantity, '10.125');
+});
+
+test('Cin7 reviewed profile replacement clears a removed default email and stale payment terms', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const input = await smallSnapshot();
+  const first = await stageCin7(h.command, input);
+  assert.deepEqual(first.errors, []);
+  await applyCin7(h.command, first.id, first.version, reviewReason);
+  editFile(input, 'customers-1.json', d => { d.CustomerList[0].Contacts = []; d.CustomerList[0].PaymentTerm = 'Custom schedule'; });
+  const next = await stageCin7(h.command, input);
+  const key = next.source.records.find(r => r.kind === 'parties' && r.payload.name === 'Atelier Ångström').sourceId;
+  const revised = await h.command('import.revise', { batchId: next.id, version: next.version, decisions: [{ kind: 'parties', key, action: 'replace' }], reason: reviewReason });
+  assert.deepEqual(revised.errors, []);
+  await applyCin7(h.command, revised.id, revised.version, reviewReason);
+  const customer = (await h.state()).parties.find(p => p.kind === 'customer' && !p.contacts.length);
+  assert.equal(customer.email, null);
+  assert.equal(customer.paymentTerms ?? null, null);
+});
+
+test('Cin7 rejects unreadable or credential-bearing originals before retention', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  for (const invalid of ['credential field', 'malformed JSON']) await t.test(invalid, async () => {
+    const input = await smallSnapshot();
+    if (invalid === 'credential field') editFile(input, 'me.json', d => { d.apiKey = 'ordinary inert test marker'; });
+    else input.files.find(f => f.name === 'me.json').json = '{invalid';
+    const response = await h.request('/api/pier/commands', { method: 'POST', body: { commandId: crypto.randomUUID(), type: 'import.stage', payload: input } });
+    assert.ok(response.status >= 400);
+    assert.equal((await h.state()).imports.length, 0);
+  });
+});
+
+test('Cin7 schema accepts an explicit full backorder quantity without the optional flag', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const input = await smallSnapshot();
+  editFile(input, 'sale-1.json', d => {
+    for (const line of d.Order.Lines) {
+      delete line.Backorder;
+      line.Total = 8.90625;
+    }
+    Object.assign(d.Order, { Total: 17.8125, TotalBeforeTax: 17.8125, Tax: 0 });
+  });
+  const batch = await stageCin7(h.command, input);
+  assert.deepEqual(batch.errors, []);
+  const applied = await applyCin7(h.command, batch.id, batch.version, reviewReason);
+  assert.equal(applied.moveIn.counts.orders.carried, 1);
+  const [order] = (await h.state()).orders;
+  assert.equal(order.total, '17.812500000000');
+  assert.deepEqual(order.lines.map(l => l.backorder), ['1.25', '1.25']);
+});
+
+test('Cin7 refuses inconsistent product identity in stock and order evidence', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  for (const [file, change] of [
+    ['availability-1.json', d => { d.ProductAvailabilityList[0].SKU = 'TL-0140'; }],
+    ['purchase-1.json', d => { d.Order.Lines[0].SKU = 'TL-0140'; }],
+  ]) {
+    const input = await smallSnapshot();
+    editFile(input, file, change);
+    const batch = await stageCin7(h.command, input);
+    assert.ok(batch.errors.some(e => e.code === 'CIN7_PRODUCT' && e.location.artifact === file));
+    await h.command('import.review', { batchId: batch.id, version: batch.version, stage: 'mapped', reason: reviewReason }, { error: 'IMPORT_ERRORS' });
+  }
+});
+
+test('Cin7 CLI checks transport before opening an owner session file', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const run = promisify(execFile);
+  await assert.rejects(run(process.execPath, ['scripts/move-in-cin7.mjs', 'preview', 'http://example.invalid',
+    '/missing-cin7-owner-session', 'manifest.json']), error => /HTTPS/.test(error.stderr) && !error.stderr.includes('ENOENT'));
+});
+
+test('Cin7 manifest rejects unrecognized metadata before packaging a command', async t => {
+  const { mkdtemp, readFile, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const dir = await mkdtemp(join(tmpdir(), 'cin7-manifest-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const copy = JSON.parse(await readFile(manifest, 'utf8'));
+  copy.headers = { authorization: 'inert test field' };
+  copy.files = [];
+  const url = pathToFileURL(join(dir, 'manifest.json'));
+  await writeFile(url, JSON.stringify(copy));
+  await writeFile(join(dir, copy.controls), '');
+  await assert.rejects(cin7Input(url), /manifest/i);
+});
+
+test('Cin7 name correction preserves destination email and terms absent from both snapshots', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const input = await smallSnapshot();
+  editFile(input, 'customers-1.json', d => { d.CustomerList[0].Contacts = []; d.CustomerList[0].PaymentTerm = 'Custom schedule'; });
+  const first = await stageCin7(h.command, input);
+  await applyCin7(h.command, first.id, first.version, reviewReason);
+  const customer = (await h.state()).parties.find(p => p.kind === 'customer' && !p.contacts.length);
+  const local = await h.command('party.save', { ...customer, email: 'local@example.test' });
+  await h.command('customer.profile', { customerId: local.id, version: local.version, contacts: [], addresses: local.addresses, paymentTerms: 'net60', reason: reviewReason });
+  editFile(input, 'customers-1.json', d => { d.CustomerList[0].DisplayName = 'Corrected name'; });
+  const next = await stageCin7(h.command, input);
+  const key = next.source.records.find(r => r.payload.name === 'Corrected name').sourceId;
+  const revised = await h.command('import.revise', { batchId: next.id, version: next.version, decisions: [{ kind: 'parties', key, action: 'replace' }], reason: reviewReason });
+  await applyCin7(h.command, revised.id, revised.version, reviewReason);
+  const updated = (await h.state()).parties.find(p => p.id === local.id);
+  assert.deepEqual([updated.email, updated.paymentTerms?.kind], ['local@example.test', 'net60']);
+});
+
+test('Cin7 accounts for contact and address IDs absent from native text profiles', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const input = await smallSnapshot();
+  const batch = await stageCin7(h.command, input);
+  assert.deepEqual(batch.errors, []);
+  const customers = JSON.parse(input.files.find(f => f.name === 'customers-1.json').json).CustomerList;
+  const suppliers = JSON.parse(input.files.find(f => f.name === 'suppliers.json').json).SupplierList;
+  const retained = batch.moveIn.retainedFields.filter(f => f.field === 'ID');
+  const parties = [...customers, ...suppliers];
+  for (const [source, kind] of [['Contacts', 'contacts'], ['Addresses', 'addresses']]) {
+    const ids = parties.flatMap(party => party[source]).filter(row => row.ID);
+    assert.equal(retained.find(f => f.kind === kind)?.affectedRows, ids.length);
+  }
+});

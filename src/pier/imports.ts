@@ -249,6 +249,18 @@ export function imports(c: Context, type: string, p: any): Row | undefined {
     const cin7 = p.sourceFormat === cin7Format;
     const prepared = cin7 ? cin7Source(p) : p.provider ? incumbentSource(p) : undefined;
     const source = prepared?.source ?? sourceFor(p);
+    if (cin7) {
+      const incoming = new Set(source.records.map(record => JSON.stringify([record.kind, record.sourceId])));
+      for (const previous of c.s.imports.filter(batch => batch.status === 'committed' && batch.namespace === text(p.namespace))) {
+        for (const former of previous.postedRows ?? []) {
+          const identity = JSON.stringify([former.kind, former.key]);
+          if (incoming.has(identity)) continue;
+          incoming.add(identity);
+          source.diagnostics.push({ severity: 'error', code: 'CIN7_PREVIOUS_OPENING', kind: former.kind, sourceId: former.key,
+            message: 'A previously posted row no longer has a mapping in this complete snapshot. Reconcile the prior opening before applying.' });
+        }
+      }
+    }
     const b = row(c, "imports", {
       namespace: text(p.namespace),
       sourceVersion: p.sourceVersion,

@@ -1,5 +1,6 @@
 import { customFieldCommands, typedFields } from './custom-fields';
 import { nativeMetadata } from './native-catalogue';
+import { cin7Format } from './import-cin7';
 import { customers } from './customers';
 import { orderPrice } from './pricing';
 import { money } from './money';
@@ -121,13 +122,15 @@ export function applyImport(c: Context, b: Row) {
         { ...p, ...metadata,
           ...(old ? { id: old.id, version: old.version } : {}) },
       );
+      if (r.kind === 'parties' && b.sourceFormat === cin7Format && prev?.payload.email && !p.email) result.email = null;
       if (p.cin7Profile) {
         const profile = JSON.parse(p.cin7Profile);
         if (profile.paymentTerms) {
           result = customers(c, 'customer.profile', { ...profile, customerId: result.id, version: result.version, reason: 'Reviewed Cin7 Core cutover' });
         } else {
           Object.assign(result, { contacts: profile.contacts, addresses: profile.addresses });
-          // An unknown source term stays in custody. Do not create a due-on-receipt term.
+          // Clear a withdrawn source term. A local-only term remains under the owner's control.
+          if (prev?.payload.cin7Profile && JSON.parse(prev.payload.cin7Profile).paymentTerms) result.paymentTerms = null;
         }
       }
     } else {
