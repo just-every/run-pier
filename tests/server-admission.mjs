@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { loadavg } from 'node:os';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+export const ownerEntry = output => output.match(/^RER_OPEN[ \t]+(https?:\/\/\S+)$/m)?.[1];
+const ready = output => /^RER_READY[ \t]+https?:\/\/\S+$/m.test(output) && ownerEntry(output);
 /** A declined machine admission has started no server. Wait for capacity before
  * the startup deadline; application/startup failures keep their original error. */
 export async function admittedServer(launch, stop, clean) {
@@ -16,7 +18,7 @@ export async function admittedServer(launch, stop, clean) {
     const runtime = launch();
     try {
       const deadline = Date.now() + 120000;
-      while (!runtime.output().includes('RER_READY') && Date.now() < deadline) {
+      while (!ready(runtime.output()) && Date.now() < deadline) {
         if (runtime.proc.exitCode !== null) break;
         await pause(200);
       }
@@ -24,7 +26,7 @@ export async function admittedServer(launch, stop, clean) {
         await runtime.done;
         continue;
       }
-      assert.ok(runtime.output().includes('RER_READY'), clean(runtime.output()).slice(-3000));
+      assert.ok(ready(runtime.output()), clean(runtime.output()).slice(-3000));
       return runtime;
     } catch (error) {
       await stop().catch(() => {});
