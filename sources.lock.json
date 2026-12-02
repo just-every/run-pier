@@ -6,7 +6,7 @@
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
-    "sha256": "7361412b1b21eebfc8bcf1e573bb0279f87c4bd8ec32d3c334263c77a17478aa"
+    "sha256": "c52b4ddbfad26af8c28cdcad563e101f44d5a455a4f8133ca7235408c752a844"
   },
   "components": [
     {
@@ -331,7 +331,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "8e40073ad4b75e11f47f04bdb9aa05fe1a257ab45071514742399b153a569203",
+      "sha256": "7d98a914a88901555b6fc0627140fc8e0e67f9576d00898087b611d78dc84b09",
       "executable": false
     },
     "API.md": {
