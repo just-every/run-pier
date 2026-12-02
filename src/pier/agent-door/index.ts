@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' }
 import { createAgentDoor, type Trust } from '../../modules/agent-door/index.ts'
 import { createBusinessSettings } from '../../modules/business-settings/index.ts'
 import { runtimeBindings, type Bindings } from '../../auth.server'
@@ -29,6 +30,6 @@ export async function agentResponse(request: Request, original: Bindings): Promi
     trust: ring ? { v: 1, issuer: ring.issuer, audience: ring.appOrigin, subject: ring.installationId, email: env.OWNER_EMAIL, keys: ring.publicKeys } : null })
   const business = await settings.handle(request)
   if (business) return business
-  return createAgentDoor({ seed: 'pier', name: 'Pier', specialist: 'inventory controller', db: env.DB, origin: env.AUTH_ORIGIN, trust: ring,
+  return createAgentDoor({ seed: 'pier', name: (branding as { name?: string }).name?.trim() || 'Pier', specialist: 'inventory controller', db: env.DB, origin: env.AUTH_ORIGIN, trust: ring,
     capabilities, people: pierPeople(env), tools: pierTools(env), resources: [], notTools }).handle(request)
 }
