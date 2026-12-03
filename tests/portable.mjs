@@ -477,11 +477,11 @@ try {
     invoiceShipments.push(await running.cmd('dispatch.create', { orderId: sale.id, shipmentReference: `Invoice archive ${state}`, lines: [{ orderLineId: sale.lines[0].id, quantity: '1' }] }));
   }
   const parcelItem = await running.cmd('item.save', { sku: 'PORTABLE-PARCEL', barcode: 'PORTABLE-PARCEL-1', name: 'Portable parcel item', unit: 'each', packSize: '1' });
-  const parcel = { item: parcelItem, supplier, source: location };
+  const parcel = { item: parcelItem, supplier, source: invoiceBin };
   const commands = { command: running.cmd };
   await receive(commands, parcel, await buy(commands, parcel, '1'), '1');
-  const parcelOrder = await running.cmd('order.create', { customerId: customer.id, warehouse: 'Main', lines: [{ itemId: parcelItem.id, quantity: '1' }] });
-  const pickup = await running.cmd('carrier.save', { name: 'Parcel pickup', warehouse: 'Main', dock: 'A', cutoff: '16:00', timeZone: 'America/Chicago' });
+  const parcelOrder = await running.cmd('order.create', { customerId: customer.id, warehouse: invoiceBin.warehouse, lines: [{ itemId: parcelItem.id, quantity: '1' }] });
+  const pickup = await running.cmd('carrier.save', { name: 'Parcel pickup', warehouse: invoiceBin.warehouse, dock: 'A', cutoff: '16:00', timeZone: 'America/Chicago' });
   const { pack, payload: packing } = await packUnit(commands, parcel, parcelOrder, pickup);
   const externalTracking = { carrier: 'Local Parcel', trackingCode: '0000042' };
   await running.cmd('pack.tracking', { ...packing, version: pack.version, carton: 1, ...externalTracking });
