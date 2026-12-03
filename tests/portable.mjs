@@ -481,7 +481,7 @@ try {
   const commands = { command: running.cmd };
   await receive(commands, parcel, await buy(commands, parcel, '1'), '1');
   const parcelOrder = await running.cmd('order.create', { customerId: customer.id, warehouse: invoiceBin.warehouse, lines: [{ itemId: parcelItem.id, quantity: '1' }] });
-  const pickup = await running.cmd('carrier.save', { name: 'Parcel pickup', warehouse: invoiceBin.warehouse, dock: 'A', cutoff: '16:00', timeZone: 'America/Chicago' });
+  const pickup = await running.cmd('carrier.save', { name: 'Portable parcel pickup', warehouse: invoiceBin.warehouse, dock: 'A', cutoff: '16:00', timeZone: 'America/Chicago' });
   const { pack, payload: packing } = await packUnit(commands, parcel, parcelOrder, pickup);
   const externalTracking = { carrier: 'Local Parcel', trackingCode: '0000042' };
   await running.cmd('pack.tracking', { ...packing, version: pack.version, carton: 1, ...externalTracking });
