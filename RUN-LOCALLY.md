@@ -7,13 +7,13 @@ Start Pier from nothing with one line, `npx -y @runeditrun/rer dev just-every/ru
 Use Node 22.20.0 and pnpm 10.12.4. From the existing checkout, bootstrap the published CLI pinned in `package.json`. This installs the checkout's frozen dependencies without cloning a second copy.
 
 ```sh
-npx -y @runeditrun/rer@0.2.134 install
+npx -y @runeditrun/rer@0.2.190 install
 export PATH="$PWD/node_modules/.bin:$PATH"
 rer setup --owner-email owner@example.test --non-interactive
 rer dev --detach
 ```
 
-Use `owner@example.test` for a disposable local installation or substitute your owner email. Setup claims that owner on the local Worker and stops its temporary server. Open the private `RER_OPEN` link from `rer dev` on this computer. The one-click entry opens the inventory workspace at `/app`. If you land on `/setup` with a confirmation form, confirm the owner shown. The Lobby at `/` is the installation front door. To sign in again, rerun `rer dev` for the private link. Local mail is suppressed. `rer dev --stop` stops the server.
+Use `owner@example.test` for a disposable local installation or substitute your owner email. Setup claims that owner on the local Worker and stops its temporary server. Open the private `RER_OPEN` link from `rer dev` on this computer. The one-click entry opens the inventory workspace at `/app`. If you land on `/setup` with a confirmation form, confirm the owner shown. At `/`, Pier serves the company’s published wholesale page or the Base Lobby. To sign in again, rerun `rer dev` for the private link. Local mail is suppressed. `rer dev --stop` stops the server.
 
 If rer's pnpm download fails on a managed machine, install the pinned tools to a writable prefix and retry the checkout commands. npm can use the registry configured for that shell.
 

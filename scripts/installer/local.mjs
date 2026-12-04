@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   operatorInstaller,
@@ -22,10 +23,16 @@ const lifecycle = operatorInstaller({
       return;
     await store.step("Saving application branding");
     try {
-      await writeFile(
-        join(root, "src/branding.json"),
-        JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + "\n",
-      );
+      const path = join(root, "src/branding.json");
+      const before = await readFile(path, "utf8");
+      const branding = JSON.parse(before);
+      const next = JSON.stringify({
+        ...branding,
+        name: input.APP_NAME ?? branding.name,
+        primaryColor: input.PRIMARY_COLOR ?? branding.primaryColor,
+      }, null, 2) + "\n";
+      if (next === before) await access(path, constants.W_OK);
+      else await writeFile(path, next);
     } catch (error) {
       const owner = String(input.OWNER_EMAIL).replaceAll("'", "'\\''");
       const retry = `rer setup --owner-email '${owner}' --non-interactive`;
@@ -73,7 +80,6 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
   input: {
     names: { email: "OWNER_EMAIL", name: "displayName" },
     async defaults(root) {
-      const { readFile } = await import("node:fs/promises");
       const branding = JSON.parse(
         await readFile(join(root, "src/branding.json"), "utf8"),
       );

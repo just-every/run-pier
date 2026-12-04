@@ -9,9 +9,9 @@ The primary journey: an owner moves stock, parties and open orders in from the i
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Core | 28 | 61 | 2 | 91 |
-| Agent surface | 0 | 0 | 7 | 7 |
+| Agent surface | 0 | 1 | 6 | 7 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 28 | 61 | 9 | 98 |
+| Full target | 28 | 62 | 8 | 98 |
 
 Judged from the code and tests at commit `16621913112a7ac4888f34324a047f41a554679a` (29 October 2026). CAT-003 is revalidated on the exact final sx-pier-c-f26 candidate, whose full SHA accompanies its recorded Verify and handoff. Earlier status judgments are preserved. Field proof register: 8 rows; 0 passed, 0 failed, 8 not run.
 
@@ -229,7 +229,7 @@ Core · target · **done** · From CAT-001
 
 Core · target · **done** · From CAT-001 · Cites BASE-DATA-003 · Rules D-1
 
-**Requirement.** Only the current owner may define, read, create, change, filter, import or export arbitrary custom-field content on items, customers, suppliers and orders, and only the current owner may generate, retrieve, download, reprint or export documents containing that content or retrieve retained native originals containing it. Current authority applies to direct requests, private projections, retained documents and recovered command results; non-owner responses omit protected content and retained originals. Owner authority alone does not authorize external disclosure: existing destination, field-scope, document and model consent requirements still apply. Arbitrary field content may contain personal data. Pier retains field content, field-bearing documents and native originals under governed custody; it performs no automatic deletion and makes no complete subject-erasure claim for unsupported attribution or dependencies. An unsupported erasure request refuses visibly, identifies the blocking custody classes and the owner setup it needs without echoing field values, and records refusal rather than completion. Safe cutover undo retains its existing dependency checks and may remove only the eligible imported live graph. Removing live custom-field definitions or values does not remove retained originals, import custody, historical field-bearing documents or their owner-only restrictions, and does not bypass unsupported-erasure refusal. Custody detection must not depend solely on live definitions. Restore preserves applicable definitions, values, documents, originals, custody restrictions and erasure journal, including custody surviving undo; it retains the existing older-archive fence, requires fresh owner authority and restores no active external authority or pending sends. For typed-field operations, audit records actor, current authority, time, operation, opaque record and field identifiers, relevant versions, command and source-custody identities, counts, outcome and refusal reason. It never records arbitrary field values, before or after field content, or field-bearing document and original bodies. This is the typed-field qualification to AUDIT-001’s general record-edit images; protected business content remains separately governed. The custody rule is RULINGS.md RL-1.
+**Requirement.** Only the current owner may define, read, create, change, filter, import or export arbitrary custom-field content on items, customers, suppliers and orders, and only the current owner may generate, retrieve, download, reprint or export documents containing that content or retrieve retained native originals containing it. Current authority applies to direct requests, private projections, retained documents and recovered command results; non-owner responses omit protected content and retained originals. Owner authority alone does not authorize external disclosure: existing destination, field-scope, document and model consent requirements still apply. Arbitrary field content may contain personal data. Pier retains field content, field-bearing documents and native originals under governed custody; it performs no automatic deletion and makes no complete subject-erasure claim for unsupported attribution or dependencies. An unsupported erasure request refuses visibly, identifies the blocking custody classes and the owner setup it needs without echoing field values, and records refusal rather than completion. Safe cutover undo retains its existing dependency checks and may remove only the eligible imported live graph. Removing live custom-field definitions or values does not remove retained originals, import custody, historical field-bearing documents or their owner-only restrictions, and does not bypass unsupported-erasure refusal. Custody detection must not depend solely on live definitions. Restore preserves applicable definitions, values, documents, originals, custody restrictions and erasure journal, including custody surviving undo; it retains the existing older-archive fence, requires fresh owner authority and restores no active external authority or pending sends. For typed-field operations, audit records actor, current authority, time, operation, opaque record and field identifiers, relevant versions, command and source-custody identities, counts, outcome and refusal reason. It never records arbitrary field values, before or after field content, or field-bearing document and original bodies. This is the typed-field qualification to AUDIT-001’s general record-edit images; protected business content remains separately governed. The custody rule is the historical policy rulings RL-1.
 
 **Acceptance.**
 1. Non-owner direct reads, filters, imports, writes, exports, original downloads, retained document retrieval, reprints and recovered-result requests disclose no protected content; revocation takes effect on the next operation.
@@ -1166,7 +1166,7 @@ Core · target · **partial** · Cites BASE-ACCESS-001, BASE-SIGNIN-001, BASE-AG
 1. Require 2FA, enroll staff, sign in through each supported SSO provider, deprovision a user and revoke a service credential.
 2. Existing and new private reads/writes fail after revocation; recovery requires an audited owner-controlled path.
 
-**Evidence.** `tests/api/security-import.test.mjs` — “native factors bind assurance to sessions, revoke prepared writes and recover only under audited owner control” proves session-bound enrollment and expiry recovery, shared attempt throttling, required-factor refusal of existing and new sessions, consumed-code replay refusal, current document and export gates, recovered-result denial, atomic prepared-write revocation, all-device revocation with fresh sign-in, local deprovisioning, audited recovery and restart. `tests/portable.mjs` proves inactive factor restore and fresh native owner recovery. `tests/browser/journey.spec.ts` — “native authenticator enrollment, required sessions and owner recovery are usable” exercises the Security forms and captures enrollment, denial, replay refusal and owner controls at 1440 and 390. `RULINGS.md` records CT approval with riders. The same native-factor test invokes `tests/api/security-delegation.mjs` for named human grants, foreign and owner target refusal, current factor assurance, prepared revocation and expiry, compatibility-route refusal, fresh recovery-owner preparation and exact audit actor and target. The browser journey also exercises human grant creation, delegated session revocation and immediate grant removal. These are native local proofs only.
+**Evidence.** `tests/api/security-import.test.mjs` — “native factors bind assurance to sessions, revoke prepared writes and recover only under audited owner control” proves session-bound enrollment and expiry recovery, shared attempt throttling, required-factor refusal of existing and new sessions, consumed-code replay refusal, current document and export gates, recovered-result denial, atomic prepared-write revocation, all-device revocation with fresh sign-in, local deprovisioning, audited recovery and restart. `tests/portable.mjs` proves inactive factor restore and fresh native owner recovery. `tests/browser/journey.spec.ts` — “native authenticator enrollment, required sessions and owner recovery are usable” exercises the Security forms and captures enrollment, denial, replay refusal and owner controls at 1440 and 390. the historical policy rulings records CT approval with riders. The same native-factor test invokes `tests/api/security-delegation.mjs` for named human grants, foreign and owner target refusal, current factor assurance, prepared revocation and expiry, compatibility-route refusal, fresh recovery-owner preparation and exact audit actor and target. The browser journey also exercises human grant creation, delegated session revocation and immediate grant removal. These are native local proofs only.
 **Gap.** Google Workspace and Microsoft Entra ID enrollment and sign-in, fail-closed provider-outage behavior, imported-identity refusal, SSO-linked deprovisioning, revoked existing and new private access, and separately scoped, rotated and revocable service credentials remain unproved. At this pin, the Google redirect URI and test user and a licensed Entra mailbox are not set up.
 
 #### ADMIN-003 — Native factor administration and owner recovery
@@ -1183,7 +1183,7 @@ Core · target · **partial** · From ADMIN-002 · Cites BASE-SIGNIN-002, BASE-A
 5. Exercise permitted administration under a scoped human grant and refuse foreign targets, owner targets, live self-recovery and organization-policy changes.
 6. Revocation or expiry must refuse a prepared delegated operation without changing authority, stock, documents or a successful command result.
 
-**Evidence.** `tests/api/security-import.test.mjs` — “native factors bind assurance to sessions, revoke prepared writes and recover only under audited owner control” proves session-bound enrollment and expiry recovery, shared attempt throttling, required-factor refusal of existing and new sessions, consumed-code replay refusal, current document and export gates, recovered-result denial, atomic prepared-write revocation, all-device revocation with fresh sign-in, local deprovisioning, audited recovery and restart. `tests/portable.mjs` proves inactive factor restore and fresh native owner recovery. `tests/browser/journey.spec.ts` — “native authenticator enrollment, required sessions and owner recovery are usable” exercises the Security forms and captures enrollment, denial, replay refusal and owner controls at 1440 and 390. `RULINGS.md` records CT approval with riders. The same native-factor test invokes `tests/api/security-delegation.mjs` for named human grants, foreign and owner target refusal, current factor assurance, prepared revocation and expiry, compatibility-route refusal, fresh recovery-owner preparation and exact audit actor and target. The browser journey also exercises human grant creation, delegated session revocation and immediate grant removal. These are native local proofs only.
+**Evidence.** `tests/api/security-import.test.mjs` — “native factors bind assurance to sessions, revoke prepared writes and recover only under audited owner control” proves session-bound enrollment and expiry recovery, shared attempt throttling, required-factor refusal of existing and new sessions, consumed-code replay refusal, current document and export gates, recovered-result denial, atomic prepared-write revocation, all-device revocation with fresh sign-in, local deprovisioning, audited recovery and restart. `tests/portable.mjs` proves inactive factor restore and fresh native owner recovery. `tests/browser/journey.spec.ts` — “native authenticator enrollment, required sessions and owner recovery are usable” exercises the Security forms and captures enrollment, denial, replay refusal and owner controls at 1440 and 390. the historical policy rulings records CT approval with riders. The same native-factor test invokes `tests/api/security-delegation.mjs` for named human grants, foreign and owner target refusal, current factor assurance, prepared revocation and expiry, compatibility-route refusal, fresh recovery-owner preparation and exact audit actor and target. The browser journey also exercises human grant creation, delegated session revocation and immediate grant removal. These are native local proofs only.
 **Gap.** Scoped human security delegation, recovery-readiness guidance, sole-owner and loss-of-all-assured-owners recovery, and exact-SHA proof of the added acceptance riders remain outstanding. Existing native evidence establishes only its described subset. Native journeys establish no provider-operated recovery, hosted security or legal compliance assurance; owner-only administration is an interim default.
 
 #### SEC-001 — Atomic stock authority and exact arithmetic
@@ -1396,7 +1396,7 @@ Core · push-further · **done**
 
 #### SURFACE-001 — The registry equals this table and the Base harness passes
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGENT-003, BASE-AGENT-010, BASE-AGENT-012, BASE-AGENT-013
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGENT-003, BASE-AGENT-010, BASE-AGENT-012, BASE-AGENT-013
 
 **Requirement.** Pier serves the Base MCP door at `/mcp` with the tools, resources, events and prompts in this section, each tool calling the same domain command the product UI calls, so Pier's durable command identity is the idempotency key and the exact record version is the expected revision. The existing proposal, item-agent and approved-send doors move onto that door under their table names.
 
@@ -1405,8 +1405,8 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-001, BASE
 2. A tool call and the UI action on the same fixture give the same record state, the same audit event and the same refusal code.
 3. The Base conformance harness runs BASE-AGENT-001 to BASE-AGENT-013 on Pier's seeded wholesaler under the all-autonomous and the held policies, and passes.
 
-**Evidence.** None.
-**Gap.** No MCP door, tool registry, class computation or company-policy chokepoint exists yet.
+**Evidence.** `agent-surface.json`; `src/pier/agent-door/`; the pinned rer agent-door conformance suite.
+**Gap.** The declared read-only slice serves stock and operating questions. The full target registry, resources, events and equivalent write journeys remain open.
 
 #### SURFACE-002 — Stock work is standard and erasure or undo is destructive
 
@@ -1420,7 +1420,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-006, BASE
 3. A proposal or forecast call carries standard and changes no stock, reservation or count.
 
 **Evidence.** None.
-**Gap.** No MCP door, tool registry, class computation or company-policy chokepoint exists yet.
+**Gap.** The read-only MCP tools are standard. Stock writes, import undo and erasure still need MCP registration and classification.
 
 #### SURFACE-003 — Purchasing calls carry money, commitment and external
 
@@ -1435,7 +1435,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-006, BASE
 4. An approval recorded with an agent's credential is refused, and an agent's commit reads "<agent> for <person>" in Activity and export, never as the buyer's approval.
 
 **Evidence.** None.
-**Gap.** No MCP door, tool registry, class computation or company-policy chokepoint exists yet.
+**Gap.** Purchasing commitments and sends still need MCP registration and server-computed classification.
 
 #### SURFACE-004 — Sales, invoice and shipping calls carry money and external
 
@@ -1450,7 +1450,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-006
 4. A reminder or document sent to a customer carries external with its recipient count.
 
 **Evidence.** None.
-**Gap.** No MCP door, tool registry, class computation or company-policy chokepoint exists yet.
+**Gap.** Sales, invoice and shipping calls still need MCP registration and server-computed classification.
 
 #### SURFACE-005 — Connections are gated and publication is external
 
@@ -1464,7 +1464,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-006
 3. A webhook subscription carries security, adding external when it names an outside destination.
 
 **Evidence.** None.
-**Gap.** No MCP door, tool registry, class computation or company-policy chokepoint exists yet.
+**Gap.** Provider connection and publication calls still need MCP registration and provider consent and recipient classification.
 
 #### SURFACE-006 — Access and security calls name their direction
 
@@ -1478,7 +1478,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-006
 3. Requiring two-factor authentication, resetting a factor and rotating a service credential carry security.
 
 **Evidence.** None.
-**Gap.** No MCP door, tool registry, class computation or company-policy chokepoint exists yet.
+**Gap.** Access and security calls still need MCP registration and grant and direction classification.
 
 #### SURFACE-007 — A stranger agent runs a seeded week under two policies
 
@@ -1493,7 +1493,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-007, BASE
 4. The Agents page's counts by class and decision equal the audit rows for the week.
 
 **Evidence.** None.
-**Gap.** No MCP door, tool registry, class computation or company-policy chokepoint exists yet.
+**Gap.** The local slice exercises read-only tools under company policy. The full outside-agent wholesale week still needs its operational tools and a recorded walk.
 
 ## Later
 

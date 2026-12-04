@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 — 2026-12-04
+
+- Pins rer 0.2.190 and refreshes the Base agent door. A company’s agent can list the two read-only tools and use them to inspect stock and ask live operating questions under its sponsor’s current grants.
+- Setup answers can name the workbench and open a wholesale page with an introduction, offerings and public contacts. Owners can edit or unpublish the page in Settings.
+- Inherits Base’s setup, adaptation, deployment and update instructions. No new database migrations.
+
 ## 0.1.5 — 2026-12-02
 
 rer 0.2.177: setup finishes inside an agent sandbox that refuses ps
@@ -28,7 +34,7 @@ CONTRACT.md was rewritten to the RER contract standard from main `b23893e4b0b46c
 
 - Oversized clauses were split into one-capability parts: CAT-001 (CAT-002, CAT-003), WMS-001 (WMS-004, WMS-005), SALES-001 (SALES-008), SALES-005 (SALES-009), SALES-007 (SALES-010, SALES-011), BUY-002 (BUY-006, BUY-007), BUY-005 (BUY-008), COST-001 (COST-002), REPORT-002 (REPORT-003), CHANNEL-001 (CHANNEL-003 to CHANNEL-006), SHIP-001 (SHIP-002) and ADMIN-002 (ADMIN-003). SALES-001's recurring and dropship rider text moved into SALES-004.
 - BASE-001 was merged into SEC-001: a clause id may not carry the Base duty prefix, and its restated Base guarantees are now the Shared duties table.
-- Repeated rules became door rules D-1 to D-4. Rulings moved to RULINGS.md (RL-1 to RL-7), and ct's 28 October rulings RL-101 to RL-103 were copied in verbatim. Mechanism moved to `docs/contract/mechanism.md`, and the hand-written ACCEPTANCE.md is kept as `docs/contract/acceptance-before-cleanup.md`.
+- Repeated rules became door rules D-1 to D-4. Rulings moved to a [historical record](https://github.com/just-every/run-pier/blob/5212b92d4279/RULINGS.md) (RL-1 to RL-7), and ct's 28 October rulings RL-101 to RL-103 were copied in verbatim. Mechanism moved to `docs/contract/mechanism.md`, and the hand-written ACCEPTANCE.md is kept as `docs/contract/acceptance-before-cleanup.md`.
 - Real-world-only proof became Field proof register rows R-1 to R-8 (devices and printers, retailer certification, vendor identity tenants, a screen-reader pass, a VPAT, physical warehouse accuracy, a WhatsApp sender and a live receiving domain). Later is empty: no buyer-review "Also noted" list exists for Pier.
 - The Agent surface (SURFACE-001 to SURFACE-007) was added, and every sentence where a person approved an agent's step was reworded as the risk class that step carries.
 - The carried-done audit in `docs/contract/DONE-AUDIT.md` checked every point of every part of the 32 clauses done at the old reference: 20 parts whose cited evidence does not assert every point are now partial, each with a Gap naming what is unasserted, and SEC-001 is partial because it merged the partial BASE-001.

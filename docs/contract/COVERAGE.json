@@ -41,9 +41,10 @@
       "file": "CONTRACT.md",
       "line": 7,
       "text": "The SALES-005 scope ruling is CT’s 27 October 2026 approval with riders at review pin `d6542ccd71fbf45894fc4a7ec6d1d4c2929d206b`; it is not a completion judgment.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-2"
+        "SALES-005",
+        "SALES-009"
       ]
     },
     {
@@ -411,9 +412,9 @@
       ],
       "also": [
         {
-          "to": "rulings",
+          "to": "clause",
           "ids": [
-            "RL-1"
+            "CAT-003"
           ]
         }
       ]
@@ -473,9 +474,9 @@
       "file": "CONTRACT.md",
       "line": 124,
       "text": "Gaps: CAT-001 retains owner-facing controls for field definition, editing, importing and filtering across all four record types and their desktop and mobile proof. ADMIN-001 retains broader explicit role grants for typed-field content and field-bearing documents, including sensitive reads, writes and exports. DATA-002 retains subject attribution and governed erasure of arbitrary field content and retained copies. DATA-001, SEC-002 and PRINT-001 retain archive, authority, egress and document obligations as these doors expand. These remain product targets; this default does not mark them complete.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-1"
+        "CAT-003"
       ]
     },
     {
@@ -912,9 +913,11 @@
       ],
       "also": [
         {
-          "to": "rulings",
+          "to": "clause",
           "ids": [
-            "RL-3"
+            "SALES-001",
+            "SALES-007",
+            "SALES-010"
           ]
         }
       ]
@@ -932,9 +935,11 @@
       "file": "CONTRACT.md",
       "line": 195,
       "text": "These authority/custody defaults are approved.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-3"
+        "SALES-001",
+        "SALES-007",
+        "SALES-010"
       ]
     },
     {
@@ -950,9 +955,11 @@
       "file": "CONTRACT.md",
       "line": 197,
       "text": "Existing source doors use versioned routing before reservation. Zone precedence is ZIP5, ZIP3, state, country, default; eligibility order breaks ties. Splitting is denied until the owner explicitly records customer permission, and only an owner reroutes unpicked work with a reason. These authority defaults await ct approval; SALES-007 stays partial. SALES-005 and DOC-001 inherit this obligation before their new trade/extraction doors ship.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-3"
+        "SALES-001",
+        "SALES-007",
+        "SALES-010"
       ],
       "also": [
         {
@@ -982,9 +989,9 @@
       "file": "CONTRACT.md",
       "line": 199,
       "text": "ct approved these recurring bounds on 22 October 2026 at 20:40Z.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-4"
+        "SALES-004"
       ]
     },
     {
@@ -1090,9 +1097,10 @@
       "file": "CONTRACT.md",
       "line": 225,
       "text": "**CT policy ruling, 27 October 2026 — APPROVE WITH RIDERS.**",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-2"
+        "SALES-005",
+        "SALES-009"
       ]
     },
     {
@@ -1105,9 +1113,10 @@
       ],
       "also": [
         {
-          "to": "rulings",
+          "to": "clause",
           "ids": [
-            "RL-2"
+            "SALES-005",
+            "SALES-009"
           ]
         }
       ]
@@ -1426,9 +1435,10 @@
       ],
       "also": [
         {
-          "to": "rulings",
+          "to": "clause",
           "ids": [
-            "RL-5"
+            "AUTO-002",
+            "BUY-002"
           ]
         }
       ]
@@ -1518,9 +1528,10 @@
       "file": "CONTRACT.md",
       "line": 282,
       "text": "Ruling to carry verbatim (ct 23 Oct 08:45Z, AUTO-002): rule revisions are pinned, an edit pauses the rule, draft POs carry the rule id and a draft mark, and there is no approval or outbound send by a rule.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-5"
+        "AUTO-002",
+        "BUY-002"
       ],
       "also": [
         {
@@ -2394,9 +2405,10 @@
       "file": "CONTRACT.md",
       "line": 433,
       "text": "The 23 October ct ruling pins rule revisions, pauses a rule on edit and requires generated POs to retain the rule identity and draft mark. The current draft rule grants no purchase approval or outbound send. Broader rule kinds and explicitly authorized approval policies remain required above.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-5"
+        "AUTO-002",
+        "BUY-002"
       ],
       "also": [
         {
@@ -2420,9 +2432,10 @@
       "file": "CONTRACT.md",
       "line": 439,
       "text": "Implementation default, 23 October 2026 (ct approval pending): the owner alone retains/downloads originals and reviews inbox mail. Each extraction separately consents to sending the entire original to the fixed OpenAI Responses destination and selected exact model. Signed inbound mail never grants identity or starts a business action; originals remain retained until DATA-001/002 supplies its governed archive/erasure doors. SEC-002 inherits the wider attachment/egress obligation.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-7"
+        "DOC-001",
+        "SEC-002"
       ],
       "also": [
         {
@@ -2585,9 +2598,9 @@
       ],
       "also": [
         {
-          "to": "rulings",
+          "to": "clause",
           "ids": [
-            "RL-101"
+            "ADMIN-001"
           ]
         }
       ]
@@ -2652,9 +2665,10 @@
       ],
       "also": [
         {
-          "to": "rulings",
+          "to": "clause",
           "ids": [
-            "RL-6"
+            "ADMIN-002",
+            "ADMIN-003"
           ]
         }
       ]
@@ -3782,9 +3796,9 @@
       "line": 691,
       "cell": "gap",
       "text": "CT approved the owner-only typed-field custody default with riders on 25 October 2026 at review pin 84d697fae1c7deb512d94707012408049386c167. This records a scope ruling only; implementation and acceptance remain limited to the cited evidence, and CAT-001 remains partial.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-1"
+        "CAT-003"
       ]
     },
     {
@@ -3862,7 +3876,7 @@
       "cell": "gap",
       "text": "Adopted conservative default: new customer profile and representative commands and receivables views are owner-only until ct approves wider sales authority.",
       "to": "deleted",
-      "note": "Superseded: ct ruled this pending default in RULINGS.md RL-101 (28 October 2026), and ADMIN-001 states the outcome."
+      "note": "Superseded: ct ruled this pending default in ruling RL-101 (28 October 2026), and ADMIN-001 states the outcome."
     },
     {
       "file": "CONTRACT.md",
@@ -3911,9 +3925,9 @@
       "line": 706,
       "cell": "gap",
       "text": "Pending ct approval of adopted owner-only reroute and deny-split-until-explicit customer permission.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-103"
+        "SALES-007"
       ]
     },
     {
@@ -3968,9 +3982,10 @@
       "line": 710,
       "cell": "gap",
       "text": "No automatic rule approval or outbound rule send is granted.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-5"
+        "AUTO-002",
+        "BUY-002"
       ]
     },
     {
@@ -4145,9 +4160,10 @@
       "line": 729,
       "cell": "gap",
       "text": "The quoted 23 October ct ruling covers these draft-only controls;",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-5"
+        "AUTO-002",
+        "BUY-002"
       ]
     },
     {
@@ -4165,9 +4181,10 @@
       "line": 730,
       "cell": "gap",
       "text": "Adopted default awaits ct approval: owner-only private originals/inbox and attachments; separate explicit consent sends the entire selected original to the fixed OpenAI Responses destination and owner-selected exact model; signed consented SendGrid inbox, no automatic association/extraction/order/send; originals retained without an erase door.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-7"
+        "DOC-001",
+        "SEC-002"
       ]
     },
     {
@@ -4224,7 +4241,7 @@
       "cell": "gap",
       "text": "Adopted conservative commercial default pending ct: customer profiles, contacts, addresses, terms, representatives, receivables, financial exports, arbitrary typed-field content and field-bearing retained documents remain owner-only.",
       "to": "deleted",
-      "note": "Superseded: ct ruled this pending default in RULINGS.md RL-101 (28 October 2026), and ADMIN-001 states the outcome."
+      "note": "Superseded: ct ruled this pending default in ruling RL-101 (28 October 2026), and ADMIN-001 states the outcome."
     },
     {
       "file": "CONTRACT.md",
@@ -4282,7 +4299,7 @@
       "cell": "gap",
       "text": "Adopted conservative commercial default pending ct: customer profiles, contacts, addresses, terms, representatives, receivables, financial exports, arbitrary typed-field content and field-bearing retained documents remain owner-only.",
       "to": "deleted",
-      "note": "Superseded: ct ruled this pending default in RULINGS.md RL-101 (28 October 2026), and ADMIN-001 states the outcome."
+      "note": "Superseded: ct ruled this pending default in ruling RL-101 (28 October 2026), and ADMIN-001 states the outcome."
     },
     {
       "file": "CONTRACT.md",
@@ -4319,9 +4336,10 @@
       "line": 736,
       "cell": "gap",
       "text": "The 23 October ct ruling on owner-only originals, explicit per-original or batch OpenAI consent, revocation and no automatic association remains in force.",
-      "to": "rulings",
+      "to": "clause",
       "ids": [
-        "RL-7"
+        "DOC-001",
+        "SEC-002"
       ]
     },
     {
@@ -4330,7 +4348,7 @@
       "cell": "gap",
       "text": "Conservative default ADOPTED pending ct: current owner only; exact dependency preview and explicit audited confirmation; no automatic deletion; retain opaque stock and financial facts; cancel local sends and revoke access; refuse unsupported import, sales-file, EDI and channel custody, immutable personal audit or movement content, holds and unresolved remote work.",
       "to": "deleted",
-      "note": "Superseded: ct ruled this pending default in RULINGS.md RL-102 (28 October 2026), and DATA-002 states the outcome."
+      "note": "Superseded: ct ruled this pending default in ruling RL-102 (28 October 2026), and DATA-002 states the outcome."
     },
     {
       "file": "CONTRACT.md",
@@ -4358,7 +4376,7 @@
       "cell": "gap",
       "text": "Conservative default ADOPTED pending ct: current owner only; exact dependency preview and explicit audited confirmation; no automatic deletion; retain opaque stock and financial facts; cancel local sends and revoke access; refuse unsupported import, sales-file, EDI and channel custody, immutable personal audit or movement content, holds and unresolved remote work.",
       "to": "deleted",
-      "note": "Superseded: ct ruled this pending default in RULINGS.md RL-102 (28 October 2026), and DATA-002 states the outcome."
+      "note": "Superseded: ct ruled this pending default in ruling RL-102 (28 October 2026), and DATA-002 states the outcome."
     },
     {
       "file": "CONTRACT.md",

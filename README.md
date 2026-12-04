@@ -10,7 +10,7 @@ Pier is an MIT-licensed stock and wholesale-order app for small finished-goods w
 
 The public source repository is [just-every/run-pier](https://github.com/just-every/run-pier).
 
-Pier starts with no business records. On your computer Pier runs the same server and a lasting local database as online, and you sign in with a one-click local link. No remote identity, mail, model, supplier, accounting or carrier account is needed for local setup. The project is pinned to the published `@runeditrun/rer` 0.2.134 package.
+Pier starts with an empty inventory and no orders. On your computer Pier runs the same server and a lasting local database as online, and you sign in with a one-click local link. No remote identity, mail, model, supplier, accounting or carrier account is needed for local setup. The project is pinned to the published `@runeditrun/rer` 0.2.190 package.
 
 With Node already installed, use this one-line alternative to the two-step [run-pier.com/run](https://run-pier.com/run) start. It installs `rer`, gets Pier, installs everything, makes you the owner and prints a link that opens Pier signed in:
 
@@ -20,7 +20,7 @@ npx -y @runeditrun/rer dev just-every/run-pier
 
 No Node? `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-pier` brings its own Node and does the same.
 
-Already have a Git checkout, or working in Cloud or CI? Follow [Run Pier locally](RUN-LOCALLY.md) to bootstrap the pinned CLI in the checkout, supply the first owner and start the Worker. For a checkout already set up, run `rer dev` again to sign in. The Lobby is at `/` and the inventory workspace is at `/app`. Keep the local sign-in URL private. Stop the server with `rer dev --stop`.
+Already have a Git checkout, or working in Cloud or CI? Follow [Run Pier locally](RUN-LOCALLY.md) to bootstrap the pinned CLI in the checkout, supply the first owner and start the Worker. For a checkout already set up, run `rer dev` again to sign in. The inventory workspace is at `/app`. The Lobby at `/` gives way to the company’s wholesale page when the owner supplies first content. Keep the local sign-in URL private. Stop the server with `rer dev --stop`.
 
 The checkout pins Node 22.20.0 and pnpm 10.12.4. `rer build` builds the production Worker, `rer verify` runs the declared local verification command, `rer check` checks the checkout's declared operations and source selections, and `rer describe` reports command effects. The local verification wall and separate browser evidence are recorded in [ACCEPTANCE.md](ACCEPTANCE.md); they do not establish hosted operation, provider integrations or physical warehouse accuracy.
 
@@ -39,4 +39,4 @@ Read [the product contract](CONTRACT.md), [acceptance record](ACCEPTANCE.md), [o
 
 ## Adapt Pier to your business
 
-Follow [Adapt a Pier checkout](docs/adapting.md) for installed branding, customer document templates, catalogue categories and reviewed warehouse routing. [Kettle & Crumb](examples/kettle-and-crumb/README.md) works through those same controls for an Auckland wholesale bakery in a separate local checkout.
+Follow [Adapt a Pier checkout](docs/adapting.md) for setup answers, the first wholesale page, branding, customer document templates, catalogue categories and reviewed warehouse routing. See [Agent access](docs/agents.md) for the MCP door. [Kettle & Crumb](examples/kettle-and-crumb/README.md) works through those same controls for an Auckland wholesale bakery in a separate local checkout.

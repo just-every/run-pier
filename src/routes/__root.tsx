@@ -1,9 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
-import branding from '../branding.json' with { type: 'json' }
+import { brandName } from '../brand'
 import { pageStyle } from '../base/page-style'
 import { introCss, introGuardScript } from '../base/hydration/intro-guard'
-
-const brandName = (branding as { name?: string }).name?.trim() || 'Pier'
 
 // Hydration units (src/base/hydration/README.md): every page section and any
 // root chrome sits in a HydrationUnit. Never set shellComponent, wrapInSuspense

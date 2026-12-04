@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { ink } from '../base/theme-frame'
-import branding from '../branding.json'
+import { brandColor } from '../brand'
 import { usePier } from './api'
 import { RecoveryReview } from './recovery-review'
 import { Stock } from './stock'
@@ -20,15 +20,16 @@ import { Channels } from './channels'
 import { AISetup } from './item-agent'
 import { Rail, TopBar, tabs } from './shell'
 import { openingWarehouse } from './orders/model'
+import { WholesaleSettings, WholesaleStart } from './wholesale-profile'
 import './style'
 
 // The chosen warehouse is a per-browser convenience; the app works the same without it.
 // Nothing saved (null) opens on the warehouse that needs attention; '' is a saved choice of All.
 const savedWarehouse = () => { try { return localStorage.getItem('pier.warehouse') } catch { return null } }
 
-const appBrand = /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? {
-  '--app-accent': branding.primaryColor,
-  '--app-accent-text': ink(branding.primaryColor),
+const appBrand = /^#[0-9a-f]{6}$/i.test(brandColor) ? {
+  '--app-accent': brandColor,
+  '--app-accent-text': ink(brandColor),
 } as CSSProperties : undefined
 
 export function PierApp() {
@@ -50,6 +51,6 @@ export function PierApp() {
     {sessionError && <p className="error" role="alert">{sessionError} <a href="/signin?returnTo=%2Fapp">Sign in</a></p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     {recoverable && <section className="panel"><h2>Recover interrupted action</h2><RecoveryReview state={state} type={recoverable.type} payload={recoverable.payload} />{['channel.save','book.connect','ai.save', 'shipping.save'].includes(recoverable.type) ? <p>Connection credentials are kept only for this interrupted action in this tab.</p> : null}<button disabled={busy} onClick={() => recover()}>Retry this exact action</button><p className="muted">The recorded identity recovers an existing result when the action already committed.</p></section>}
-    {!state ? <p className="loading" role="status">{error ? 'Records have not loaded.' : 'Loading your stock records…'}</p> : state.customerScoped ? <Customers state={state} run={run} busy={busy} /> : <>{tab === 'settings' && <><TaxSettings state={state} run={run} busy={busy} /><TraceSettings state={state} run={run} busy={busy} itemId={documentId} /></>}{tab === 'stock' && <Stock state={state} run={run} busy={busy} history={history} warehouse={known} itemId={documentId} />}{tab === 'sales' && <Sales state={state} run={run} busy={busy} documentId={documentId} warehouse={known} orderWarehouse={picked ? known : ''} />}{tab === 'purchasing' && <Purchasing state={state} run={run} busy={busy} documentId={documentId} />}{tab === 'floor' && <Floor state={state} run={run} busy={busy} error={error} step={documentId} />}{tab === 'transfers' && <Transfers state={state} run={run} busy={busy} />}{tab === 'counts' && <Counts state={state} run={run} busy={busy} />}{tab === 'imports' && <Imports state={state} run={run} busy={busy} />}{tab === 'channels' && <Channels state={state} run={run} busy={busy} />}{tab === 'books' && <Books state={state} run={run} busy={busy} section={documentId} />}{tab === 'edi' && <Edi state={state} run={run} busy={busy} />}{tab === 'ai' && <AISetup state={state} run={run} busy={busy} />}{tab === 'reports' && <Reports state={state} run={run} busy={busy} refresh={refresh} />}{tab === 'activity' && <Activity key={historyItem} state={state} run={run} busy={busy} itemId={historyItem} documentId={documentId} refresh={refresh} />}</>}
+    {!state ? <p className="loading" role="status">{error ? 'Records have not loaded.' : 'Loading your stock records…'}</p> : state.customerScoped ? <Customers state={state} run={run} busy={busy} /> : <>{tab === 'settings' && <><WholesaleSettings state={state} run={run} busy={busy} /><TaxSettings state={state} run={run} busy={busy} /><TraceSettings state={state} run={run} busy={busy} itemId={documentId} /></>}{tab === 'stock' && <Stock state={state} run={run} busy={busy} history={history} warehouse={known} itemId={documentId} />}{tab === 'sales' && <>{!documentId && <WholesaleStart state={state} />}<Sales state={state} run={run} busy={busy} documentId={documentId} warehouse={known} orderWarehouse={picked ? known : ''} /></>}{tab === 'purchasing' && <Purchasing state={state} run={run} busy={busy} documentId={documentId} />}{tab === 'floor' && <Floor state={state} run={run} busy={busy} error={error} step={documentId} />}{tab === 'transfers' && <Transfers state={state} run={run} busy={busy} />}{tab === 'counts' && <Counts state={state} run={run} busy={busy} />}{tab === 'imports' && <Imports state={state} run={run} busy={busy} />}{tab === 'channels' && <Channels state={state} run={run} busy={busy} />}{tab === 'books' && <Books state={state} run={run} busy={busy} section={documentId} />}{tab === 'edi' && <Edi state={state} run={run} busy={busy} />}{tab === 'ai' && <AISetup state={state} run={run} busy={busy} />}{tab === 'reports' && <Reports state={state} run={run} busy={busy} refresh={refresh} />}{tab === 'activity' && <Activity key={historyItem} state={state} run={run} busy={busy} itemId={historyItem} documentId={documentId} refresh={refresh} />}</>}
   </main></div></div>
 }

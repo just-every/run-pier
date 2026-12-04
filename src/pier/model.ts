@@ -138,6 +138,7 @@ export const collections = [
   "ediDocuments",
   "ediLabelEvents",
   "businessProfile",
+  "wholesaleProfiles",
   "operationalExceptionPolicies",
   "operationalExceptions",
   "slowStockPolicies",

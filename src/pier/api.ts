@@ -19,6 +19,7 @@ import { providerOperation } from './provider-audit';
 import { bulkInputDigest } from './item-agent/bulk';
 import { liveQuestion } from './item-agent/questions';
 import { auditEvent, auditRows, refusedScan } from './audit';
+import { changeWholesaleProfile, saveWholesaleProfile } from './wholesale-profile';
 import { admitScopedCommand, allowedLocations, customerScoped, denyCustomerScope, physicalState, scoped } from './permissions';
 import { admitPhysicalEffects } from './physical-admission';
 import { admitRead, roleState, physicalResult, operationalState, commandProjection } from './role-reads';
@@ -247,6 +248,7 @@ export async function execute(
     if (backgroundPolicy && type === "automation.tick") result = { id: commandId, version: 1, draftIds: backgroundPolicy.collection === "purchaseOrders" ? [purchaseSend(c, "po.sendApproved", { poId: backgroundPolicy.id, version: s.purchaseOrders.find(po => po.id === backgroundPolicy.id)!.version })!.id] : backgroundPolicy.collection === "replenishmentPolicies" ? draftReplenishment(c, { policyId: backgroundPolicy.id, autoOnly: true }).map((po: any) => po.id) : [] };
     for (const handle of [
       trade,
+      changeWholesaleProfile,
       customFieldCommands,
       purchaseApproval,
       purchaseChanges,
@@ -327,7 +329,7 @@ export async function execute(
     }
     // Retaining and reviewing untrusted evidence never triggers unrelated plans.
     const reviewingHistory = type.startsWith('import.') && !!result.moveIn?.historyPeriod;
-    if (!publicationOnly && !reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
+    if (!publicationOnly && !reviewingHistory && type !== saveWholesaleProfile && type !== 'proposal.prepare' && !type.startsWith('webhook.') && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.') && !type.startsWith('trade.') && !['itemAgent.bulkPreview', 'itemAgent.bulkEdit'].includes(type) && !['replenishment.compare', 'replenishment.review'].includes(type) && !type.startsWith('report.') && !type.startsWith('workflow.') && !type.startsWith('privacy.') && (!type.startsWith('document.') || type === 'document.approve')) {
     // Immediate planning stays within the signing buyer's own approved policies.
     for (const policy of c.s.replenishmentPolicies.filter(p => p.autoDraft && p.approvedBy === actor.id && ['owner','buyer'].includes(actor.role))) {
       if (!backgroundPolicy && type !== 'po.delete' && !type.startsWith('itemAgent.') && !type.startsWith('ai.')) draftReplenishment(c, { policyId: policy.id, autoOnly: true });
@@ -337,7 +339,7 @@ export async function execute(
     refreshSlowStock(c, backgroundPolicy?.collection === "slowStockPolicies");
     markChannelPending(c, before);
     }
-    if (!publicationOnly && !reviewingHistory && type !== 'proposal.prepare' && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.')) {
+    if (!publicationOnly && !reviewingHistory && type !== saveWholesaleProfile && type !== 'proposal.prepare' && !type.startsWith('substitute.') && !type.startsWith('po.shortShip.')) {
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }
@@ -783,7 +785,7 @@ export async function pierResponse(
       const publishesOpening = !outcome.result.moveIn.historyOnly && ['import.commit', 'import.undo'].includes(type);
       if (!publishesOpening) return reply(outcome);
     }
-    if (outcome && (type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('po.shortShip.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
+    if (outcome && (type === saveWholesaleProfile || type === 'proposal.prepare' || type.startsWith('substitute.') || type.startsWith('po.shortShip.') || type.startsWith('trade.') || ['replenishment.compare', 'replenishment.review'].includes(type) || type.startsWith('document.') || type.startsWith('privacy.') || type.startsWith('workflow.') || type.startsWith('report.'))) return reply(outcome);
     if (outcome && ['shipping.freight.pack', 'shipping.freight.discardDraft', 'shipping.freight.save'].includes(type)) return reply(outcome);
     if(outcome && ['quote.send','order.confirm','print.send'].includes(type)) await deliverDocument(env,actor,outcome.result.id);
     if (outcome && type === 'print.send' && outcome.result.kind === 'purchase-order') await deliverCorrespondence(env, new Date().toISOString(), outcome.result.id, actor);

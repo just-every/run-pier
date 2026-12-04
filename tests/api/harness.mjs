@@ -19,6 +19,7 @@ export async function installation(edge = {}) {
     target: "es2022",
     external: ["node:*", "cloudflare:*"],
     loader: { ".css": "text", ".svg": "text" },
+    define: { PIER_TEST_FIRST_RUN: JSON.stringify(edge.firstRun ?? null) },
   });
   let origin = edge.production ? "https://localhost" : "http://localhost";
   const setup = randomBytes(32).toString("hex"),
@@ -86,6 +87,7 @@ export async function installation(edge = {}) {
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
+    await edge.beforeBootstrap?.(request);
     const boot = await request("/auth/bootstrap", {
       method: "POST",
       body: { token: setup, displayName: "Owner" },

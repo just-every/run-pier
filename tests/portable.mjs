@@ -1,6 +1,7 @@
 import { authenticatorCode } from './api/strong-auth-fixture.mjs';
 import { shortShipScenario } from './api/purchase-short-ship-fixture.mjs';
 import { inboundNotice } from './api/inbound-asn-fixture.mjs';
+import { checkWholesaleSetup } from './api/wholesale-profile-fixture.mjs';
 // Full public-command portability proof. Runs sequential fresh installations;
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
@@ -195,18 +196,40 @@ const settleTrade = async runtime => {
 };
 let running;
 try {
+  await checkWholesaleSetup();
   const source = await copy("source"),
     destination = await copy("destination"),
     p = await port();
-  await command(source, [
-    "setup",
-    "--owner-email",
-    "owner@example.test",
-    "--port",
-    String(p),
-    "--non-interactive",
-  ]);
+  const answersFile = join(parent, "company-answers.json");
+  await writeFile(answersFile, JSON.stringify({
+    company: {
+      name: "Portable wholesale company",
+      email: "trade@example.test",
+      address: "91 Private Fixture Lane",
+      offers: [{ name: "Cartons" }],
+    },
+  }), { mode: 0o600 });
+  const setupCompany = ["setup", "--answers", answersFile, "--owner-email", "owner@example.test", "--port", String(p), "--non-interactive"];
+  await command(source, setupCompany);
   running = await start(source, p);
+  const page = await running.request("/", "GET", undefined, "");
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /href="mailto:trade@example\.test"/);
+  for (const path of ["/src/first-run.json", "/src/branding.json", "/src/branding.json?import"]) {
+    const sourceFile = await running.request(path, "GET", undefined, "");
+    assert.ok([403, 404].includes(sourceFile.status), `Signed-out visitors cannot fetch ${path}`);
+  }
+  const [profile] = (await (await running.request("/api/pier/state")).json()).wholesaleProfiles;
+  const editedProfile = await running.cmd("wholesaleProfile.save", { version: profile.version, name: profile.name, about: "Reviewed wholesale introduction", published: false });
+  await running.close();
+  const companyFiles = ["src/branding.json", "src/first-run.json"];
+  const firstSetupFiles = await Promise.all(companyFiles.map(path => readFile(join(source, path), "utf8")));
+  await command(source, setupCompany);
+  assert.deepEqual(await Promise.all(companyFiles.map(path => readFile(join(source, path), "utf8"))), firstSetupFiles);
+  running = await start(source, p);
+  const repeatedCompany = await (await running.request("/api/pier/state")).json();
+  assert.deepEqual(repeatedCompany.wholesaleProfiles, [editedProfile]);
+  assert.equal(repeatedCompany.auditEvents.filter(event => event.type === "wholesaleProfile.initialize").length, 1);
   const item = await running.cmd("item.save", {
       sku: "PORTABLE",
       name: "Portable item",
@@ -588,6 +611,8 @@ try {
     'archive restores the exact saved report data with links on the exporting installation',
   );
   const after = await (await running.request("/api/pier/export")).json();
+  assert.deepEqual(after.wholesaleProfiles, [editedProfile]);
+  assert.equal((await running.request("/", "GET", undefined, "")).headers.get("x-rer-document"), "lobby");
   const restoredInvoice = after.invoices.find(invoice => invoice.shipmentId === invoiceShipments[0].id);
   const restoredInvoiceReview = after.invoiceShipmentReviews.find(review => review.shipmentId === invoiceShipments[1].id);
   assert.deepEqual(restoredInvoice, before.invoices.find(invoice => invoice.shipmentId === invoiceShipments[0].id));

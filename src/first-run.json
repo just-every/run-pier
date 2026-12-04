@@ -1,0 +1,13 @@
+{
+  "opens": "wholesale enquiries at / and the staff workbench at /app",
+  "takes": {
+    "about": {
+      "label": "public wholesale introduction",
+      "optional": true
+    },
+    "offers": {
+      "label": "public wholesale offering names",
+      "optional": true
+    }
+  }
+}

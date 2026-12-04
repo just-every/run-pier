@@ -119,7 +119,7 @@
         {
           "slug": "agent-access",
           "label": "Agent access",
-          "file": "docs/agent-access.md",
+          "file": "docs/agents.md",
           "summary": "Let your company's own agent read stock and ask Pier's live questions for one person, under company policy and Pause."
         },
         {
