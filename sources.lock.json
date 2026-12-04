@@ -367,7 +367,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "5f98d3b601532b3cd1cf9b7d2f790509a2e972a80c0d113af098c758312fe00a",
+      "sha256": "e68f096d3fc47e9359b1bce0969d024069c13561f1f3a719db3e0aef5fa94b21",
       "executable": false
     },
     "docs/activity.md": {
@@ -1235,7 +1235,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "c8ff400884abaff041fe690fb72b460566fd354848b1b611e378a964fc68239f",
+      "sha256": "291621c0f95e455e1e4fac2320d9078fa5b23de0735dc863530c3f00b6ddd37f",
       "executable": false
     },
     "src/base/contract-docs.mjs": {
