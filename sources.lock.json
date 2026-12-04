@@ -331,7 +331,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "9546ef8eed7808830b3b47a42ac515d12d96d60b169856c26fd33e1580656ccf",
+      "sha256": "03d2f4cd95916ca96bc5ba1c16024229f32e2ddd68dafe0761f8d528f7d532f4",
       "executable": false
     },
     "API.md": {
@@ -1235,7 +1235,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "8d3c12e824c453123c2df73aff5a486afa13ea965c8d5958dd892d9fd0b3a71b",
+      "sha256": "c8ff400884abaff041fe690fb72b460566fd354848b1b611e378a964fc68239f",
       "executable": false
     },
     "src/base/contract-docs.mjs": {
