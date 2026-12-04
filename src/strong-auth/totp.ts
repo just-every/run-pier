@@ -1,6 +1,6 @@
+import { openInstallationValue, sealInstallationValue } from '@runeditrun/rer/installation-seals';
 import type { Bindings } from '../auth.server';
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const encoder = new TextEncoder();
 export function newSecret() {
   const bytes = crypto.getRandomValues(new Uint8Array(20));
   let bits = 0, value = 0, result = '';
@@ -27,19 +27,9 @@ export async function matchingStep(secret: string, code: string, now: number) {
   }
   return null;
 }
-async function encryptionKey(env: Bindings) {
-  if (!env.INSTALLATION_KEY) throw new Error('Installation encryption key is required');
-  const material = await crypto.subtle.digest('SHA-256', encoder.encode('pier-native-factor:' + env.INSTALLATION_KEY));
-  return crypto.subtle.importKey('raw', material, 'AES-GCM', false, ['encrypt', 'decrypt']);
+export function seal(env: Bindings, id: string, secret: string) {
+  return sealInstallationValue(env, 'pier-native-factor', id, secret);
 }
-const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-const bytes = (text: string) => Uint8Array.from(atob(text), value => value.charCodeAt(0));
-export async function seal(env: Bindings, id: string, secret: string) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(id) }, await encryptionKey(env), encoder.encode(secret));
-  return base64(iv) + '.' + base64(new Uint8Array(encrypted));
-}
-export async function open(env: Bindings, id: string, sealed: string) {
-  const [iv, ciphertext] = sealed.split('.');
-  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv), additionalData: encoder.encode(id) }, await encryptionKey(env), bytes(ciphertext)));
+export function open(env: Bindings, id: string, sealed: string) {
+  return openInstallationValue(env, 'pier-native-factor', id, sealed);
 }

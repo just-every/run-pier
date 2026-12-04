@@ -367,7 +367,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "e68f096d3fc47e9359b1bce0969d024069c13561f1f3a719db3e0aef5fa94b21",
+      "sha256": "19c8d24804ce1f7ea69fa94071df01befec2e02968c07ba1685b3b1a731e5dec",
       "executable": false
     },
     "docs/activity.md": {
@@ -4691,7 +4691,7 @@
       "executable": false
     },
     "src/strong-auth/totp.ts": {
-      "sha256": "dd276dcec4be96e629cdfbb20a6291e56d5734b5a4ed7eb53ef8b2251562840b",
+      "sha256": "ceb2cd56d5a6da223949f7115feb47f518c8017510cd64eda1d9d759c879e0d2",
       "executable": false
     },
     "src/ui/activity.tsx": {

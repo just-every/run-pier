@@ -6,6 +6,7 @@
     "nodejs_compat",
     "global_fetch_strictly_public"
   ],
+  "installationSeals": [{"table":"pier_strong_factors","id":"operator_id","column":"secret","domain":"pier-native-factor"}],
   "d1": [
     {
       "binding": "DB"
