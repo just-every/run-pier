@@ -7,7 +7,7 @@ Start Pier from nothing with one line, `npx -y @runeditrun/rer dev just-every/ru
 Use Node 22.20.0 and pnpm 10.12.4. From the existing checkout, bootstrap the published CLI pinned in `package.json`. This installs the checkout's frozen dependencies without cloning a second copy.
 
 ```sh
-npx -y @runeditrun/rer@0.2.190 install
+npx -y @runeditrun/rer@0.2.191 install
 export PATH="$PWD/node_modules/.bin:$PATH"
 rer setup --owner-email owner@example.test --non-interactive
 rer dev --detach

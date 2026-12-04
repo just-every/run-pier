@@ -1,7 +1,7 @@
 {
   "version": "0.1.6",
   "previousVersion": "0.1.5",
-  "publicReleaseNotes": "Pins rer 0.2.190, initializes an optional company wholesale page from setup answers, refreshes the read-only agent door, and inherits Base’s agent instructions. No new database migrations.",
+  "publicReleaseNotes": "Pins rer 0.2.191, initializes an optional company wholesale page from setup answers, refreshes the read-only agent door, and inherits Base’s agent instructions. Adds the deployment-bound owner-mail check to rer smoke. No new database migrations.",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Preserve company changes in src/branding.json and src/first-run.json when merging v0.1.6. Rehearse on a restored archive and check the wholesale page and agent access before deploying."

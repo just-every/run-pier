@@ -28,6 +28,8 @@ rer deploy --environment production --env-file ~/pier-deploy.env
 
 The dry run builds Pier and checks the target settings without Cloudflare credentials or requests. The real deploy creates the Worker and its database, prints its address and claims the owner. With mail off, run `rer signin --environment production --env-file ~/pier-deploy.env` from the deploying checkout. Open the private one-time link and press **Confirm**. With mail enabled, open the app, choose **Sign in**, enter your owner address and follow the link in your inbox. Finish setup at `/setup`.
 
+After an authorized deployment, run `rer smoke --environment production --company-name NAME --env-file ~/pier-deploy.env` from the deploying checkout. Its owner-mail check uses the recorded deployment identity and the configured sender. `MAIL_PROVIDER=none` reports a visible skip. A production mail proof needs the verified owner mailbox, a supported sender, and its acceptance receipt.
+
 ## Make the hosted owner your real address
 
 The hosted owner is `OWNER_EMAIL` from the file above. Without it, a new Worker takes the local setup owner, which on your computer is a placeholder address ending in `.test` that cannot receive mail. If that already happened, set the right address and deploy again (`rer deploy --environment production --env-file ~/pier-deploy.env`), or get a one-time owner link without mail with `rer signin --environment production --env-file ~/pier-deploy.env` and correct the email in Pier's settings.

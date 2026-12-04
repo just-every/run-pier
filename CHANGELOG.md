@@ -2,7 +2,8 @@
 
 ## 0.1.6 — 2026-12-04
 
-- Pins rer 0.2.190 and refreshes the Base agent door. A company’s agent can list the two read-only tools and use them to inspect stock and ask live operating questions under its sponsor’s current grants.
+- Pins rer 0.2.191 and refreshes the Base agent door. A company’s agent can list the two read-only tools and use them to inspect stock and ask live operating questions under its sponsor’s current grants.
+- `rer smoke` checks owner mail through Pier’s ordinary sender. Explicitly disabled mail is shown as skipped.
 - Setup answers can name the workbench and open a wholesale page with an introduction, offerings and public contacts. Owners can edit or unpublish the page in Settings.
 - Inherits Base’s setup, adaptation, deployment and update instructions. No new database migrations.
 
