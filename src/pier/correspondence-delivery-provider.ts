@@ -1,4 +1,3 @@
-// @ts-expect-error Base's mail runtime does not publish TypeScript declarations.
 import { createMailSender } from "../modules/mail/index.mjs";
 // @ts-expect-error Share the exact validation used by Base's provider facade.
 import { validateMessage } from "../modules/mail/src/core/validation.mjs";
@@ -15,18 +14,19 @@ export function businessMail(env: Bindings): BusinessMailSender | null {
   // Managed installations use only their provisioned relay.
   if (env.RER_DEMO === "1") return null;
   if ((env.RER_OWNER_CLAIM_ISSUER || env.RER_MANAGEMENT_ORIGIN || env.RER_INSTALLATION_ID) && env.MAIL_PROVIDER !== "rer") return null;
-  if (!env.MAIL_FROM || !["rer", "resend", "sendgrid", "cloudflare"].includes(env.MAIL_PROVIDER ?? "")) return null;
+  const provider = env.MAIL_PROVIDER;
+  if (!env.MAIL_FROM || (provider !== "rer" && provider !== "resend" && provider !== "sendgrid" && provider !== "cloudflare")) return null;
   try {
     const sender: BusinessMailSender = createMailSender({
-      provider: env.MAIL_PROVIDER,
+      provider,
       mode: "production",
       apiKey: env.MAIL_API_KEY,
-      ...(env.MAIL_PROVIDER === "rer" ? { relayUrl: env.MAIL_RELAY_URL } : {}),
-      ...(env.MAIL_PROVIDER === "cloudflare" ? { accountId: env.MAIL_ACCOUNT_ID } : {}),
+      ...(provider === "rer" ? { relayUrl: env.MAIL_RELAY_URL } : {}),
+      ...(provider === "cloudflare" ? { accountId: env.MAIL_ACCOUNT_ID } : {}),
     });
     // A malformed sender is configuration failure, before any network request.
     validateMessage({ deliveryId: "configuration-check", from: env.MAIL_FROM,
-      to: [env.MAIL_FROM], subject: "Configuration", text: "Configuration" }, env.MAIL_PROVIDER);
+      to: [env.MAIL_FROM], subject: "Configuration", text: "Configuration" }, provider);
     return sender;
   } catch { return null; }
 }

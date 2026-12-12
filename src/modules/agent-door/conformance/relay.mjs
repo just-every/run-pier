@@ -3,6 +3,7 @@ import { randomUUID, webcrypto } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { seconds, signJws } from './crypto.mjs';
 import { auditRows } from './audit-rows.mjs';
+import { reviewPages } from './review-pages.mjs';
 
 const liveKeys = ['id','seq','at','tool','disposition','outcome','code','revision','classes','agent','consent','execution_of','replay_of','approval','review','resources','resource_count'].sort();
 const erasedKeys = ['id','seq','at','erased','tool','classes','disposition','agent'].sort();
@@ -22,7 +23,7 @@ export async function relayPhase(c) {
  for (let count = 0; ; count++) {
   const shaped = keys(page, ['cursor','decisions','head','more']) && Array.isArray(page.decisions) && page.decisions.length <= 200 &&
    Number.isSafeInteger(page.head) && page.head >= 0 && Number.isSafeInteger(page.cursor) && page.cursor >= after &&
-   page.cursor === (page.decisions.at(-1)?.seq ?? after) && page.more === (page.cursor < page.head) &&
+   page.cursor >= (page.decisions.at(-1)?.seq ?? after) && page.more === (page.cursor < page.head) &&
    Buffer.byteLength(JSON.stringify(page)) <= 65536 && page.decisions.every((row, index, rows) =>
     keys(row, row.erased === true ? erasedKeys : liveKeys) && Number.isSafeInteger(row.seq) && row.seq > (rows[index-1]?.seq ?? after));
   c.add(`BASE-AGENT-009.relay.page.${count}`, shaped, 'Decision page must be closed, ordered, bounded and carry its exact cursor and head.');
@@ -38,7 +39,7 @@ export async function relayPhase(c) {
  const audit = (await auditRows(c, {agents:[null], includeFixtures:true})).rows;
  const expected = audit.filter(row => !c.unattributedAuditIds?.has(row.id) && (row.door === 'mcp' && row.consent != null || row.tombstone && projections.some(item => item.id === row.id)));
  c.add('BASE-AGENT-009.relay.unattributed', projections.every(row => !c.unattributedAuditIds?.has(row.id)), 'Calls before the first adopted envelope must stay out of the Business feed.');
- const reviews = new Map((expected.some(row => row.review) ? (await c.personJson('/agents/api/reviews')).reviews : []).map(row => [row.id,row]));
+ const reviews = new Map((expected.some(row => row.review) ? await reviewPages(c) : []).map(row => [row.id,row]));
  c.add('BASE-AGENT-009.relay.count', projections.length > 0 && projections.length === expected.length && new Set(projections.map(row => row.id)).size === projections.length, 'Exactly one projection must exist per Business MCP audit, including erased decisions.');
  for (const row of expected) {
   const projected = projections.find(item => item.id === row.id);

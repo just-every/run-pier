@@ -3,6 +3,7 @@ on:
   # Branch pushes cover commits before a pull request is opened.
   push:
     branches: ['**']
+    tags: ['v*']
   workflow_dispatch:
 concurrency:
   group: verify-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}

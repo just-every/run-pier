@@ -47,7 +47,7 @@ export function inactiveRecord(kind, record) {
 }
 export default {
   includeTables: ['oa_operators', 'oa_bootstrap', 'oa_invitation_cancellations', 'oa_auth_settings', 'oa_auth_audit', 'oa_domain_rules', 'oa_logout_events'],
-  excludeTables: ['rer_dependency_keys', 'rer_dependency_pending', 'rer_dependency_codes', 'pier_strong_factors', 'pier_strong_proofs', 'pier_strong_attempts', 'pier_guard', 'pier_channel_secrets', 'pier_channel_locks', 'pier_book_locks'],
+  excludeTables: ['agent_door_installer_grants', 'oa_owner_mailboxes', 'oa_local_mail_authority', 'rer_dependency_keys', 'rer_dependency_pending', 'rer_dependency_codes', 'pier_strong_factors', 'pier_strong_proofs', 'pier_strong_attempts', 'pier_guard', 'pier_channel_secrets', 'pier_channel_locks', 'pier_book_locks'],
   product: 'inventory-pier', replaceableTables: ['pier_meta', 'pier_strong_policy'],
   requiredConfiguration: ['OWNER_EMAIL', 'INSTALLATION_KEY', 'SESSION_SECRET', 'SETUP_TOKEN', 'AUTH_ORIGIN', 'MAIL_PROVIDER', 'MAIL_FROM'],
   exportRow(table, row) {
