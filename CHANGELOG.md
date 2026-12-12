@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.6 — 2026-12-12
+
+Business can verify the active Pier owner after setup and retire one agent access token without interrupting other sessions. This release uses rer 0.2.241.
+
+- Review stock aging, warehouse valuations, bin labels, cycle count discrepancies and lot-tracked pallet receipts.
+- Review supplier short shipments, credit holds, shipment invoices, tax estimates, freight handoffs and external EDI transmissions.
+- Limit sales representatives to named customers, review stock webhooks and bring in Cin7, inFlow and Zoho data. Restored webhook deliveries stay paused.
+
+Apply migrations 0029–0032 in order for local mailbox proof, installer grant storage and token denials. Keep the existing 0026 migration unchanged.
+
+Back up before upgrading. Installer grant issuance remains closed. Restore with the exporting version and an archive containing all active denials. A newer journal alone cannot restore missing denials. Keep Business bearer access closed through the last missing expiry, including during rollback.
+
 ## 0.1.5 — 2026-12-02
 
 rer 0.2.177: setup finishes inside an agent sandbox that refuses ps
