@@ -1057,7 +1057,7 @@
         "src/modules/agent-door/conformance/webhooks.mjs": "0ab018eacc5568b8f4e9c6302ed1ca28c01221cad943723136ff96544bf2a7ee",
         "src/modules/agent-door/continuation-audit.ts": "ca2a853aaa666ab175dd2bf17a4d6c0ade27483969498054bf4a3640b07b4f64",
         "src/modules/agent-door/counting.ts": "d307ee73ec5f4f243fcf6801715847743df626d45cd3694ad9ea24644be98c67",
-        "src/modules/agent-door/credentials.ts": "3ba1d15f58c9ccbe69825a24abd1bfb82efffb299e0204109b4f8a1c68066500",
+        "src/modules/agent-door/credentials.ts": "f787587e2b4a7392c13966cade4a4fa635d919eec36435d038d42e2a5c0bb6a7",
         "src/modules/agent-door/erasure.ts": "36c7dce2bf06a5cd2da7d4deaf57064861cae59d3336f892f046cda5f967b172",
         "src/modules/agent-door/errors.ts": "eddb4f4e05a028fb91ecf33cec78568424bf2bb329c6ca3c9b45abbcc84a56fd",
         "src/modules/agent-door/events.ts": "9446b72f3f452647bfc3dd1600dce940c971e5400dc220d76ef89cc4007df24a",
@@ -1067,7 +1067,7 @@
         "src/modules/agent-door/json-schema.ts": "65870e0cf79242318ec88ccb791d58062c1c7b417eb2cedabbfe26d8295755c9",
         "src/modules/agent-door/native-proof.ts": "fcc9beacaf4afaeb629fb6a06d22b2f0f534d6cf6b37e0cc9f198dd51f24d57e",
         "src/modules/agent-door/operation.ts": "e185e528be9ae8aad51d395175eb9d446b8d405bedc6b4bd562cd8361b2c22d9",
-        "src/modules/agent-door/operator-people.ts": "9878f26eebeca27cb7f4e10040ee48d307167e018f68f83ed5119e7b0c1e1517",
+        "src/modules/agent-door/operator-people.ts": "c07a80ef6acac4c105d8672af5cce121642b0a1e3532e72eeaf54066db7a9aae",
         "src/modules/agent-door/page-style.ts": "7cb531ab768ff8f216cf72b606c1af560f22b2eae5a1144d8dfdef27e88fbdd1",
         "src/modules/agent-door/page-words.ts": "7380c31be6f4a959c339733ba9b453617b46a7f08429002cb4bece487bf19c81",
         "src/modules/agent-door/pages.ts": "2ff64334277609218a664bfaede012428fecbc1366c72215afa62de3373e5503",
@@ -1300,21 +1300,7 @@
         "modules/agent-door/transport.ts",
         "modules/agent-door/types.ts",
         "modules/agent-door/wire.ts"
-      ],
-      "adapted": {
-        "src/modules/agent-door/credentials.ts": "c2efb501cbc148c2aee4d5e1107ebdba81469006",
-        "src/modules/agent-door/operator-people.ts": "c2efb501cbc148c2aee4d5e1107ebdba81469006"
-      },
-      "acknowledged": {
-        "src/modules/agent-door/credentials.ts": {
-          "sha256": "f787587e2b4a7392c13966cade4a4fa635d919eec36435d038d42e2a5c0bb6a7",
-          "mode": "100644"
-        },
-        "src/modules/agent-door/operator-people.ts": {
-          "sha256": "c07a80ef6acac4c105d8672af5cce121642b0a1e3532e72eeaf54066db7a9aae",
-          "mode": "100644"
-        }
-      }
+      ]
     },
     {
       "path": "src/modules/ai",
