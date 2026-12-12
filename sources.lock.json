@@ -339,7 +339,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "eecc694905d624588cf8f780ec1c06d51561e7d0e8df81a2e457a25c22e562c5",
+      "sha256": "fb5abf160b18d7e0991fd3246a0d06cf2cb0b7f66bccf73354de1c565893850b",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -731,7 +731,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "f3bd2a49240556b563ba5d44beca9db21075fbfcb4b4bde5d9fd6cd9280c7b90",
+      "sha256": "edb8a3eb5de19724c7909d2bcd218f36beb76cb21509a99023b43f9f37cdf650",
       "executable": false
     },
     "package.json": {

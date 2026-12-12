@@ -223,6 +223,62 @@
       ]
     },
     {
+      "path": "migrations/core/0029_owner_mailboxes.sql",
+      "originPath": "default-seed/migrations/core/0046_owner_mailboxes.sql",
+      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "files": {
+        "migrations/core/0029_owner_mailboxes.sql": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9"
+      },
+      "modes": {
+        "migrations/core/0029_owner_mailboxes.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0046_owner_mailboxes.sql"
+      ]
+    },
+    {
+      "path": "migrations/core/0030_local_mail_authority.sql",
+      "originPath": "default-seed/migrations/core/0047_local_mail_authority.sql",
+      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "files": {
+        "migrations/core/0030_local_mail_authority.sql": "06c952e8b55cfed24e12ed1bb8f6652e5544dec0c4bc2175ddaa87a94dc68f8f"
+      },
+      "modes": {
+        "migrations/core/0030_local_mail_authority.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0047_local_mail_authority.sql"
+      ]
+    },
+    {
+      "path": "migrations/core/0031_agent_installer_grants.sql",
+      "originPath": "default-seed/migrations/core/0048_agent_installer_grants.sql",
+      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "files": {
+        "migrations/core/0031_agent_installer_grants.sql": "9fe617e3df02d7d9ac895376e509b206449c9ce0661529f2825b38c086c0a8a6"
+      },
+      "modes": {
+        "migrations/core/0031_agent_installer_grants.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0048_agent_installer_grants.sql"
+      ]
+    },
+    {
+      "path": "migrations/core/0032_agent_access_revocations.sql",
+      "originPath": "default-seed/migrations/core/0049_agent_access_revocations.sql",
+      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "files": {
+        "migrations/core/0032_agent_access_revocations.sql": "7f2df3cef0a5fe965b88a53c9a89787152f42ae1895d057062c9ef5b939674fe"
+      },
+      "modes": {
+        "migrations/core/0032_agent_access_revocations.sql": "100644"
+      },
+      "originFiles": [
+        "default-seed/migrations/core/0049_agent_access_revocations.sql"
+      ]
+    },
+    {
       "path": "scripts/delivery/base/artifact.mjs",
       "originPath": "modules/delivery-producer/artifact.mjs",
       "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
@@ -918,6 +974,34 @@
       "modes": {
         "src/mail.server.d.mts": "100644"
       }
+    },
+    {
+      "path": "src/modules/agent-access-revocation/index.ts",
+      "originPath": "modules/agent-access-revocation/index.ts",
+      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "files": {
+        "src/modules/agent-access-revocation/index.ts": "ff2fface8cc7ad228bae2e0f6bb0887f664fb9f54ff99ddf7b1ae29ea4f4def0"
+      },
+      "modes": {
+        "src/modules/agent-access-revocation/index.ts": "100644"
+      },
+      "originFiles": [
+        "modules/agent-access-revocation/index.ts"
+      ]
+    },
+    {
+      "path": "src/modules/agent-access-revocation/schema.sql",
+      "originPath": "modules/agent-access-revocation/schema.sql",
+      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "files": {
+        "src/modules/agent-access-revocation/schema.sql": "7f2df3cef0a5fe965b88a53c9a89787152f42ae1895d057062c9ef5b939674fe"
+      },
+      "modes": {
+        "src/modules/agent-access-revocation/schema.sql": "100644"
+      },
+      "originFiles": [
+        "modules/agent-access-revocation/schema.sql"
+      ]
     },
     {
       "path": "src/modules/agent-door",
@@ -2575,41 +2659,9 @@
       "modes": {
         "tests/typecheck-checks.mjs": "100644"
       }
-    },
-    {
-      "path": "src/modules/agent-access-revocation/schema.sql",
-      "originPath": "modules/agent-access-revocation/schema.sql",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
-      "files": {
-        "src/modules/agent-access-revocation/schema.sql": "7f2df3cef0a5fe965b88a53c9a89787152f42ae1895d057062c9ef5b939674fe"
-      },
-      "modes": {
-        "src/modules/agent-access-revocation/schema.sql": "100644"
-      },
-      "originFiles": [
-        "modules/agent-access-revocation/schema.sql"
-      ]
-    },
-    {
-      "path": "src/modules/agent-access-revocation/index.ts",
-      "originPath": "modules/agent-access-revocation/index.ts",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
-      "files": {
-        "src/modules/agent-access-revocation/index.ts": "ff2fface8cc7ad228bae2e0f6bb0887f664fb9f54ff99ddf7b1ae29ea4f4def0"
-      },
-      "modes": {
-        "src/modules/agent-access-revocation/index.ts": "100644"
-      },
-      "originFiles": [
-        "modules/agent-access-revocation/index.ts"
-      ]
     }
   ],
   "ignore": [
-    "migrations/core/0026_agent_door.sql",
-    "migrations/core/0029_owner_mailboxes.sql",
-    "migrations/core/0030_local_mail_authority.sql",
-    "migrations/core/0031_agent_installer_grants.sql",
-    "migrations/core/0032_agent_access_revocations.sql"
+    "migrations/core/0026_agent_door.sql"
   ]
 }
