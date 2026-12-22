@@ -7,10 +7,12 @@ import {
   fail,
   requireRole,
   row,
+  SCALE,
   type Context,
   type Row,
 } from "./model";
-import { money } from "./money";
+import { companyCurrency } from "./business";
+import { amount, money, toCents } from "./money";
 
 function date(value: unknown, name: string): string | null {
   if (value === undefined || value === null) return null;
@@ -24,6 +26,15 @@ function date(value: unknown, name: string): string | null {
   return value as string;
 }
 
+/** US dollars, or the currency the company sells in with its USD value now. Records without one are in USD. */
+export function salesCurrency(c: Context, asked: string | undefined, what: string) {
+  const own = companyCurrency(c.s);
+  if (asked === undefined || asked === "USD") return { currency: "USD", usdRate: "1" };
+  if (asked !== own.currency)
+    fail("CURRENCY", `${what} use ${own.currency === "USD" ? "USD" : `USD or ${own.currency}`}. An owner names the company's currency in Your business.`);
+  return own;
+}
+
 export function pricing(c: Context, type: string, p: any): Row | undefined {
   if (type !== "priceList.save") return;
   requireRole(c, ["buyer", "operator"]);
@@ -32,14 +43,12 @@ export function pricing(c: Context, type: string, p: any): Row | undefined {
   if (get(c.s, "parties", p.customerId).kind !== "customer")
     fail("CUSTOMER", "Choose a customer.");
   item(c.s, p.itemId);
-  if (p.currency !== undefined && p.currency !== "USD")
-    fail("CURRENCY", "Customer prices use USD.");
   const data = {
     customerId: p.customerId,
     itemId: p.itemId,
     minimumQuantity: format(decimal(p.minimumQuantity ?? "0")),
     price: format(decimal(p.price)),
-    currency: "USD",
+    currency: salesCurrency(c, p.currency ?? old?.currency, "Customer prices").currency,
     validFrom: date(p.validFrom, "Valid from"),
     validTo: date(p.validTo, "Valid to"),
   };
@@ -52,6 +61,7 @@ export function pricing(c: Context, type: string, p: any): Row | undefined {
         r.customerId === data.customerId &&
         r.itemId === data.itemId &&
         r.minimumQuantity === data.minimumQuantity &&
+        (r.currency ?? "USD") === data.currency &&
         r.validFrom === data.validFrom &&
         r.validTo === data.validTo,
     )
@@ -76,9 +86,6 @@ export function orderPrice(
   suppliedPrice: unknown,
   currency = "USD",
 ) {
-  if (!['USD', 'CAD'].includes(currency)) fail('CURRENCY', 'Choose USD or CAD.');
-  if (currency === 'CAD' && (typeof suppliedPrice !== 'string' || !suppliedPrice.trim()))
-    fail('CAD_PRICE', 'Enter an explicit CAD base-unit price for every line. USD customer tiers cannot price CAD quotes.');
   const today = c.now.slice(0, 10);
   const tier =
     suppliedPrice === undefined
@@ -87,6 +94,7 @@ export function orderPrice(
           (r) =>
             r.customerId === customerId &&
             r.itemId === itemId &&
+            (r.currency ?? "USD") === currency &&
             decimal(r.minimumQuantity) <= quantity &&
             (!r.validFrom || r.validFrom <= today) &&
             (!r.validTo || r.validTo >= today),
@@ -142,8 +150,8 @@ export function priceUnpricedLines(
     if (!line) fail("LINE", "Each price must belong to a line of this order.");
     if (line.price !== null && line.price !== undefined) continue;
     if (typeof price !== "string" || !price.trim())
-      fail("PRICE", "Enter a unit price in USD for each unpriced line.");
-    Object.assign(line, orderPrice(c, o.customerId, line.itemId, decimal(line.quantity), String(price).trim()));
+      fail("PRICE", `Enter a unit price in ${o.currency ?? "USD"} for each unpriced line.`);
+    Object.assign(line, orderPrice(c, o.customerId, line.itemId, decimal(line.quantity), String(price).trim(), o.currency));
     line.priceSnapshot.source = source;
   }
   const priced = o.lines.every((l: any) => typeof l.price === "string");
@@ -151,6 +159,13 @@ export function priceUnpricedLines(
   o.total = priced
     ? money(o.lines.reduce((sum: bigint, l: any) => sum + decimal(l.quantity) * decimal(l.price), 0n))
     : null;
+  retainUsdTotal(o);
   o.version++;
   return o;
+}
+
+/** An order in another currency also keeps its value in USD, at the rate it was entered with. */
+export function retainUsdTotal(order: Row) {
+  if ((order.currency ?? "USD") !== "USD")
+    order.usdTotal = order.total === null ? null : money(toCents(amount(order.total) * decimal(order.usdRate, true) / SCALE));
 }

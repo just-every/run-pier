@@ -4,7 +4,9 @@ Every change to stock in Pier is a movement with a source document, the person w
 
 ## Take an order
 
-In **Sales orders**, use **New sales order**: choose the customer, channel, optional promise date and the lines. Enter a USD unit price, or leave it blank to use the customer’s valid price tier. **Customer pricing** sets each item’s price, minimum quantity and optional validity dates. The order keeps its original price and exact total when that list changes. A line without a price is shown as unpriced. **Create and reserve available stock** reserves what is available straight away. Anything that is not available is shown as backorder; Pier never reserves the same unit twice or lets sellable stock go negative.
+In **Sales orders**, use **New sales order**: choose the customer, channel, optional promise date and the lines. Enter a unit price, or leave it blank to use the customer’s valid price tier. **Customer pricing** sets each item’s price, minimum quantity and optional validity dates. The order keeps its original price and exact total when that list changes. A line without a price is shown as unpriced. **Create and reserve available stock** reserves what is available straight away. Anything that is not available is shown as backorder; Pier never reserves the same unit twice or lets sellable stock go negative.
+
+Prices are in US dollars unless an owner names another currency in **Purchasing → Your business**, with the USD value of one unit of it. New orders and customer prices then use that currency, and each order keeps the rate it was entered with. Stock cost, margins and reports stay in USD, converted at each order’s own rate, so two currencies are never added up. Orders from sales channels, EDI, schedules and imports stay in USD. Pier posts only USD invoices to a connected ledger.
 
 When more stock arrives, open the order and choose **Reserve newly available stock**.
 

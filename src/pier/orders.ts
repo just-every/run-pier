@@ -24,7 +24,7 @@ import {
   type Context,
   type Row,
 } from "./model";
-import { orderPrice, priceUnpricedLines } from "./pricing";
+import { orderPrice, priceUnpricedLines, retainUsdTotal, salesCurrency } from "./pricing";
 import { codeOwners } from "./catalogue-fields";
 import { amount, money, toCents } from "./money";
 import { recordChannelPayment } from "./channel-payment";
@@ -257,14 +257,12 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     return orderView(c, order);
   }
   if (type === "order.create") {
-    if (p.currency !== undefined && p.currency !== 'USD') fail('CURRENCY', 'Sales orders use USD. Foreign-currency conversion is not available yet.');
     const customer = get(c.s, "parties", p.customerId);
     if (customer.kind !== "customer")
       fail("CUSTOMER", "Choose a customer.");
     if (!Array.isArray(p.lines) || !p.lines.length)
       fail("LINES", "Add at least one order line.");
-    if (p.currency !== undefined && p.currency !== "USD")
-      fail("CURRENCY", "Sales orders use USD.");
+    const { currency, usdRate } = salesCurrency(c, p.currency, "Sales orders");
     const lines = p.lines.map((l: any) => {
       const i = item(c.s, l.itemId),
         quantity = decimal(l.quantity, true);
@@ -275,7 +273,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
         quantity: format(quantity),
         dispatched: "0",
         cancelled: "0",
-        ...orderPrice(c, p.customerId, i.id, quantity, l.price),
+        ...orderPrice(c, p.customerId, i.id, quantity, l.price, currency),
         ...(kitDefinition(c.s, i.id) ? { kit: structuredClone(kitDefinition(c.s, i.id)) } : {}),
       };
     });
@@ -289,7 +287,8 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
       promiseDate: p.promiseDate ?? null,
       ...(p.requestedDate ? { requestedDate: isoDay(p.requestedDate, 'Requested date') } : {}),
       channel: text(p.channel ?? "manual", "Order channel"),
-      currency: "USD",
+      currency,
+      ...(currency === "USD" ? {} : { usdRate }),
       pricingStatus: priced ? "priced" : "unpriced",
       total: priced
         ? money(
@@ -302,6 +301,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
         : null,
       lines,
     });
+    retainUsdTotal(o);
     recordChannelPayment(c, o, p.channelPayment);
     if(p.fulfilment==='dropship'){o.fulfilment='dropship';o.routing={source:'dropship',mode:'supplier-direct',status:'direct',eligible:[],reserveWarehouses:[]};}
     else if(p.nativeCutover===true)o.allocationOrigin='reviewed-native-cutover';

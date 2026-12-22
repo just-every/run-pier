@@ -27,7 +27,7 @@ function lines(state: PierState, rows: any[]) {
 /** One cited record in words; text the preparer wrote stays as written. */
 function cited(state: PierState, entry: string): string {
   const order = find(state, 'orders', entry)
-  if (order) return `Sales order ${ref(order)} · ${party(state, order.customerId)} · ${order.lines.length} ${order.lines.length === 1 ? 'line' : 'lines'}, ${usd(order.total)} USD · promised ${date(order.promiseDate)}`
+  if (order) return `Sales order ${ref(order)} · ${party(state, order.customerId)} · ${order.lines.length} ${order.lines.length === 1 ? 'line' : 'lines'}, ${(order.currency ?? 'USD') === 'USD' || order.total === null ? usd(order.total) : money(order.total)} ${order.currency ?? 'USD'} · promised ${date(order.promiseDate)}`
   const po = find(state, 'purchaseOrders', entry)
   if (po) return `Purchase order ${ref(po)} · ${party(state, po.supplierId)} · ${lines(state, po.lines)} · ${words(po.status)}, promised ${date(po.promiseDate)}`
   const found = find(state, 'items', entry)

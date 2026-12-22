@@ -1,3 +1,4 @@
+import { companyCurrency } from './business';
 import { collections, Problem, positions, type Actor, type Context, type Row, type State } from './model';
 import { physicalState, scoped } from './permissions';
 import { costsVisible, pricesVisible } from './role-visibility';
@@ -43,7 +44,7 @@ export function operationalState(full: State, actor: Actor, automationActors?: C
   const physicalActor = { ...actor, permissions: actor.permissions ?? { warehouses: [...new Set(full.locations.map(location => location.warehouse))], locationIds: [] } };
   const s = physicalState(full, physicalActor);
   const c = { s, actor, commandId: '', now: new Date().toISOString() };
-  return { ...s, orders: s.orders.map(order => orderView(c, order, false)), actor, ...floorState(c), positions: positions(s), ...stockPosition(s),
+  return { ...s, companyCurrency: companyCurrency(full).currency, orders: s.orders.map(order => orderView(c, order, false)), actor, ...floorState(c), positions: positions(s), ...stockPosition(s),
     counts: s.counts.map(count => ({
       ...count,
       ...countReviewState(full, count),

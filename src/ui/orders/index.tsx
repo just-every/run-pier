@@ -5,6 +5,7 @@ import { ScheduledSales } from './schedules'
 import { SalesIntake } from './commercial'
 import { useEffect, useState } from 'react'
 import { records, type PierState, type RunCommand } from '../api'
+import { companyCurrency } from '../business'
 import { Field, Form, Lines, Select, text } from '../controls'
 import { AgentDock } from './agent'
 import { useLineCosts } from './costs'
@@ -66,7 +67,7 @@ export function Sales({ state, run, busy, documentId = '', warehouse = '', order
             ...(quoteCurrency === 'CAD' ? { usdRate: text(data, 'usdRate') } : {}),
             validUntil: text(data, 'validUntil'),
             discountPercent: text(data, 'discountPercent'),
-          } : {}),
+          } : { currency: companyCurrency(state) }),
           lines: lines.map(({ price, ...line }) => ({
             ...line,
             ...(price?.trim() ? { price } : {}),
@@ -93,7 +94,7 @@ export function Sales({ state, run, busy, documentId = '', warehouse = '', order
         </>}
         <Field label={documentType === 'quote' ? 'Quote freight' : 'Order freight'} name="freight" inputMode="decimal" required={false} />
         <Field label={documentType === 'quote' ? 'Quote handling' : 'Order handling'} name="handling" inputMode="decimal" required={false} />
-        <Lines items={items} price optionalPrice priceCurrency={documentType === 'quote' ? quoteCurrency : 'USD'} quantityLabel={documentType === 'quote' && quoteUnit === 'case' ? 'Quantity (cases)' : 'Quantity (base units)'} onChange={setLines} />
+        <Lines items={items} price optionalPrice explicitPrice={documentType === 'quote' && quoteCurrency === 'CAD'} priceCurrency={documentType === 'quote' ? quoteCurrency : companyCurrency(state)} quantityLabel={documentType === 'quote' && quoteUnit === 'case' ? 'Quantity (cases)' : 'Quantity (base units)'} onChange={setLines} />
       </Form>
     </div>
     <div className="split sales-records"><Shipments state={state} run={run} busy={busy} orderId={selected} /><Quarantine state={state} run={run} busy={busy} /></div>

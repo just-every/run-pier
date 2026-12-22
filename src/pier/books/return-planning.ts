@@ -36,6 +36,7 @@ export function planReturnBooks(c: Context, connection: Row, add: Add, dollars: 
     const customer = c.s.parties.find(p => p.id === order.customerId)!;
     add(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), () => {
       const orderLine = order.lines.find((l: any) => l.id === line.orderLineId);
+      if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD credits to the ledger. Enter it there yourself.`);
       if (typeof orderLine?.price !== 'string') throw new Error('The dispatched line has no reviewed USD sales price. Review its pricing before issuing a credit.');
       const total = dollars(money(extended(returned.quantity, orderLine.price)));
       if (!amount(total)) throw new Error('A zero-value return credit needs an accountant decision.');

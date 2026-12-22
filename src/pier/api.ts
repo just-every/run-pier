@@ -71,7 +71,7 @@ import {
 import { load, saved, commit, authority, policyAuthority, activeAutomationActors } from "./storage";
 import { channelWebhook } from './channels/webhook';
 import { shipping, unavailable as shippingUnavailable } from './shipping/commands';
-import { business } from './business';
+import { business, companyCurrency } from './business';
 import { performShipping } from './shipping/transport';
 import { shippingWebhook } from './shipping/webhook';
 import { labelUrl } from './shipping/easypost';
@@ -610,6 +610,7 @@ export async function pierResponse(
       const shipmentComparisons = Object.fromEntries(plans.filter(plan => plan.comparison).map(plan => [plan.orderId, plan.comparison]));
       return reply(roleState(full, actor, {
         ...s,
+        companyCurrency: companyCurrency(s).currency,
         invoices: actor.role==='owner'?s.invoices.map(i=>({...i,balance:nativeBalance(s,i.id)})):[],
         customerProfiles: actor.role === 'owner' ? customerViews(s, c.now) : [],
         salesReps: actor.role === 'owner' ? s.salesReps : [],

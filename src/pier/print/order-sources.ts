@@ -27,7 +27,7 @@ export function orderSource(c:Context,kind:string,sourceId:string):DocumentSourc
     const subtotal = manualTax ? manualTax.subtotal : order.total && (order.subtotal ?? order.total);
     const total = manualTax ? manualTax.estimatedTotal : order.total;
     return {source:order,sourceKind:'orders',reference:order.reference,recipient:customer.name,lines,
-      fields:[{label:'Destination',value:businessParticulars(order.shipTo)},{label:'Customer PO',value:order.customerPO??'Not supplied'},{label:'Currency',value:order.currency??'USD'},...(order.currency==='CAD'?[{label:'USD per CAD',value:order.usdRate},{label:'USD value',value:order.usdTotal??'Unpriced'}]:[]),...(order.tax?[{label:'Tax source',value:`${order.tax.source} · ${order.tax.status} · provider not configured`},{label:'Tax table',value:order.tax.table?`${order.tax.table.state} version ${order.tax.table.version}`:'Not configured'}]:[])],
+      fields:[{label:'Destination',value:businessParticulars(order.shipTo)},{label:'Customer PO',value:order.customerPO??'Not supplied'},{label:'Currency',value:order.currency??'USD'},...((order.currency??'USD')!=='USD'?[{label:`USD per ${order.currency}`,value:order.usdRate},{label:'USD value',value:order.usdTotal??'Unpriced'}]:[]),...(order.tax?[{label:'Tax source',value:`${order.tax.source} · ${order.tax.status} · provider not configured`},{label:'Tax table',value:order.tax.table?`${order.tax.table.state} version ${order.tax.table.version}`:'Not configured'}]:[])],
       totals:subtotal?[{label:'Subtotal',value:subtotal},{label:'Tax estimate',value:order.tax?.amount??'Pending'},{label:manualTax?'Estimated total':'Total',value:total??'Pending'}]:[]};
   }
   if(kind==='packing-slip'){

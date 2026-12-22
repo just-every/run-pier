@@ -90,6 +90,7 @@ export function planBooks(c: Context) {
     const order = c.s.orders.find(o => o.id === shipment.orderId)!;
     const customer = c.s.parties.find(p => p.id === order.customerId)!;
     if(!nativeInvoiceOrder(order)) add(`invoice:${shipment.id}`,'invoice',shipment,'order',ref('INV',shipment.id),() => {
+      if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD invoices to the ledger. Enter it there yourself.`);
       const lines = shipment.lines.map((l:any) => {
         const ol = order.lines.find((line:any)=>line.id===l.orderLineId);
         if (typeof ol?.price !== 'string') throw new Error('This shipped order has no sales price. Open the sales order and choose Price this order; the invoice posts on the next sync.');

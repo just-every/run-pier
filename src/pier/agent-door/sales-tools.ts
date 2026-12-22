@@ -1,10 +1,12 @@
 import type { ToolContext, ToolDefinition } from '../../modules/agent-door/index.ts'
+import { companyCurrency } from '../business'
 import type { Row, State } from '../model'
+import { load } from '../storage'
 import { command, day, lines, native, object, quantity, records, text, type DoorHost } from './native'
 import { orderRow } from './work'
 import { itemLine, partyName, write } from './write-tool'
 
-const itemLines = object({ itemId: text, quantity, price: { ...quantity, description: 'Agreed unit price. Leave out to use the customer\'s price list.' } }, ['itemId', 'quantity'])
+const itemLines = object({ itemId: text, quantity, price: { ...quantity, description: 'Agreed unit price in the company\'s currency, which the answer names. Leave out to use the customer\'s price list.' } }, ['itemId', 'quantity'])
 const address = object({ address1: text, city: text, state: text, postalCode: text, country: { type: 'string', pattern: '^[A-Za-z]{2}$' } })
 
 /** What a held order needs a reader to know: what is set aside, what is short and whether it can go now. */
@@ -38,7 +40,8 @@ export function salesTools(host: DoorHost): ToolDefinition[] {
       inputSchema: object({ customerId: text, lines: lines(itemLines), promiseDate: day, requestedDate: day, warehouse: text, channel: text, shipTo: address, freight: quantity, handling: quantity }, ['customerId', 'lines']),
       measure: args => (args.lines as Row[]).length,
       summary: async (args, ctx) => { const s = await records(host, ctx); return { target: partyName(s, args.customerId), items: (args.lines as Row[]).map(line => itemLine(s, line)) } },
-      run: async (args, ctx) => afterOrder(host, ctx, await command(host, ctx, 'order.create', args)),
+      // The form enters the company's own currency too.
+      run: async (args, ctx) => afterOrder(host, ctx, await command(host, ctx, 'order.create', { ...args, currency: companyCurrency(await load(host.env.DB)).currency })),
     }),
     write(host, {
       name: 'pier.orders.reserve', title: 'Set stock aside for a waiting order', clauses: ['PIER-004'],

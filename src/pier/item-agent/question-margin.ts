@@ -1,4 +1,4 @@
-import { decimal, fail, format, type State } from '../model';
+import { decimal, fail, format, SCALE, type State } from '../model';
 import { amount, extended, money } from '../money';
 import { reports } from '../reports';
 
@@ -13,8 +13,9 @@ export function marginQuestion(s: State, params: URLSearchParams, now: string) {
       const quantity = decimal(line.quantity) - decimal(line.cancelled), evidence = report.orderCosts[line.id];
       const coveredQuantity = evidence ? decimal(evidence.quantity) : 0n;
       const coveredCost = evidence?.cost ?? (coveredQuantity === 0n ? money(0n) : null);
-      const revenue = typeof line.price === 'string' ? money(extended(format(quantity), line.price)) : null;
-      const coveredRevenue = typeof line.price === 'string' ? money(extended(format(coveredQuantity), line.price)) : null;
+      // Costs are in USD, so the sale is too, at the order's own rate, as in Reports.
+      const sold = (of: bigint) => typeof line.price === 'string' ? money(extended(format(of), line.price) * decimal(order.usdRate ?? '1', true) / SCALE) : null;
+      const revenue = sold(quantity), coveredRevenue = sold(coveredQuantity);
       const cost = quantity === coveredQuantity ? coveredCost : null;
       return { orderLineId: line.id, itemId: line.itemId, unit: s.items.find(item => item.id === line.itemId)?.unit,
         quantity: format(quantity), dispatched: line.dispatched, costedQuantity: format(coveredQuantity),

@@ -97,12 +97,14 @@ export function draftInvoice(c: Context, p: any) {
   if (active.some(r => r.policy === 'prepay' || mode === 'prepay' || r.shipmentId === shipment?.id)) fail('INVOICE_EXISTS', 'This source already has a native invoice. Open its retained record.');
   noLegacyInvoice(c, order, mode === 'shipment' ? shipment!.id : undefined);
   const currency = p.currency ?? order.currency ?? 'USD';
-  if (!['USD', 'CAD'].includes(currency)) fail('INVOICE_CURRENCY', 'Native invoices currently support USD and reviewed CAD.');
-  const cadQuote = order.documentType === 'quote' && order.currency === 'CAD';
-  if (cadQuote && (currency !== order.currency || (p.usdRate !== undefined && decimal(p.usdRate, true) !== decimal(order.usdRate, true)) || p.unitPrices !== undefined))
-    fail('INVOICE_CURRENCY', 'Invoice the accepted CAD quote at its retained prices and USD rate. Revise and accept an unshipped quote to change its commercial terms.');
+  if (!['USD', 'CAD', order.currency].includes(currency)) fail('INVOICE_CURRENCY', 'Native invoices support USD, reviewed CAD and the order\'s own currency.');
+  // An accepted CAD quote, or an order in the company's own currency, already holds its prices and rate.
+  const retained = (order.currency ?? 'USD') !== 'USD';
+  if (retained && (currency !== order.currency || (p.usdRate !== undefined && decimal(p.usdRate, true) !== decimal(order.usdRate, true)) || p.unitPrices !== undefined))
+    fail('INVOICE_CURRENCY', order.documentType === 'quote' ? 'Invoice the accepted CAD quote at its retained prices and USD rate. Revise and accept an unshipped quote to change its commercial terms.'
+      : `Invoice this ${order.currency} order in ${order.currency}, at the prices and USD rate it was entered with.`);
   if (currency !== (order.currency ?? 'USD') && (!p.usdRate || !Array.isArray(p.unitPrices) || order.lines.some((l: any) => !p.unitPrices.some((r: any) => r.orderLineId === l.id)))) fail('INVOICE_CURRENCY', 'A currency conversion requires a reviewed USD rate and an explicitly reviewed price for each order line.');
-  const rate = currency === 'USD' ? SCALE : decimal(cadQuote ? order.usdRate : p.usdRate, true), lines = sourceLines(c, order, shipment, p), charges = chargeLines(p.charges ?? (mode === 'prepay' ? order.charges : []));
+  const rate = currency === 'USD' ? SCALE : decimal(retained ? order.usdRate : p.usdRate, true), lines = sourceLines(c, order, shipment, p), charges = chargeLines(p.charges ?? (mode === 'prepay' ? order.charges : []));
   const itemNet = lines.reduce((n: bigint, l: any) => n + amount(l.amount), 0n), net = itemNet + charges.reduce((n: bigint, r: any) => n + amount(r.amount), 0n);
   if (net < 0n) fail('INVOICE_CHARGES', 'Discounts cannot exceed the invoice items and charges.');
   const tax = estimateTax(c, order.customerId, order.shipTo, invoiceTaxWarehouse(order, shipment), lines, charges);

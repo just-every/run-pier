@@ -60,8 +60,8 @@ export function Queue({ state, warehouse, filter, setFilter, selected, open }: {
         {!!warehouse && <td className="q-lines num">{order.lines.length}<span className="q-unit"> lines</span></td>}
         <td className="q-total num">
           {order.tax?.estimatedTotal !== undefined
-            ? <>{order.tax.estimatedTotal !== null ? 'Est. ' : order.tax.subtotal !== null ? 'Subtotal ' : ''}<Amount value={order.tax.estimatedTotal ?? order.tax.subtotal} unknown="Unpriced" dollars /></>
-            : <Amount value={order.total} unknown="Unpriced" dollars />}
+            ? <>{order.tax.estimatedTotal !== null ? 'Est. ' : order.tax.subtotal !== null ? 'Subtotal ' : ''}<Amount value={order.tax.estimatedTotal ?? order.tax.subtotal} currency={order.currency} unknown="Unpriced" dollars /></>
+            : <Amount value={order.total} currency={order.currency} unknown="Unpriced" dollars />}
         </td>
         <td className={late(order) ? 'q-ship late' : 'q-ship'}>{order.promiseDate ? shipDay(order.promiseDate) : 'No date'}</td>
         <td className="q-status"><Pill order={order} /></td>

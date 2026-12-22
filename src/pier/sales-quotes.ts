@@ -46,6 +46,8 @@ export function quoteLines(c: Context, p: any) {
     if ((packs * pack) % SCALE)
       fail("PRECISION", "Case quantity exceeds six base-unit decimal places.");
     const quantity = (packs * pack) / SCALE;
+    if (p.currency === 'CAD' && (typeof line.price !== 'string' || !line.price.trim()))
+      fail('CAD_PRICE', 'Enter an explicit CAD base-unit price for every line. USD customer tiers cannot price CAD quotes.');
     const price = orderPrice(c, p.customerId, item.id, quantity, line.price, p.currency ?? 'USD');
     return {
       id: id(),
