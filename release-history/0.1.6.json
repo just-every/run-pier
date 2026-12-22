@@ -1,0 +1,13 @@
+{
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
+  "publicReleaseNotes": "Business can verify the active owner of Pier and revoke an individual agent access token. Uses rer 0.2.241. Includes stock aging and valuation, bin labels, supplier short shipments, cycle count review, shipment invoices, customer access controls, stock webhooks and improvements to Cin7, inFlow and Zoho imports.",
+  "migrations": [
+    "0029_owner_mailboxes.sql",
+    "0030_local_mail_authority.sql",
+    "0031_agent_installer_grants.sql",
+    "0032_agent_access_revocations.sql"
+  ],
+  "breaking": false,
+  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies, apply the listed migrations in order and rebuild. Restore only into an empty installation of the exporting version. Use an archive containing all outstanding token denials. If any are missing, keep Business bearer access closed until every missing denial expires. A newer journal alone is insufficient."
+}

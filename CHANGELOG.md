@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.1.7 — 2026-12-22
+
+A shop's own agent can now run a month of stock through `/mcp`, and a company can sell in its own currency. There are no migrations.
+
+- **The agent's work.** Find and correct customers and suppliers, enter orders, set stock aside, record parcels and deliveries, count and write off stock, and draft purchase orders. Each runs the same command as the screen, within the role of the person the agent acts for, and Activity names both.
+- **What an owner decides.** Under the starting policy, a count that changes the stock waits for an owner on `/agents`; other routine work runs. An owner can allow more or ask for approval of everything. Where a Business manages the policy, that policy alone decides: if it lets agents do everything, an agent can post its own write-offs. An approval shows an order's prices and currency. A person still approves and commits every purchase order.
+- **Once only.** Repeating a call after a lost answer returns the first result. The same order, parcel, delivery or first count sent again as a new call is refused and names the first one.
+- **Stopping it.** Pause, revoking the agent and stopping the Business act at once, also on a change already being written.
+- **Your currency.** An owner names the currency the company sells in and its value in US dollars under **Purchasing → Your business**. New orders and customer prices can then use it. Each order keeps its rate. Costs, margins, credit limits and reports stay in US dollars. Nothing changes for a company that names no currency.
+- **Erasing a person.** Erasing a customer or supplier also clears what agents' calls kept about them, however many there are. Erasing an operator takes their name and address out of the agent's history and ends the agents that acted for them.
+
+What owners will notice after upgrading:
+
+- Where two-factor sign-in is required, a code lasts seven days. After that Pier opens the **Security** page and asks for a new code. You stay signed in.
+- A shipped order from a Canadian dollar quote without a Pier invoice is no longer sent to the ledger as US dollars. If it was not posted yet, Books lists it for review and you enter it in the ledger yourself. Check earlier ones already posted.
+- A connected agent gets the new tools only with a grant that includes `pier:write`. Read the policy on `/agents` before you issue one.
+
+Known limits:
+
+- A bin stays held while its write-off waits. An approval waits one day unless the policy says otherwise.
+- Pier posts only US dollar invoices to a ledger, and the accounting file stays unavailable while an order in another currency needs review. Orders from sales channels, EDI, schedules and imports stay in US dollars.
+
+Going back to 0.1.6 works on the same database, with these differences:
+
+- **A company with an order or customer price in another currency must not go back.** 0.1.6 sends those orders to the ledger as if they were US dollars and uses those prices as US dollar prices.
+- The agent's grant stops working. Its orders, parcels, deliveries and counts stay.
+- A write-off waiting on `/agents` cannot be approved there and is closed. Approve the count itself on the Counts screen.
+- 0.1.6 does not clear the agent's records when it erases someone. Erase people before going back.
+
 ## 0.1.6 — 2026-12-12
 
 Business can verify the active Pier owner after setup and retire one agent access token without interrupting other sessions. This release uses rer 0.2.241.

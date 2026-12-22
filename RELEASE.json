@@ -1,13 +1,8 @@
 {
-  "version": "0.1.6",
-  "previousVersion": "0.1.5",
-  "publicReleaseNotes": "Business can verify the active owner of Pier and revoke an individual agent access token. Uses rer 0.2.241. Includes stock aging and valuation, bin labels, supplier short shipments, cycle count review, shipment invoices, customer access controls, stock webhooks and improvements to Cin7, inFlow and Zoho imports.",
-  "migrations": [
-    "0029_owner_mailboxes.sql",
-    "0030_local_mail_authority.sql",
-    "0031_agent_installer_grants.sql",
-    "0032_agent_access_revocations.sql"
-  ],
+  "version": "0.1.7",
+  "previousVersion": "0.1.6",
+  "publicReleaseNotes": "A shop's own agent can run its stock: customers, orders, dispatch, deliveries, counts and write-offs, and draft purchase orders, under the owner's policy. A company can sell in its own currency, while costs, margins and reports stay in US dollars. An authenticator code now lasts seven days at most.",
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies, apply the listed migrations in order and rebuild. Restore only into an empty installation of the exporting version. Use an archive containing all outstanding token denials. If any are missing, keep Business bearer access closed until every missing denial expires. A newer journal alone is insufficient."
+  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies and rebuild; there are no migrations. Tell owners that a two-factor code older than seven days is asked for again on the Security page. To go back, use v0.1.6 on the same database, except for a company with an order or customer price in another currency: v0.1.6 treats those amounts as US dollars, so stay on v0.1.7. Erase customers an agent worked for before going back, because v0.1.6 leaves the agent's records about them."
 }
