@@ -23,10 +23,11 @@ export function writeOffCents(s: State, count: Row, now: string): number | null 
   return Number(toCents(total) / CENT)
 }
 
-/** Posting a count is ordinary stock work until it writes stock off, which is money. With no recorded cost the currency
- * is ISO 4217's "none" (XXX), so a rule with a USD limit cannot pass a loss of unknown size. */
+/** Posting a count is ordinary stock work until it changes what the company owns, which is money. Stock added, or removed
+ * without a recorded cost, has no amount: its currency is ISO 4217's "none" (XXX), so a rule with a USD limit cannot pass it. */
 export function countClasses(s: State, count: Row, now: string): ClassAndFacts[] {
-  if (!shortLines(count).length) return [{ class: 'standard', facts: { measure: Math.max(1, count.lines.length) } }]
-  const cents = writeOffCents(s, count, now)
+  const changed = count.lines.filter((line: Row) => decimal(line.quantity) !== decimal(line.expected)), short = shortLines(count)
+  if (!changed.length) return [{ class: 'standard', facts: { measure: Math.max(1, count.lines.length) } }]
+  const cents = short.length === changed.length ? writeOffCents(s, count, now) : null
   return [{ class: 'money', facts: cents === null ? { measure: 0, currency: 'XXX', counterparty: 'internal' } : { measure: cents, currency: 'USD', counterparty: 'internal' } }]
 }

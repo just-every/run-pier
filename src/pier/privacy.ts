@@ -1,7 +1,7 @@
 import { privateFieldCustody, typedErasureRefusal } from './custom-fields';
 import { redactionStatements, invalidateTransfersStatements } from '@runeditrun/rer/modules/portability/journal';
 import type { Bindings } from '../auth.server';
-import { erasePartyFromDoor } from './agent-door/erasure';
+import { eraseOperatorFromDoor, erasePartyFromDoor } from './agent-door/erasure';
 import { canonicalJson, sha256 } from './import-kit';
 import { contains } from './privacy-plan';
 import { anonymizeSubject, personalValues } from './privacy-state';
@@ -61,11 +61,12 @@ async function eraseSubject(c: Context, p: any, env: Bindings) {
   anonymizeSubject(c, p.kind, p.subjectId, native);
   // Recovery retains command identity and digest, never a pre-erasure snapshot.
   const commands = await env.DB.prepare('SELECT id,actor_id,result FROM pier_commands').all<{ id:string; actor_id:string; result:string }>();
-  for (const command of commands.results) {
+  const recovery = commands.results.filter(command => {
     const result = JSON.parse(command.result);
-    if (contains(result, plan.ids) || contains(result, values) || native && command.actor_id === native.id)
-      statements.push(env.DB.prepare('UPDATE pier_commands SET result=? WHERE id=?').bind(JSON.stringify({ ok:true, result:{ erased:true }, version:result.version }),command.id));
-  }
+    return contains(result, plan.ids) || contains(result, values) || native && command.actor_id === native.id;
+  });
+  // One statement: an agent can have run more commands for a customer than one write may hold statements.
+  statements.push(env.DB.prepare("UPDATE pier_commands SET result=json_object('ok',json('true'),'result',json_object('erased',json('true')),'version',json_extract(result,'$.version')) WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(recovery.map(command => command.id))));
   // The development transport is a real retained local mail copy. Match its
   // explicit recipient or delivery identity, never arbitrary body substrings.
   const recipients = [...values].filter(v => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v));
@@ -73,7 +74,8 @@ async function eraseSubject(c: Context, p: any, env: Bindings) {
   const secretIds = [...c.s.webhookSubscriptions.map(r => ({ ...r, id:'webhook:' + r.id })), ...c.s.channels, ...c.s.bookConnections.map(r => ({ ...r, id:'books:' + r.id })), ...c.s.paymentConnections, ...c.s.shippingSettings, ...c.s.documentSettings].filter(r => plan.ids.has(r.id) || r.id.startsWith('books:') && plan.ids.has(r.id.slice(6)) || r.id.startsWith('webhook:') && plan.ids.has(r.id.slice(8))).map(r => r.id);
   for (const id of secretIds) statements.push(env.DB.prepare('DELETE FROM pier_channel_secrets WHERE channel_id=?').bind(id));
   statements.push(...await redactionStatements(env.DB), ...await invalidateTransfersStatements(env.DB));
-  if (!native) statements.push(...await erasePartyFromDoor(env.DB, env.SESSION_SECRET, new Set([...plan.ids, ...values]), { id:c.commandId, at:c.now }));
+  const erasure = { db:env.DB, secret:env.SESSION_SECRET, id:c.commandId, at:c.now };
+  statements.push(...native ? await eraseOperatorFromDoor(erasure, native) : await erasePartyFromDoor(erasure, plan.ids, values));
   c.privacyStatements = statements;
   return row(c, 'privacyReceipts', { kind:p.kind, subjectId:p.subjectId, subjectVersion, nativeBeforeVersion:native?.version ?? null, counts:preview.counts, completedAt:c.now, approvedBy:c.actor.id, outcome:'complete', retained:preview.retained, beyondLocalDeletion:preview.beyondLocalDeletion });
 }

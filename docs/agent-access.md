@@ -16,7 +16,7 @@ Pause, approvals, the audit of every call and revoking an agent.
 | `pier.parties.read`, `pier.parties.update` | Find, add or correct a customer or supplier | standard |
 | `pier.purchasing.read` | Draft purchase orders, and committed ones still expecting goods | standard |
 | `pier.receiving.post` | Record a delivery, short ones included | standard |
-| `pier.counts.manage` | Record a count or write-off with its reason, then post it | standard; *money* when posting removes stock |
+| `pier.counts.manage` | Record a count or write-off with its reason, then post it | standard; *money* when posting changes the stock |
 | `pier.purchasing.plan` | Prepare a draft purchase order | standard |
 | `pier.questions.ask` | Pier's live questions, each with its evidence and uncertainty | standard |
 
@@ -35,11 +35,20 @@ approved it.
 ## What a person decides
 
 The company's policy decides each call by its class. The policy an installation
-starts with lets standard work run and asks an owner before a write-off. Its
-amount is the recorded cost of the stock removed. An owner can allow more on
-`/agents`, for example write-offs up to an amount, or ask for approval of
-everything. Stock whose cost Pier never recorded has no amount, so a limit in
-dollars does not cover it.
+starts with lets standard work run and asks an owner before a count changes the
+stock, down or up. The amount of a write-off is the recorded cost of the stock
+removed. An owner can allow more on `/agents`, for example write-offs up to an
+amount, or ask for approval of everything. Stock added by a count, or removed
+without a recorded cost, has no amount, so a limit in dollars does not cover it.
+
+Where a Business signs the policy, that policy alone decides. If it lets agents
+do everything, an agent can post its own write-offs; a rule for *money* keeps
+them with a person.
+
+An approval shows what will happen, with an order's prices and their currency.
+If the company's currency changes while it waits, it is refused and the agent
+asks again. What an owner approves still runs after the agent renews its grant
+or the grant ends; Pause and revoking the agent stop it.
 
 An agent prepares purchase orders; a person approves and commits them in
 Purchasing. Invoices, returns, transfers, items, bins, roles, settings and
@@ -48,8 +57,18 @@ messages to suppliers and customers stay in Pier's screens.
 ## A write-off
 
 A bin whose count differs from Pier is held until someone looks again. So an
-agent records the count with its reason, records it a second time after
-looking again, and then posts it, which is the step the policy may hold.
+agent records the count with its reason, looks again and records what is there
+with `recount` true, and then posts it, which is the step the policy may hold.
+The bin stays held while the write-off waits for a person.
+
+## When an answer is lost
+
+An agent repeats the call with the same `idempotency_key` and gets the first
+answer. With a new key, Pier refuses what is already entered and names it: the
+same goods for the same customer within two days, a tracking number already on
+the order, a delivery note already on the purchase order, a second draft
+purchase for the same goods, or a first count recorded again. `again` true
+enters a separate one that happens to be the same.
 
 ## Connecting a company
 
@@ -63,6 +82,13 @@ Whoever deploys Pier can also issue their agent its own grant for one job, "Run
 the stock" (`run-stock`, scopes `pier:read` and `pier:write`), acting for the
 installation's first active owner. See [Operations](../OPERATIONS.md#the-agents-own-grant).
 Without the installer's public keys this path does not exist.
+
+## Erasing a person
+
+Erasing a customer or supplier also clears what the agent's calls kept about
+them; the calls stay counted. Erasing an operator takes their name and address
+out of the agent's history and ends the agents that acted for them. Issue the
+next grant under a new agent id.
 
 Run `node node_modules/@runeditrun/rer/cli/agent-door.mjs .` to check the door
 against the shared conformance suite.

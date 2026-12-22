@@ -88,7 +88,7 @@ async function verifyBusinessDocuments(t) {
   assert.equal((await h.request(`/api/pier/sales-documents/${old.id}.pdf`,{as:''})).status,401);
   const customer=(await h.state()).parties.find(p=>p.id===b.customer.id);
   await h.command('customer.resaleCertificate',{customerId:customer.id,version:customer.version,state:'CA',number:'synthetic-pier-84',document:'Reviewed resale reference',expires:'2027-12-31',reason:'Owner reviewed exemption'});
-  const cadInput={customerId:customer.id,warehouse:'North',shipTo:destination,currency:'CAD',usdRate:'0.75',validUntil:'2026-12-20',lines:[{itemId:b.item.id,quantity:'3',price:'12.34'}]};
+  const cadInput={customerId:customer.id,warehouse:'North',shipTo:destination,currency:'CAD',usdRate:'0.75',validUntil:new Date(Date.now()+30*86400000).toISOString().slice(0,10),lines:[{itemId:b.item.id,quantity:'3',price:'12.34'}]};
   let cadQuote=await h.command('quote.create',cadInput);cadQuote=await h.command('quote.approve',{orderId:cadQuote.id,version:cadQuote.version,reason:'Reviewed CAD source prices and rate'});
   const cadDoc=await h.command('print.generate',{kind:'quote',sourceId:cadQuote.id}),cadBytes=Buffer.from(await(await h.request(`/api/pier/sales-documents/${cadDoc.id}.pdf`)).arrayBuffer());
   assert.equal(cadDoc.recordVersion,cadQuote.version);const cadText=await pdfText(cadBytes);assert.match(cadText,/CAD/);assert.match(cadText,/0\.75/);assert.match(cadText,/37\.02/);assert.match(cadText,/27\.77/);

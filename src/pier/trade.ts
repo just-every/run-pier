@@ -105,7 +105,7 @@ export async function tradeResponse(request: Request, env: Bindings): Promise<Re
   const decision = route(s, `channel:${channel.id}`, buyer.shipTo, undefined, channel.warehouse);
   const stock = positions(s).filter(p => decision.eligible.includes(s.locations.find(l => l.id === p.locationId)?.warehouse) && p.status === 'sellable');
   const items = s.items.filter(i => buyer.itemIds.includes(i.id) && !i.archived).flatMap(i => {
-    const tiers = s.priceLists.filter(p => p.customerId === customer.id && p.itemId === i.id && (!p.validFrom || p.validFrom <= now.slice(0, 10)) && (!p.validTo || p.validTo >= now.slice(0, 10)));
+    const tiers = s.priceLists.filter(p => p.customerId === customer.id && p.itemId === i.id && (p.currency ?? 'USD') === 'USD' && (!p.validFrom || p.validFrom <= now.slice(0, 10)) && (!p.validTo || p.validTo >= now.slice(0, 10)));
     if (!tiers.length) return [];
     const quantities = [...new Set<string>(tiers.map(p => p.minimumQuantity))].sort((a, b) => decimal(a) < decimal(b) ? -1 : decimal(a) > decimal(b) ? 1 : 0);
     const available = stock.filter(p => p.itemId === i.id).reduce((sum, p) => sum + decimal(p.available), 0n) - decimal(channel.buffer ?? '0');

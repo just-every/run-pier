@@ -10,6 +10,8 @@ export type ActorAgent = {
   grantId?: string;
   /** People who approved this exact call on the Agents page. */
   approvedBy: string[];
+  /** The agent says this is a separate one, not a repeat of the same call (agent-door/repeats.ts). */
+  again?: boolean;
 };
 
 const unrevoked = (list: 'agents' | 'consents') => `NOT EXISTS(SELECT 1 FROM agent_door_state d,json_each(d.envelope,'$.revoked.${list}') WHERE d.id=1 AND value=?)`;
@@ -22,7 +24,10 @@ export function agentAuthority(operatorId: string, agent: ActorAgent) {
     ['NOT EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=1)'],
     ['EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)', agent.id, operatorId],
     agent.grantId
-      ? ['EXISTS(SELECT 1 FROM agent_door_installer_grants WHERE id=? AND agent=? AND sponsor=? AND revoked_at IS NULL AND expires_at>?)', agent.grantId, agent.id, operatorId, Date.now()]
+      // A call a person approved outlives the grant that asked for it: only an owner's revocation ends it, not a renewal or the grant's own end.
+      ? agent.approvedBy.length
+        ? ["EXISTS(SELECT 1 FROM agent_door_installer_grants WHERE id=? AND agent=? AND sponsor=? AND (revoked_at IS NULL OR revoked_by='superseded'))", agent.grantId, agent.id, operatorId]
+        : ['EXISTS(SELECT 1 FROM agent_door_installer_grants WHERE id=? AND agent=? AND sponsor=? AND revoked_at IS NULL AND expires_at>?)', agent.grantId, agent.id, operatorId, Date.now()]
       : ['EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)'],
   ];
   if (agent.paired) rules.push(

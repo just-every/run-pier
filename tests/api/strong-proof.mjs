@@ -20,6 +20,8 @@ export async function proofAge(t) {
   const read = await h.request('/api/pier/state');
   assert.deepEqual([read.status, (await read.json()).error.code], [403, 'FACTOR_REQUIRED']);
   await h.command('party.save', party, { error: 'FACTOR_REQUIRED' });
+  // An approval link sends the owner to renew it, not to sign in again.
+  assert.equal((await h.request('/agents/approvals/any')).headers.get('location'), '/security');
   // Neither may it authorize a change on the Security page.
   assert.equal((await security('require')).status, 409);
 

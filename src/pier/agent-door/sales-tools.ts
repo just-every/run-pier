@@ -2,7 +2,7 @@ import type { ToolContext, ToolDefinition } from '../../modules/agent-door/index
 import { companyCurrency } from '../business'
 import type { Row, State } from '../model'
 import { load } from '../storage'
-import { command, day, lines, native, object, quantity, records, text, type DoorHost } from './native'
+import { again, command, day, lines, native, object, quantity, records, text, type DoorHost } from './native'
 import { orderRow } from './work'
 import { itemLine, partyName, write } from './write-tool'
 
@@ -36,10 +36,15 @@ export function salesTools(host: DoorHost): ToolDefinition[] {
     }),
     write(host, {
       name: 'pier.orders.create', title: 'Enter a sales order', clauses: ['PIER-004'],
-      description: 'Enters a sales order and sets aside what is free, exactly as the New sales order form does. Name the warehouse that ships it: without one, and without a routing rule, nothing is set aside. The answer shows what is reserved and what is short (backorder); promise a customer only what is reserved.',
-      inputSchema: object({ customerId: text, lines: lines(itemLines), promiseDate: day, requestedDate: day, warehouse: text, channel: text, shipTo: address, freight: quantity, handling: quantity }, ['customerId', 'lines']),
+      description: 'Enters a sales order and sets aside what is free, exactly as the New sales order form does. Name the warehouse that ships it: without one, and without a routing rule, nothing is set aside. The answer shows what is reserved and what is short (backorder); promise a customer only what is reserved. The same goods for the same customer within two days are refused as a repeat unless again is true.',
+      inputSchema: object({ customerId: text, lines: lines(itemLines), promiseDate: day, requestedDate: day, warehouse: text, channel: text, shipTo: address, freight: quantity, handling: quantity, again }, ['customerId', 'lines']),
       measure: args => (args.lines as Row[]).length,
-      summary: async (args, ctx) => { const s = await records(host, ctx); return { target: partyName(s, args.customerId), items: (args.lines as Row[]).map(line => itemLine(s, line)) } },
+      // Whoever approves it sees the prices and their currency; a later change of currency asks them again.
+      summary: async (args, ctx) => {
+        const s = await records(host, ctx), { currency } = companyCurrency(await load(host.env.DB)), price = (value: unknown) => value === undefined ? `at the price list, in ${currency}` : `at ${value} ${currency}`
+        return { target: partyName(s, args.customerId), items: [...(args.lines as Row[]).map(line => `${itemLine(s, line)} ${price(line.price)}`),
+          ...['freight', 'handling'].filter(kind => args[kind] !== undefined).map(kind => `${kind === 'freight' ? 'Freight' : 'Handling'} ${args[kind]} ${currency}`)] }
+      },
       // The form enters the company's own currency too.
       run: async (args, ctx) => afterOrder(host, ctx, await command(host, ctx, 'order.create', { ...args, currency: companyCurrency(await load(host.env.DB)).currency })),
     }),
@@ -52,8 +57,8 @@ export function salesTools(host: DoorHost): ToolDefinition[] {
     }),
     write(host, {
       name: 'pier.dispatch.post', title: 'Record a dispatch', clauses: ['PIER-009'],
-      description: 'Records that a parcel has left, with its tracking number, and takes its reserved stock out of the bins. Without lines it sends everything set aside for the order. Record it only for a parcel someone has actually handed over.',
-      inputSchema: object({ orderId: text, trackingNumber: text, warehouse: text, lines: lines(object({ orderLineId: text, quantity }, ['orderLineId', 'quantity'])) }, ['orderId', 'trackingNumber']),
+      description: 'Records that a parcel has left, with its tracking number, and takes its reserved stock out of the bins. Without lines it sends everything set aside for the order. Record it only for a parcel someone has actually handed over. A tracking number is recorded once for an order unless again is true.',
+      inputSchema: object({ orderId: text, trackingNumber: text, warehouse: text, lines: lines(object({ orderLineId: text, quantity }, ['orderLineId', 'quantity'])), again }, ['orderId', 'trackingNumber']),
       measure: args => (args.lines as Row[] | undefined)?.length ?? 1,
       summary: async (args, ctx) => {
         const s = await records(host, ctx), order = orderOf(s, args.orderId)

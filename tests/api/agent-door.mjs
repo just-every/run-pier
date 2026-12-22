@@ -17,13 +17,18 @@ const stockOf = async (call, itemId) => done(await call('pier.stock.read', { ite
 export async function agentDay(t) {
   const { h, b, installer, call } = await shop(t);
   const ada = done(await call('pier.parties.update', { kind: 'customer', name: 'Ada Weaver', email: 'ada@example.test' })).party;
-  const order = done(await call('pier.orders.create', { customerId: ada.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '3', price: '2' }] })).order;
+  const wanted = { customerId: ada.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '3', price: '2' }] };
+  const order = done(await call('pier.orders.create', wanted)).order;
+  // A lost answer asked for again under a new key never sells, receives, sends or counts twice.
+  assert.equal((await call('pier.orders.create', wanted)).code, 'already_entered');
   assert.deepEqual([order.ready, order.lines[0].reserved, order.lines[0].backorder], [false, '0', '3']);
   assert.equal((await stockOf(call, b.item.id)).waiting, '3');
 
   const po = await buy(h, b), purchase = done(await call('pier.purchasing.read')).purchaseOrders[0];
   assert.equal(purchase.lines[0].outstanding, '10');
-  done(await call('pier.receiving.post', { poId: po.id, supplierReference: 'DN-1', lines: [{ poLineId: purchase.lines[0].poLineId, locationId: b.source.id, quantity: '8' }] }));
+  const delivery = quantity => ({ poId: po.id, supplierReference: 'DN-1', lines: [{ poLineId: purchase.lines[0].poLineId, locationId: b.source.id, quantity }] });
+  done(await call('pier.receiving.post', delivery('8')));
+  assert.equal((await call('pier.receiving.post', delivery('1'))).code, 'already_received');
   assert.equal(done(await call('pier.orders.reserve', { orderId: order.id })).order.ready, true);
   const free = await stockOf(call, b.item.id);
   assert.deepEqual([free.onHand, free.reserved, free.available, free.waiting], ['8', '3', '5', '0']);
@@ -32,6 +37,7 @@ export async function agentDay(t) {
   const parcel = { orderId: order.id, trackingNumber: 'TRACK-1' };
   const first = done(await call('pier.dispatch.post', parcel, { key: 'parcel-1' })), again = done(await call('pier.dispatch.post', parcel, { key: 'parcel-1' }));
   assert.equal(first.shipment.id, again.shipment.id);
+  assert.equal((await call('pier.dispatch.post', parcel)).code, 'already_dispatched');
   assert.equal((await stockOf(call, b.item.id)).onHand, '5');
   assert.equal(done(await call('pier.orders.read')).count, 0);
   assert.equal(done(await call('pier.orders.read', { show: 'sent' })).sent[0].trackingNumber, 'TRACK-1');
@@ -41,7 +47,8 @@ export async function agentDay(t) {
 
   const spoiled = { action: 'record', locationId: b.source.id, reason: 'Water damage', lines: [{ itemId: b.item.id, quantity: '3' }] };
   assert.equal(done(await call('pier.counts.manage', spoiled)).next, 'recount');
-  const counted = done(await call('pier.counts.manage', spoiled));
+  assert.equal((await call('pier.counts.manage', spoiled)).code, 'recount_required');
+  const counted = done(await call('pier.counts.manage', { ...spoiled, recount: true }));
   assert.equal(counted.next, 'approve');
   const approve = { action: 'approve', countId: counted.count.id, version: counted.count.version };
   const pending = await call('pier.counts.manage', approve, { key: 'write-off-1' });
@@ -56,6 +63,12 @@ export async function agentDay(t) {
   assert.equal(approved.status, 200, await approved.clone().text());
   assert.equal((await stockOf(call, b.item.id)).onHand, '3');
   assert.equal(done(await call('pier.counts.manage', approve, { key: 'write-off-1' })).count.status, 'posted');
+
+  // Nor may it add stock to a count on its own word.
+  const found = { ...spoiled, reason: 'Found behind the shelf', lines: [{ itemId: b.item.id, quantity: '4' }] };
+  done(await call('pier.counts.manage', found));
+  const { count: more } = done(await call('pier.counts.manage', { ...found, recount: true }));
+  assert.equal((await call('pier.counts.manage', { action: 'approve', countId: more.id, version: more.version })).code, 'approval_required');
 
   const state = await h.invariant(), owner = state.actor.id;
   const event = state.auditEvents.find(row => row.type === 'count.approve' && row.outcome !== 'refused');
@@ -93,4 +106,16 @@ export async function agentErasure(t) {
   const after = await kept();
   for (const value of [party.id, args.name, args.email]) assert.ok(!after.includes(value), value);
   assert.equal((await call('pier.parties.update', args, { key: 'add-forget' })).code, 'subject_erased');
+
+  // Erasing the owner it acted for takes their name out too, and ends the agent.
+  const { id, email } = await h.db.prepare("SELECT id,email FROM oa_operators WHERE role='owner'").first();
+  await h.db.prepare("UPDATE agent_door_audit SET row=json_set(row,'$.sponsor.name','Greta Holm','$.label','Shop agent for Greta Holm') WHERE json_extract(row,'$.tombstone') IS NULL").run();
+  const enter = async () => (await fetch(`${h.origin}/auth/dev/enter?as=member`, { redirect: 'manual', headers: { 'x-rer-dev-key': h.devKey } })).headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  await enter();
+  await h.db.prepare("UPDATE oa_operators SET role='owner',version=version+1 WHERE id<>?").bind(id).run();
+  const as = await enter(), plan = await (await h.request(`/api/pier/privacy?kind=operator&subjectId=${id}`, { as })).json();
+  await h.command('privacy.eraseSubject', { kind: 'operator', subjectId: id, planHash: plan.planHash, confirm: true }, { as });
+  const history = await kept();
+  assert.ok(history.includes(id) && !history.includes('Greta Holm') && !history.includes(email));
+  assert.ok((await call('pier.stock.read')).code);
 }

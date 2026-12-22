@@ -14,6 +14,7 @@ export interface DoorHost { env: Bindings; execution?: Pick<ExecutionContext, 'w
 export const text = { type: 'string', minLength: 1, maxLength: 200 }
 export const quantity = { type: 'string', pattern: '^\\d{1,12}(\\.\\d{1,6})?$', description: 'Exact decimal in the item\'s base unit, as text.' }
 export const day = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'YYYY-MM-DD' }
+export const again = { type: 'boolean', description: 'True only for a separate one that happens to be the same as an earlier one. After a lost answer, repeat the call with the same idempotency_key instead.' }
 export const object = (properties: Record<string, unknown>, required: string[] = []): JsonSchemaObject => ({ type: 'object', properties, required, additionalProperties: false } as JsonSchemaObject)
 export const lines = (line: JsonSchemaObject) => ({ type: 'array', minItems: 1, maxItems: 200, items: line })
 
@@ -43,8 +44,9 @@ export async function records(host: DoorHost, ctx: ToolContext): Promise<State> 
 
 /** One screen command, on the screen's own path: the same admission, checks, receipt and channel and books follow-up.
  * Its durable identity comes from the agent and its idempotency key, so an exact retry finds the first result. */
-export async function command(host: DoorHost, ctx: ToolContext, type: string, payload: Record<string, unknown>, step = type): Promise<Row> {
+export async function command(host: DoorHost, ctx: ToolContext, type: string, { again, ...payload }: Record<string, unknown>, step = type): Promise<Row> {
   const actor = await doorActor(host.env, ctx)
+  if (again) actor.agent!.again = true
   const commandId = `agent-${sha256(canonicalJson([ctx.agent.id, ctx.idempotencyKey, step])).slice(0, 48)}`
   const outcome = await execute(host.env, actor, commandId, type, payload)
   if (!outcome) throw new Problem('BUSY', 'Retry the same call.')

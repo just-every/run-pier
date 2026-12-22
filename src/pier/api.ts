@@ -68,6 +68,7 @@ import {
   type Actor,
   type Context,
 } from "./model";
+import { refuseRepeat } from "./agent-door/repeats";
 import { load, saved, commit, authority, policyAuthority, activeAutomationActors } from "./storage";
 import { channelWebhook } from './channels/webhook';
 import { shipping, unavailable as shippingUnavailable } from './shipping/commands';
@@ -230,6 +231,7 @@ export async function execute(
       c: Context = { s, actor, commandId, now: now(), backgroundPolicy, installationScope:sha256('pier-recurring-authority\0'+env.SESSION_SECRET), automationActors: await activeAutomationActors(env.DB), booksCredentialPresent: (await bookConnectionViews(env, s)).some(connection => connection.credentialPresent) };
     if (type.startsWith('substitute.')) c.substituteActors = await substituteActors(env.DB);
     admitScopedCommand(before, actor, type, payload);
+    refuseRepeat(c, type, payload);
     await approver(env, c, type, payload);
     let result: any = await webhooks(c, type, payload, env);
     if (result === undefined) result = await privacy(c, type, payload, env);

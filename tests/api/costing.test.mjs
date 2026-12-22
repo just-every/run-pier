@@ -390,7 +390,7 @@ test('native shipment and prepay invoices retain terms, charge tax, credits and 
   await h.command('priceList.save',{customerId:b.customer.id,itemId:cadItem.id,price:'99'});
   const customer=(await h.state()).parties.find(p=>p.id===b.customer.id);
   await h.command('customer.resaleCertificate',{customerId:customer.id,version:customer.version,state:'CA',number:'synthetic-pier-83',document:'Owner-reviewed resale reference',expires:'2027-12-31',reason:'Reviewed current resale exemption'});
-  const cadInput={customerId:customer.id,warehouse:'North',shipTo:{state:'CA',country:'US'},currency:'CAD',usdRate:'0.75',validUntil:'2026-12-20',lines:[{itemId:cadItem.id,quantity:'3',price:'12.34'}]};
+  const cadInput={customerId:customer.id,warehouse:'North',shipTo:{state:'CA',country:'US'},currency:'CAD',usdRate:'0.75',validUntil:new Date(Date.now()+30*86400000).toISOString().slice(0,10),lines:[{itemId:cadItem.id,quantity:'3',price:'12.34'}]};
   const exported=async()=>{const r=await h.request('/api/pier/export');assert.equal(r.status,200);return r.json();};
   const snapshot=async()=>{const e=await exported(),s=await h.state();return Object.fromEntries(['orders','invoices','invoiceCredits','shipments','returns','movements','reservations','salesDocuments','priceLists'].map(k=>[k,e[k]]).concat([['positions',s.positions],['commands',s.commands]]));};
   const refused=async(type,payload,error,opts={})=>{const before=await snapshot();await h.command(type,payload,{...opts,error});assert.deepEqual(await snapshot(),before,`${type} refuses atomically`);};

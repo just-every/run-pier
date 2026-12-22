@@ -1,7 +1,8 @@
 import branding from '../../branding.json' with { type: 'json' }
 import { createAgentDoor, type Trust } from '../../modules/agent-door/index.ts'
 import { createBusinessSettings } from '../../modules/business-settings/index.ts'
-import { runtimeBindings, type Bindings } from '../../auth.server'
+import { operatorAuth, runtimeBindings, type Bindings } from '../../auth.server'
+import { assured } from '../../strong-auth/assurance'
 import { installer } from './installer'
 import { pierPeople } from './people'
 import { instructions, pierTools } from './tools'
@@ -23,6 +24,14 @@ function trust(env: Bindings): Trust | null {
   return { issuer, installationId, appOrigin: env.AUTH_ORIGIN, publicKeys: JSON.parse(keys) }
 }
 
+/** Someone signed in whose authenticator code is missing or too old renews it on Security, as on every other page.
+ * Signing in again would not help them. */
+async function needsCode(request: Request, env: Bindings) {
+  if (request.method !== 'GET' || !/^\/agents(?!\/api\/)(?:\/|$)/.test(new URL(request.url).pathname)) return false
+  const session = await operatorAuth(env).getSession(request)
+  return !!session && !await assured(env, session.id, session.operator.id)
+}
+
 /** One production door: signed Business settings first, then the agent door, both on the installation's claim ring. */
 export async function agentResponse(request: Request, original: Bindings, execution?: Pick<ExecutionContext, 'waitUntil'>): Promise<Response | null> {
   if (!doorPaths.test(new URL(request.url).pathname)) return null
@@ -32,6 +41,7 @@ export async function agentResponse(request: Request, original: Bindings, execut
   const business = await settings.handle(request)
   if (business) return business
   const people = pierPeople(env)
+  if (await needsCode(request, env)) return new Response(null, { status: 303, headers: { location: '/security', 'cache-control': 'no-store' } })
   return createAgentDoor({ seed: 'pier', name: (branding as { name?: string }).name?.trim() || 'Pier', specialist: 'inventory controller', instructions, db: env.DB, origin: env.AUTH_ORIGIN, trust: ring,
     capabilities, people, installer: installer(env, people), tools: pierTools({ env, execution }), resources: [], notTools,
     // Pier erases in one atomic write (erasure.ts), so no call ever meets a half-erased person.
