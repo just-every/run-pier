@@ -82,7 +82,7 @@ Managed mail uses the provisioned RER relay. Owner-account deployments can use `
 
 ## Native two-factor authentication
 
-Open Activity → Operator roles → Security settings, or `/security`. Start enrollment, enter the private setup key in a TOTP authenticator and verify its six-digit code. An enrolled and verified native owner can require two-factor authentication. Existing and new sessions then need their own factor proof before private records, documents, exports or commands are available. A used code cannot verify another session; wait for the next code. Five attempts per operator in five minutes limit guessing.
+Open Activity → Operator roles → Security settings, or `/security`. Start enrollment, enter the private setup key in a TOTP authenticator and verify its six-digit code. An enrolled and verified native owner can require two-factor authentication. Existing and new sessions then need their own factor proof before private records, documents, exports or commands are available. A proof lasts seven days, even when the session lasts longer; then Security asks for a new code in the same session. A used code cannot verify another session; wait for the next code. Five attempts per operator in five minutes limit guessing.
 
 Security lists current sessions and offers explicit session revocation, all-device revocation, local deprovisioning and reason-bearing owner recovery. Recovery clears the old factor and revokes prior sessions and links; the person signs in afresh and enrolls again. Recovering a lost owner factor requires another assured native owner. This release has no unaudited emergency bypass.
 

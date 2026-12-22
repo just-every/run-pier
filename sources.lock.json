@@ -731,7 +731,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "124a3cdc35127315f098b819861e2d675ca3aa7574a8c43bf11b97d1035cc5c9",
+      "sha256": "a55ec7e6bc99242da43e7d422ed338a8daa4a5e5f6c1e2dc48ca4fe864a5f104",
       "executable": false
     },
     "package.json": {
@@ -3650,12 +3650,40 @@
       "sha256": "12624275593def7bc0e7bf5a705c9e4f480a1d3340e2c9163ef51580c90d9e23",
       "executable": false
     },
+    "src/pier/agent-authority.ts": {
+      "sha256": "d4ff9c5116c63e967dea97d60348f9f63cb858f2b54b5e949abc565bbc284265",
+      "executable": false
+    },
+    "src/pier/agent-door/erasure.ts": {
+      "sha256": "2ae0ca636ebecf676f087662eb1baf30067de8360b1ab8087baf45d2f46d9642",
+      "executable": false
+    },
     "src/pier/agent-door/index.ts": {
       "sha256": "4ceb2eb39e0fea2f955e597ac4b1789f94305b004d0eb83b217fe5636abf3c3d",
       "executable": false
     },
+    "src/pier/agent-door/installer.ts": {
+      "sha256": "3983885fe378eb1d13f912b119210d3be9d013055431511990db129f6a0ac197",
+      "executable": false
+    },
+    "src/pier/agent-door/native.ts": {
+      "sha256": "e9d0cfc43e8037cab70d2da9c6a330abac6ee0f06e3aac5cb0fa6aeb120aa717",
+      "executable": false
+    },
     "src/pier/agent-door/people.ts": {
       "sha256": "b4956cb80ac0e80ce4b85f454c8e4b349ce6348a831a1c99eb9da4bab1bf1410",
+      "executable": false
+    },
+    "src/pier/agent-door/read-tools.ts": {
+      "sha256": "9228aca691f4a596b254d57f086e8d0769ddd7c227e440cc65b216402f3c572e",
+      "executable": false
+    },
+    "src/pier/agent-door/sales-tools.ts": {
+      "sha256": "fe039c8136326186d12e46394da9c97afc0c4046a31d89aac2170244380d137d",
+      "executable": false
+    },
+    "src/pier/agent-door/stock-tools.ts": {
+      "sha256": "e586e7cf5cec45dfae60734c6b2f329a6bdb3fb2d3d8b48715ad97d9f3ffc67d",
       "executable": false
     },
     "src/pier/agent-door/team.ts": {
@@ -3664,6 +3692,18 @@
     },
     "src/pier/agent-door/tools.ts": {
       "sha256": "348782637b5e767869e960cfcfee49e6295d1cbdcfab54081f0b4f679e5afb9e",
+      "executable": false
+    },
+    "src/pier/agent-door/work.ts": {
+      "sha256": "692079002241edc3cda18c4d3a0614c07a38897e21b9bffd2cc3e3207fd37637",
+      "executable": false
+    },
+    "src/pier/agent-door/write-off.ts": {
+      "sha256": "6e2f35e30ba3142452c2050132b8ae4730f5805bc75387813bee0ada59e5bf26",
+      "executable": false
+    },
+    "src/pier/agent-door/write-tool.ts": {
+      "sha256": "11aa650dfc9cefa6c8afab720207e6933945260d69802d38984fe499a923f4d0",
       "executable": false
     },
     "src/pier/api.ts": {
@@ -4831,15 +4871,15 @@
       "executable": false
     },
     "src/strong-auth/assurance.ts": {
-      "sha256": "9735162c34600fd7645fe2966c51f5a3d53c254bf394e7aef54662e56989c1f9",
+      "sha256": "b299ecc519e7d31aa06bc3438397b3843c6ea76bba837831c2ba561c87a38427",
       "executable": false
     },
     "src/strong-auth/delegation.ts": {
-      "sha256": "087bb98e517ca28e9641a9aaac18a68265abc2efa758fa70e8202f1ac38a4463",
+      "sha256": "718f44ecca5531a0675bc2a227092d8b2c691526e9710d366a04f8c8661d45fb",
       "executable": false
     },
     "src/strong-auth/routes.ts": {
-      "sha256": "e956d287d08ec395ed9b0d6b69996b942015e11e89c6b21f794ee4a119a2a78b",
+      "sha256": "a3e4977186cd70952a48e227a91625ebabdc3b9275a012519fe2571749c630f3",
       "executable": false
     },
     "src/strong-auth/screen.ts": {
@@ -5486,6 +5526,18 @@
       "sha256": "4a60eaecaa8d0b2a837c5126a07a54557ac183ac333be15bc0c6539a7ae4ae9d",
       "executable": false
     },
+    "tests/agent-phase-fixtures.mjs": {
+      "sha256": "2e6d85c0c84a7a13d1cca1774528f1c7b0c1a6c11a957b1a233f813e62e0ed38",
+      "executable": false
+    },
+    "tests/api/agent-door.mjs": {
+      "sha256": "0e1043f02ba92769e2e878662129cdc0de2c9e2e6ff3f0599e7176aeaaddc8fb",
+      "executable": false
+    },
+    "tests/api/agent-fixture.mjs": {
+      "sha256": "ca803a59e83288a2761f8b2e4aec7a9c068523cddd61fe0b465a6e2d7513d2a2",
+      "executable": false
+    },
     "tests/api/books-fixtures.mjs": {
       "sha256": "40384cd7854f6a0eeda3890acf3f9aceafe9102725047a732beac4a5c20e41d8",
       "executable": false
@@ -5663,7 +5715,7 @@
       "executable": false
     },
     "tests/api/security-import.test.mjs": {
-      "sha256": "6416815fe4c203cfab1c5073886010c6d31ff0746ebb7925f5da2cce4b450460",
+      "sha256": "4a0d5a7022c6ad0dce2673bd9474b8524a7edcc4952d83371d934b43373872db",
       "executable": false
     },
     "tests/api/shipment-invoices.test.mjs": {
@@ -5704,6 +5756,10 @@
     },
     "tests/api/strong-auth-fixture.mjs": {
       "sha256": "6457db617ce6c241dbcfdb901cce72738387e059a59ea2485348fea9d6fef58b",
+      "executable": false
+    },
+    "tests/api/strong-proof.mjs": {
+      "sha256": "13d261c2b6542eea1a934c50f8c881014c571e14d106113080ec17657ad6c20e",
       "executable": false
     },
     "tests/api/supplier-bill-credit.test.mjs": {

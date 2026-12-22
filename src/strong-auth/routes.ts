@@ -1,4 +1,5 @@
-import { nativeSession, factorProofSql, grantSql, boundedHumanSql, grantOperation } from './delegation';
+import { nativeSession, grantSql, boundedHumanSql, grantOperation } from './delegation';
+import { proofSql } from './assurance';
 import { operatorAuth, type Bindings } from '../auth.server';
 import type { Session } from '../modules/operator-auth/index.mjs';
 import { Problem } from '../pier/model';
@@ -11,7 +12,7 @@ export async function securityState(env: Bindings, session: Session) {
   const required = !!(await env.DB.prepare('SELECT required FROM pier_strong_policy WHERE id=1').first<{required: number}>())?.required;
   const user = await env.DB.prepare('SELECT restore_paused FROM pier_strong_users WHERE operator_id=?').bind(session.operator.id).first<{restore_paused: number}>();
   const factor = await env.DB.prepare('SELECT confirmed FROM pier_strong_factors WHERE operator_id=?').bind(session.operator.id).first<{confirmed: number}>();
-  const verified = !!(await env.DB.prepare('SELECT 1 AS ok FROM pier_strong_proofs p JOIN pier_strong_users u ON u.operator_id=p.operator_id JOIN pier_strong_factors f ON f.operator_id=u.operator_id WHERE p.session_id=? AND p.operator_id=? AND p.generation=u.generation AND f.generation=u.generation AND f.confirmed=1 AND u.restore_paused=0').bind(session.id, session.operator.id).first());
+  const verified = !!(await env.DB.prepare(`SELECT 1 AS ok WHERE ${proofSql()}`).bind(session.id, session.operator.id).first());
   const owner = session.operator.role === 'owner' && nativeSession(session);
   const grants = nativeSession(session) && verified ? (await env.DB.prepare("SELECT g.*,d.display_name AS delegate_name,t.display_name AS target_name FROM pier_security_grants g JOIN oa_operators d ON d.id=g.delegate_id JOIN oa_operators t ON t.id=g.target_id WHERE g.revoked_at IS NULL AND g.expires_at>? AND (?=1 OR g.delegate_id=?) ORDER BY g.created_at DESC").bind(Date.now(),owner ? 1 : 0,session.operator.id).all()).results : [];
   const manageable = owner && verified;
@@ -63,7 +64,7 @@ async function perform(env: Bindings, session: Session, action: string, input: R
     const restoredSelf = owner && action === 'recover' && input.operatorId === id && !!(await db.prepare('SELECT 1 FROM pier_strong_users WHERE operator_id=? AND restore_paused=1').bind(id).first());
     // Restore recovery is the explicit fresh-owner door; it grants no stock access.
     if (restoredSelf) guard("EXISTS(SELECT 1 FROM pier_strong_users WHERE operator_id=? AND restore_paused=1)",[id]);
-    else guard(factorProofSql,[session.id,id]);
+    else guard(proofSql(),[session.id,id]);
     if (owner) guard("EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active')",[id]);
     else {
       if(input.operatorId===id) reject('SELF','A security grant cannot authorize live self-recovery or self-administration.');

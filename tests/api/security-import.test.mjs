@@ -1,5 +1,6 @@
 import { agentDay, agentErasure } from './agent-door.mjs';
 import { securityDelegation } from './security-delegation.mjs';
+import { proofAge } from './strong-proof.mjs';
 import { authenticatorCode } from './strong-auth-fixture.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -1265,4 +1266,5 @@ test('native factors bind assurance to sessions, revoke prepared writes and reco
   assert.equal((await call('verify',{code:authenticatorCode(freshEnrollment.secret,now+600000)},admin.cookie,at(600000))).status,200,'fresh session-bound enrollment recovers from expiry');
   assert.equal((await h.request('/api/pier/state',{as:admin.cookie})).status,200);
   await securityDelegation(t);
+  await proofAge(t);
 });
