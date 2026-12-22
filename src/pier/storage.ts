@@ -1,4 +1,5 @@
 import { assuranceSql } from '../strong-auth/assurance';
+import { agentAuthority, type ActorAgent } from './agent-authority';
 import { stockEvents } from './stock-feed';
 import { auditStatement } from './audit';
 import { countDiscrepancy } from './operational-exceptions';
@@ -11,15 +12,21 @@ import {
   type Context,
 } from "./model";
 import type { Bindings } from "../auth.server";
-export const authority = (a: Actor) => ({
-  sql: `${assuranceSql()} AND EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?) AND (CASE WHEN EXISTS(SELECT 1 FROM pier_records WHERE kind='roles' AND id=?) THEN (SELECT json_extract(data,'$.role') FROM pier_records WHERE kind='roles' AND id=?) ELSE (SELECT CASE WHEN role='owner' THEN 'owner' ELSE 'viewer' END FROM oa_operators WHERE id=?) END)=? AND COALESCE((SELECT version FROM pier_records WHERE kind='roles' AND id=?),0)=? AND NOT EXISTS(SELECT 1 FROM pier_records WHERE kind='roles' AND id=? AND json_extract(data,'$.role')!='owner' AND (json_extract(data,'$.permissions.expiresAt')<=strftime('%Y-%m-%dT%H:%M:%fZ','now') OR json_extract(data,'$.preparationGrant.expiresAt')<=strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
+function sessionAuthority(a: Actor) {
+  return { sql: `${assuranceSql()} AND EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?)`,
+    params: [a.sessionId, a.id, a.sessionId, a.id, a.operatorVersion, Date.now()] };
+}
+function doorAuthority(a: Actor, agent: ActorAgent) {
+  const door = agentAuthority(a.id, agent);
+  return { sql: `EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') AND ${door.sql}`, params: [a.id, a.operatorVersion, ...door.params] };
+}
+/** How the actor was admitted (a person's session, or an agent acting for them), then that person's current Pier role. */
+export function authority(a: Actor) {
+  const admission = a.agent ? doorAuthority(a, a.agent) : sessionAuthority(a);
+  return {
+  sql: `${admission.sql} AND (CASE WHEN EXISTS(SELECT 1 FROM pier_records WHERE kind='roles' AND id=?) THEN (SELECT json_extract(data,'$.role') FROM pier_records WHERE kind='roles' AND id=?) ELSE (SELECT CASE WHEN role='owner' THEN 'owner' ELSE 'viewer' END FROM oa_operators WHERE id=?) END)=? AND COALESCE((SELECT version FROM pier_records WHERE kind='roles' AND id=?),0)=? AND NOT EXISTS(SELECT 1 FROM pier_records WHERE kind='roles' AND id=? AND json_extract(data,'$.role')!='owner' AND (json_extract(data,'$.permissions.expiresAt')<=strftime('%Y-%m-%dT%H:%M:%fZ','now') OR json_extract(data,'$.preparationGrant.expiresAt')<=strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
   params: [
-    a.sessionId,
-    a.id,
-    a.sessionId,
-    a.id,
-    a.operatorVersion,
-    Date.now(),
+    ...admission.params,
     a.id,
     a.id,
     a.id,
@@ -28,7 +35,8 @@ export const authority = (a: Actor) => ({
     a.permissionVersion ?? 0,
     a.id,
   ],
-});
+  };
+}
 const effectiveRole = `CASE WHEN r.data IS NOT NULL THEN json_extract(r.data,'$.role') WHEN o.role='owner' THEN 'owner' ELSE 'viewer' END`;
 const delegationScope = `(json_type(r.data,'$.permissions') IS NULL OR ${effectiveRole}='owner') AND NOT (${effectiveRole}='buyer' AND COALESCE(json_extract(r.data,'$.visibility.costs'),1)=0) AND NOT (${effectiveRole} IN ('operator','sales') AND COALESCE(json_extract(r.data,'$.visibility.prices'),1)=0) AND NOT (${effectiveRole}='sales' AND json_extract(r.data,'$.customerGrant') IS NOT NULL)`;
 export function currentOwnerAuthority(operatorId: string) {

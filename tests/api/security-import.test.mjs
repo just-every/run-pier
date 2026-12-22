@@ -1,3 +1,4 @@
+import { agentDay, agentErasure } from './agent-door.mjs';
 import { securityDelegation } from './security-delegation.mjs';
 import { authenticatorCode } from './strong-auth-fixture.mjs';
 import test from "node:test";
@@ -807,6 +808,7 @@ test("roles, agent preparation, revoked session, stale human approval and direct
   });
   assert.equal(denied.status, 401);
   await h.invariant();
+  await agentDay(t);
 });
 
 test("native import reads USD by default, refuses an unknown currency naming the row, and values AUD rows through the batch's reviewed rate", async (t) => {
@@ -1133,6 +1135,7 @@ test('owner-reviewed subject erasure clears linked private copies and queued mes
   const sent = await h.command('mail.process', {}); assert.ok(sent.every(row => row.phase !== 'sent'));
   await h.restartWithFreshSigningKey();
   assert.deepEqual(await (await h.request('/api/pier/audit?documentId=' + customer.id)).json(), history);
+  await agentErasure(t);
 });
 
 test('erasing an operator revokes private authority and anonymizes the human label while keeping their stock provenance', async t => {

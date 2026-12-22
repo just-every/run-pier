@@ -65,4 +65,6 @@ obligations. Restored role assignments are inactive. The latest archived list
 and any earlier lists from past restores remain in the role’s historical
 evidence. The receiving owner must issue a fresh grant.
 
+The Agent role is for an agent with its own Pier sign-in. A company's agent that connects at `/mcp` has no sign-in or role of its own: it acts for one person, within that person's role and the company's policy. See [Agent access](agent-access.md).
+
 Agents can follow ordinary purchase drafts and commitments by supplier, reference, quantities, dates and approval status. Costs, supplier snapshots, private originals and dropship customer addresses stay hidden. Two different agents do not create human authority: neither can approve or commit the other's preparation. An owner or current purchasing approver reviews the exact commercial record.

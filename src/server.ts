@@ -30,7 +30,7 @@ const worker = {
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
-    const door = await agentResponse(request, env)
+    const door = await agentResponse(request, env, execution)
     if (door) return door
     const pier = await pierResponse(request, env, execution)
     if (pier) return pier

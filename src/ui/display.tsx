@@ -42,6 +42,11 @@ export const words = (value: unknown) => { const key = String(value ?? ''); retu
 
 /** Who recorded a change, by the name their operator account carries. */
 export const person = (state: PierState, id: unknown) => records(state, 'people').find(row => row.id === id)?.name ?? 'Former operator'
+/** The same, naming the agent when one acted for them and whoever approved it. */
+export function actedBy(state: PierState, id: unknown, agent?: { name: string; approvedBy: string[] }) {
+  if (!agent) return person(state, id)
+  return `${agent.name} for ${person(state, id)}${agent.approvedBy.length ? ` · approved by ${agent.approvedBy.map(who => person(state, who)).join(', ')}` : ''}`
+}
 
 /** An item as people read it; the SKU never breaks across lines. */
 export function ItemName({ state, id }: { state: PierState; id: string }) {

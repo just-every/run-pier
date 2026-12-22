@@ -57,11 +57,22 @@ An archive restores with the Pier release that made it: record the commit (`git 
 
 ## Stock authority and incident handling
 
-The edition roles are `owner`, `buyer`, `operator`, `warehouse`, `viewer` and `agent`. Native sessions establish the actor; the current edition role controls stock and document commands. After signing in with an existing native session, an owner opens Pier at `/app` → Activity → Invite an operator, then assigns a Pier role with Pier's existing operator-role form. A new invitation starts as `viewer`; invitation status is visible in the interface. Base's accepted response confirms the invitation request, not delivery. Locally the invitation mail is suppressed silently; no live email provider is configured. Buyers approve exact purchase commitments; operators approve reservation reallocation; warehouse staff perform and approve physical count/receipt/dispatch work; viewers read; agents prepare proposals. The owner decides source reconciliation. Changing a role or revoking native access must affect the next write.
+The edition roles are `owner`, `buyer`, `operator`, `warehouse`, `viewer` and `agent`. Native sessions establish the actor; the current edition role controls stock and document commands. After signing in with an existing native session, an owner opens Pier at `/app` → Activity → Invite an operator, then assigns a Pier role with Pier's existing operator-role form. A new invitation starts as `viewer`; invitation status is visible in the interface. Base's accepted response confirms the invitation request, not delivery. Locally the invitation mail is suppressed silently; no live email provider is configured. Buyers approve exact purchase commitments; operators approve reservation reallocation; warehouse staff perform and approve physical count/receipt/dispatch work; viewers read; the `agent` role prepares proposals. A company's own agent connects at `/mcp` instead and acts for one of these people, under the policy on `/agents`. The owner decides source reconciliation. Changing a role or revoking native access must affect the next write.
 
 Trace a position through its append-only movements, source document, actor, reason, command identity and any correction/import link. Retry a response-loss case with the same command identity and same payload. Do not repair a balance by editing a generic record or database row. Receipt reversal, count correction, return restocking and import undo must review downstream dependencies and use linked compensating operations. Already dispatched goods require a real return; restoring a snapshot cannot make them physically available.
 
 The complete operational flows, local proof and remaining boundaries are recorded in [CONTRACT.md](CONTRACT.md) and [ACCEPTANCE.md](ACCEPTANCE.md). This documentation does not claim acceptance of hosted operation, provider integrations, owner export completeness or physical warehouse accuracy.
+
+## The agent's own grant
+
+Whoever deploys Pier can issue their agent its own access, so the owner does not sign in for the shop's routine stock work. `deploy.json` names the one job it may have, `run-stock`. A deploy granted by a Run Edit Run Business publishes the public keys itself. Otherwise make a key and set the printed key ring as the Worker secret `RER_AGENT_INSTALLER_KEYS`:
+
+```sh
+rer agent-grant key --out installer-key.json
+rer agent-grant issue --origin https://pier.example.com --key installer-key.json --job run-stock --scope "pier:read pier:write" --agent-id shop --agent-name "Shop agent" --expires-in 2592000 --out grant.json
+```
+
+The private key and `grant.json` stay with the installer. The agent sends the grant's token as a bearer token to `/mcp`. It acts for the installation's first active owner, within the policy on `/agents`; a new grant for the same agent replaces the last one. The owner sees every grant on `/agents` and can revoke the agent there, which issuing again cannot undo. Removing the key from the ring ends every grant it signed. The grant lasts at most 90 days. An archive carries no grants, so a restored installation needs a new one.
 
 ## Hosted delivery
 

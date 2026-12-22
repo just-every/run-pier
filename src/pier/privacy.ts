@@ -1,6 +1,7 @@
 import { privateFieldCustody, typedErasureRefusal } from './custom-fields';
 import { redactionStatements, invalidateTransfersStatements } from '@runeditrun/rer/modules/portability/journal';
 import type { Bindings } from '../auth.server';
+import { erasePartyFromDoor } from './agent-door/erasure';
 import { canonicalJson, sha256 } from './import-kit';
 import { contains } from './privacy-plan';
 import { anonymizeSubject, personalValues } from './privacy-state';
@@ -72,6 +73,7 @@ async function eraseSubject(c: Context, p: any, env: Bindings) {
   const secretIds = [...c.s.webhookSubscriptions.map(r => ({ ...r, id:'webhook:' + r.id })), ...c.s.channels, ...c.s.bookConnections.map(r => ({ ...r, id:'books:' + r.id })), ...c.s.paymentConnections, ...c.s.shippingSettings, ...c.s.documentSettings].filter(r => plan.ids.has(r.id) || r.id.startsWith('books:') && plan.ids.has(r.id.slice(6)) || r.id.startsWith('webhook:') && plan.ids.has(r.id.slice(8))).map(r => r.id);
   for (const id of secretIds) statements.push(env.DB.prepare('DELETE FROM pier_channel_secrets WHERE channel_id=?').bind(id));
   statements.push(...await redactionStatements(env.DB), ...await invalidateTransfersStatements(env.DB));
+  if (!native) statements.push(...await erasePartyFromDoor(env.DB, env.SESSION_SECRET, new Set([...plan.ids, ...values]), { id:c.commandId, at:c.now }));
   c.privacyStatements = statements;
   return row(c, 'privacyReceipts', { kind:p.kind, subjectId:p.subjectId, subjectVersion, nativeBeforeVersion:native?.version ?? null, counts:preview.counts, completedAt:c.now, approvedBy:c.actor.id, outcome:'complete', retained:preview.retained, beyondLocalDeletion:preview.beyondLocalDeletion });
 }

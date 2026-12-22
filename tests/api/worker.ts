@@ -1,5 +1,6 @@
 import { runReplenishmentSchedule } from "../../src/pier/scheduled";
 import { pierResponse } from "../../src/pier/api";
+import { agentResponse } from "../../src/pier/agent-door/index";
 import { authConfig, authResponse, runtimeBindings } from "../../src/auth.server";
 import { devPersonas } from "../../src/dev-personas";
 import { withDevIdentity } from "../../src/modules/operator-auth/dev/index.mjs";
@@ -22,6 +23,7 @@ export default withDevIdentity({
     const RealDate=Date, clock=request.headers.get('x-pier-test-now');
     if(clock){const at=RealDate.parse(clock);if(!Number.isFinite(at))throw new Error('Invalid test clock');const TestDate=function(...args:any[]){return Reflect.construct(RealDate,args.length?args:[at]);};Object.setPrototypeOf(TestDate,RealDate);TestDate.prototype=RealDate.prototype;(TestDate as any).now=()=>at;globalThis.Date=TestDate as unknown as DateConstructor;}
     try { return (
+      (await agentResponse(request, env)) ??
       (await pierResponse(request, env)) ??
       (await authResponse(request, env)) ??
       new Response("Not found", { status: 404 })

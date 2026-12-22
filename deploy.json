@@ -12,6 +12,7 @@
     }
   ],
   "originVar": "AUTH_ORIGIN",
+  "installerJob": "run-stock",
   "publicSettings": ["MAIL_PROVIDER", "MAIL_FROM", "MAIL_RELAY_URL", "MAIL_ACCOUNT_ID"],
   "vars": {
     "AUTH_LOCAL": "false",

@@ -1,10 +1,12 @@
-import { operatorAuthPeople, ToolRefusal, type PeopleAdapter, type Person } from '../../modules/agent-door/index.ts'
+import { operatorAuthPeople, ToolRefusal, type PeopleAdapter, type Person, type ToolContext } from '../../modules/agent-door/index.ts'
 import { authConfig, operatorAuth, type Bindings } from '../../auth.server'
 import { requireAssurance } from '../../strong-auth/assurance'
 import { preparationScoped } from '../preparation-scope'
 import { customerScoped } from '../permissions'
 import type { Actor } from '../model'
 
+/** How the door names a call made on an installer-issued grant. */
+const installerClient = 'installer-grant:'
 interface NativeRow { version: number; operatorRole: string; status: string; displayName: string; data: string | null; enrolled: number; required: number }
 
 /** The sponsor's current native authority: oa_operators owns identity, Pier's role record owns the edition role.
@@ -29,10 +31,12 @@ function actorOf(id: string, row: NativeRow): Actor | null {
   return actor
 }
 
-export async function doorActor(env: Bindings, person: Pick<Person, 'id'>): Promise<Actor> {
-  const row = await nativeRow(env, person.id), actor = row && actorOf(person.id, row)
+/** The person this call acts for, with the agent that makes it. */
+export async function doorActor(env: Bindings, ctx: ToolContext): Promise<Actor> {
+  const row = await nativeRow(env, ctx.person.id), actor = row && actorOf(ctx.person.id, row)
   if (!actor) throw new ToolRefusal('sponsor_unavailable')
-  return actor
+  return { ...actor, agent: { id: ctx.agent.id, name: ctx.agent.name, paired: !!env.RER_OWNER_CLAIM_PUBLIC_KEYS, consent: ctx.consent,
+    grantId: ctx.clientId?.startsWith(installerClient) ? ctx.clientId.slice(installerClient.length) : undefined, approvedBy: ctx.approvers.map(person => person.id) } }
 }
 
 export function pierPeople(env: Bindings): PeopleAdapter {

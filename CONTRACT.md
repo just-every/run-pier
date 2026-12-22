@@ -1134,11 +1134,14 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | Tool | Does | Core clauses | Risk class | Today |
 | --- | --- | --- | --- | --- |
 | `pier.catalog.update` | Items, variants, units, barcodes, kits, custom fields and locations | PIER-001, CAT-001, CAT-002, KIT-001 | standard | none |
-| `pier.parties.update` | Customers, suppliers, terms, representatives and split policy | PIER-002, SALES-002 | standard | none |
-| `pier.stock.read` | Stock positions, traces, availability-to-promise and reports | STOCK-001, TRACE-001, SALES-003, REPORT-001, REPORT-002, REPORT-003 | standard | none |
+| `pier.parties.read` | Find a customer or supplier | PIER-002 | standard | `GET /api/pier/state` |
+| `pier.parties.update` | Customers, suppliers, terms, representatives and split policy | PIER-002, SALES-002 | standard | `party.save` |
+| `pier.stock.read` | Stock positions, traces, availability-to-promise and reports | STOCK-001, TRACE-001, SALES-003, REPORT-001, REPORT-002, REPORT-003 | standard | `GET /api/pier/state` |
 | `pier.imports.stage` | Stage, review and revise native or incumbent imports and history | PIER-003, MIGRATE-001, MIGRATE-002 | standard | none |
 | `pier.imports.commit` | Commit or undo a reviewed cutover | PIER-003, MIGRATE-001 | standard or destructive | none |
-| `pier.orders.create` | Create, import and reserve sales orders and recurring schedules | PIER-004, SALES-008, SALES-004 | standard | none |
+| `pier.orders.read` | Orders waiting to be sent, oldest first, and recent shipments | PIER-004, PIER-009 | standard | `GET /api/pier/state` |
+| `pier.orders.create` | Create, import and reserve sales orders and recurring schedules | PIER-004, SALES-008, SALES-004 | standard | `order.create` |
+| `pier.orders.reserve` | Set stock aside for an order still short | PIER-004 | standard | `order.reserve` |
 | `pier.orders.cancel` | Cancel unshipped demand | PIER-010 | standard | none |
 | `pier.quotes.send` | Version, price, send and convert quotes | SALES-001 | standard or external (+ commitment) | none |
 | `pier.routing.update` | Routing rules, dry runs and reroutes | SALES-007, SALES-010, SALES-011 | standard | none |
@@ -1146,17 +1149,18 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `pier.followups.configure` | Abandoned-cart reminder controls and consent | SALES-009 | external | none |
 | `pier.invoices.authorize` | Draft, authorize, credit and void customer invoices | SALES-006, TAX-001, CHANNEL-002 | money | none |
 | `pier.documents.send` | Generate and email business documents | PRINT-001 | standard or external | none |
-| `pier.purchasing.plan` | Plan replenishment and prepare PO drafts | BUY-001, BUY-005, BUY-008, AGENT-002 | standard | `proposal.prepare` |
+| `pier.purchasing.read` | Draft purchase orders and committed ones still expecting goods | PIER-005, PIER-006 | standard | `GET /api/pier/state` |
+| `pier.purchasing.plan` | Plan replenishment and prepare PO drafts | BUY-001, BUY-005, BUY-008, AGENT-002 | standard | `po.draft`, `proposal.prepare` |
 | `pier.purchasing.commit` | Commit an exact approved PO | PIER-005, BUY-002 | money · commitment | none |
 | `pier.purchasing.send` | Send a committed PO and chase confirmations | BUY-006, AGENT-003 | external · commitment | `po.sendApproved` |
 | `pier.purchasing.review_change` | Apply a supplier change or cancellation | BUY-007 | standard or money | none |
-| `pier.receiving.post` | Receive, correct and reverse receipts | PIER-006, PIER-007 | standard | none |
+| `pier.receiving.post` | Receive, correct and reverse receipts | PIER-006, PIER-007 | standard | `receipt.create` |
 | `pier.supplier_returns.manage` | Supplier returns, credits and replacements | BUY-003 | standard or money (+ external) | none |
 | `pier.bills.match` | Match and approve supplier invoices; read scorecards | BUY-004 | standard or money | none |
 | `pier.transfers.manage` | Dispatch and receive transfers | PIER-008 | standard | none |
-| `pier.dispatch.post` | Dispatch reserved lines and run the dispatch board | PIER-009, WMS-003 | standard | none |
+| `pier.dispatch.post` | Dispatch reserved lines and run the dispatch board | PIER-009, WMS-003 | standard | `dispatch.create` |
 | `pier.returns.manage` | Customer returns, inspection and restock | PIER-010 | standard or money | none |
-| `pier.counts.manage` | Capture, record and approve counts and stocktakes | PIER-011, COUNT-001 | standard | none |
+| `pier.counts.manage` | Capture, record and approve counts and stocktakes | PIER-011, COUNT-001 | standard or money | `count.capture`, `count.record`, `count.recount`, `count.approve` |
 | `pier.slotting.plan` | Location policies, replenishment and slotting tasks | WMS-002 | standard | none |
 | `pier.costing.update` | Costing method, landed cost and write-off reasons | COST-001, COST-002 | standard or money | none |
 | `pier.channels.connect` | Connect, map and backfill sales channels | CHANNEL-001, CHANNEL-004, CHANNEL-005, CHANNEL-006 | security · gated (+ external) | none |

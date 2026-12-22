@@ -184,6 +184,8 @@ export type Actor = {
   name: string;
   role: string;
   sessionId: string;
+  /** Set when an agent acts for this person through the agent door, which has no session. */
+  agent?: import("./agent-authority").ActorAgent;
   operatorVersion: number;
   permissionVersion?: number;
   preparationGrant?: import("./preparation-scope").PreparationGrant;

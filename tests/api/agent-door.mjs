@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { basics, buy, installation } from './harness.mjs';
+import { agentClient, installerKey } from './agent-fixture.mjs';
+
+async function shop(t) {
+  const installer = installerKey(), h = await installation({ bindings: { RER_AGENT_INSTALLER_KEYS: installer.ring } });
+  t.after(() => h.close());
+  const b = await basics(h), issued = await installer.issue(h.origin);
+  assert.equal(issued.status, 201, JSON.stringify(issued.body));
+  return { h, b, installer, call: agentClient(h.origin, issued.body.grant.token) };
+}
+const done = answer => { assert.ok(answer.result, JSON.stringify(answer)); return answer.result; };
+const stockOf = async (call, itemId) => done(await call('pier.stock.read', { itemId })).items[0].stock;
+
+/** SURFACE-001: an agent runs a day of stock on its own grant, and the owner decides the write-off. */
+export async function agentDay(t) {
+  const { h, b, installer, call } = await shop(t);
+  const ada = done(await call('pier.parties.update', { kind: 'customer', name: 'Ada Weaver', email: 'ada@example.test' })).party;
+  const order = done(await call('pier.orders.create', { customerId: ada.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '3', price: '2' }] })).order;
+  assert.deepEqual([order.ready, order.lines[0].reserved, order.lines[0].backorder], [false, '0', '3']);
+  assert.equal((await stockOf(call, b.item.id)).waiting, '3');
+
+  const po = await buy(h, b), purchase = done(await call('pier.purchasing.read')).purchaseOrders[0];
+  assert.equal(purchase.lines[0].outstanding, '10');
+  done(await call('pier.receiving.post', { poId: po.id, supplierReference: 'DN-1', lines: [{ poLineId: purchase.lines[0].poLineId, locationId: b.source.id, quantity: '8' }] }));
+  assert.equal(done(await call('pier.orders.reserve', { orderId: order.id })).order.ready, true);
+  const free = await stockOf(call, b.item.id);
+  assert.deepEqual([free.onHand, free.reserved, free.available, free.waiting], ['8', '3', '5', '0']);
+
+  // An exact retry finds the first shipment; it never sends twice.
+  const parcel = { orderId: order.id, trackingNumber: 'TRACK-1' };
+  const first = done(await call('pier.dispatch.post', parcel, { key: 'parcel-1' })), again = done(await call('pier.dispatch.post', parcel, { key: 'parcel-1' }));
+  assert.equal(first.shipment.id, again.shipment.id);
+  assert.equal((await stockOf(call, b.item.id)).onHand, '5');
+  assert.equal(done(await call('pier.orders.read')).count, 0);
+  assert.equal(done(await call('pier.orders.read', { show: 'sent' })).sent[0].trackingNumber, 'TRACK-1');
+  // A refusal carries Pier's own reason.
+  const refused = await call('pier.dispatch.post', { ...parcel, trackingNumber: 'TRACK-2' });
+  assert.ok(refused.code && refused.reason, JSON.stringify(refused));
+
+  const spoiled = { action: 'record', locationId: b.source.id, reason: 'Water damage', lines: [{ itemId: b.item.id, quantity: '3' }] };
+  assert.equal(done(await call('pier.counts.manage', spoiled)).next, 'recount');
+  const counted = done(await call('pier.counts.manage', spoiled));
+  assert.equal(counted.next, 'approve');
+  const approve = { action: 'approve', countId: counted.count.id, version: counted.count.version };
+  const pending = await call('pier.counts.manage', approve, { key: 'write-off-1' });
+  assert.equal(pending.code, 'approval_required', JSON.stringify(pending));
+  assert.equal((await stockOf(call, b.item.id)).onHand, '5');
+  const path = `/agents/api/approvals/${pending.approval.id}`;
+  // The owner approves exactly the summary shown: what, where, why and its recorded cost.
+  const { approval } = await (await h.request(path)).json();
+  assert.match(JSON.stringify(approval.summary.items), /Water damage.*3 × BOLT Brass bolt counted, 5 in Pier/);
+  assert.deepEqual(approval.summary.amount, { value: 0.5, currency: 'USD' });
+  const approved = await h.request(`${path}/approve`, { method: 'POST', body: { revision: approval.revision, summary_sha256: approval.summary_sha256 } });
+  assert.equal(approved.status, 200, await approved.clone().text());
+  assert.equal((await stockOf(call, b.item.id)).onHand, '3');
+  assert.equal(done(await call('pier.counts.manage', approve, { key: 'write-off-1' })).count.status, 'posted');
+
+  const state = await h.invariant(), owner = state.actor.id;
+  const event = state.auditEvents.find(row => row.type === 'count.approve' && row.outcome !== 'refused');
+  assert.deepEqual([event.actorId, event.agent.name, event.agent.approvedBy], [owner, 'Shop agent', [owner]]);
+
+  // Pause, a narrower grant and withdrawal each stop it before anything is written.
+  const add = { kind: 'customer', name: 'Late Caller' }, { version } = state;
+  const people = (action, body = {}) => h.request(`/agents/api/${action}`, { method: 'POST', body });
+  await people('pause', { paused: true });
+  assert.equal((await call('pier.parties.update', add)).code, 'agents_paused');
+  await people('pause', { paused: false });
+  const reader = await installer.issue(h.origin, { id: 'reader', name: 'Reader', scope: 'pier:read' });
+  assert.equal((await agentClient(h.origin, reader.body.grant.token)('pier.parties.update', add)).code, 'insufficient_scope');
+  // Even a write already prepared when the owner revokes the agent does not land.
+  const pause = randomUUID(), prepared = call('pier.parties.update', add, { headers: { 'x-pier-test-pause': pause } });
+  for (let ready = false; !ready;) ready = (await (await h.request(`/__test/prepared/${pause}`)).json()).ready;
+  assert.equal((await people('agents/installer%3Ashop/revoke')).status, 200);
+  await h.request(`/__test/prepared/${pause}`, { method: 'DELETE' });
+  assert.ok((await prepared).code);
+  assert.ok((await call('pier.parties.update', add)).code);
+  const after = await h.state();
+  assert.ok(after.version === version && !after.parties.some(party => party.name === add.name));
+}
+
+/** DATA-002: erasing a customer also clears what an agent's calls kept about them. */
+export async function agentErasure(t) {
+  const { h, call } = await shop(t);
+  const args = { kind: 'customer', name: 'Forget Me', email: 'forget@example.test' };
+  const { party } = done(await call('pier.parties.update', args, { key: 'add-forget' }));
+  done(await call('pier.parties.read', { kind: 'customer', search: 'Forget' }));
+  const kept = async () => (await Promise.all(['calls', 'audit', 'approvals', 'reviews', 'events', 'usage'].map(async table => JSON.stringify((await h.db.prepare(`SELECT * FROM agent_door_${table}`).all()).results)))).join('');
+  assert.ok((await kept()).includes(party.id));
+  const preview = await (await h.request(`/api/pier/privacy?kind=customer&subjectId=${party.id}`)).json();
+  await h.command('privacy.eraseSubject', { kind: 'customer', subjectId: party.id, planHash: preview.planHash, confirm: true });
+  const after = await kept();
+  for (const value of [party.id, args.name, args.email]) assert.ok(!after.includes(value), value);
+  assert.equal((await call('pier.parties.update', args, { key: 'add-forget' })).code, 'subject_erased');
+}

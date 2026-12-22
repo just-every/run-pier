@@ -373,6 +373,15 @@ export async function execute(
   }
   return null;
 }
+/** What every stock command owes the connected channels and books once it commits. */
+export async function followUp(env: Bindings, outcome: { replayed?: boolean }, execution?: Pick<ExecutionContext, 'waitUntil'>) {
+  // Settled replays recover their durable result. Uncertain ledger work
+  // still reconciles, while explicit and scheduled syncs always read back.
+  const booksPending = !outcome.replayed || (await load(env.DB)).bookJobs.some(job => job.document && !['posted','reconciled','skipped'].includes(job.status));
+  const work = Promise.all([syncChannels(env), ...(booksPending ? [syncBooks(env)] : [])]);
+  if (execution) execution.waitUntil(work);
+  else await work;
+}
 /** The owner's copy of a closed day, sent once the close commits and recorded as its own command. */
 async function deliver(env: Bindings, actor: Actor, commandId: string, outcome: any) {
   const day = (await load(env.DB)).dispatchDays.find((d) => d.id === outcome.result?.id);
@@ -795,12 +804,7 @@ export async function pierResponse(
     if (outcome && ['po.send','slowStock.check','slowStock.flag','order.repromise','order.promisePolicy','po.confirm'].includes(type)) await deliverCorrespondence(env);
     if (outcome && type === "dispatch.close") return reply(await deliver(env, actor, commandId, outcome));
     if (outcome) {
-      // Settled replays recover their durable result. Uncertain ledger work
-      // still reconciles, while explicit and scheduled syncs always read back.
-      const booksPending = !outcome.replayed || (await load(env.DB)).bookJobs.some(job => job.document && !['posted','reconciled','skipped'].includes(job.status));
-      const followUp = Promise.all([syncChannels(env), ...(booksPending ? [syncBooks(env)] : [])]);
-      if (execution) execution.waitUntil(followUp);
-      else await followUp;
+      await followUp(env, outcome, execution);
       return reply(outcome);
     }
     return reply(

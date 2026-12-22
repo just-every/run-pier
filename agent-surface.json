@@ -3,9 +3,20 @@
   "seed": "pier",
   "specialist": "inventory controller",
   "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
+  "verification": { "fixtures": { "module": "tests/agent-phase-fixtures.mjs" } },
   "tools": [
     { "name": "pier.stock.read", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["STOCK-001", "TRACE-001"] },
-    { "name": "pier.questions.ask", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["AGENT-006"] }
+    { "name": "pier.orders.read", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["PIER-004", "PIER-009"] },
+    { "name": "pier.parties.read", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["PIER-002"] },
+    { "name": "pier.purchasing.read", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["PIER-005", "PIER-006"] },
+    { "name": "pier.questions.ask", "scope": "pier:read", "readOnly": true, "classes": ["standard"], "clauses": ["AGENT-006"] },
+    { "name": "pier.parties.update", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-002"] },
+    { "name": "pier.orders.create", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-004"] },
+    { "name": "pier.orders.reserve", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-004"] },
+    { "name": "pier.dispatch.post", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-009"] },
+    { "name": "pier.receiving.post", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-006"] },
+    { "name": "pier.counts.manage", "scope": "pier:write", "readOnly": false, "classes": ["standard", "money"], "clauses": ["PIER-011", "COUNT-001"] },
+    { "name": "pier.purchasing.plan", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-005", "AGENT-002"] }
   ],
   "notTools": [
     { "clauses": ["SCAN-001", "SCAN-002", "WMS-001", "WMS-004", "WMS-005"], "reason": "device" },
@@ -15,8 +26,20 @@
   ],
   "resources": [],
   "journey": [
-    { "id": "stock", "tool": "pier.stock.read", "args": {}, "expect": [{ "class": "standard" }] },
-    { "id": "orders", "tool": "pier.questions.ask", "args": { "kind": "orders" }, "expect": [{ "class": "standard", "facts": { "measure": 1 } }] }
+    { "id": "stock", "tool": "pier.stock.read", "args": { "itemId": { "$fixture": "shop", "pointer": "/item" } }, "expect": [{ "class": "standard" }] },
+    { "id": "questions", "tool": "pier.questions.ask", "args": { "kind": "orders" }, "expect": [{ "class": "standard", "facts": { "measure": 1 } }] },
+    { "id": "waiting", "tool": "pier.orders.read", "args": {}, "expect": [{ "class": "standard" }] },
+    { "id": "find", "tool": "pier.parties.read", "args": { "kind": "customer" }, "expect": [{ "class": "standard" }] },
+    { "id": "purchases", "tool": "pier.purchasing.read", "args": {}, "expect": [{ "class": "standard" }] },
+    { "id": "customer", "tool": "pier.parties.update", "args": { "kind": "customer", "name": "Ada Weaver", "email": "ada@example.test" }, "expect": [{ "class": "standard" }] },
+    { "id": "order", "tool": "pier.orders.create", "args": { "customerId": { "$from": "customer", "pointer": "/party/id" }, "warehouse": "Shop", "lines": [{ "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "1", "price": "9" }] }, "expect": [{ "class": "standard" }] },
+    { "id": "delivery", "tool": "pier.receiving.post", "args": { "poId": { "$fixture": "shop", "pointer": "/po" }, "supplierReference": "Second delivery", "lines": [{ "poLineId": { "$fixture": "shop", "pointer": "/poLine" }, "locationId": { "$fixture": "shop", "pointer": "/shelf" }, "quantity": "6" }] }, "expect": [{ "class": "standard" }] },
+    { "id": "aside", "tool": "pier.orders.reserve", "args": { "orderId": { "$fixture": "shop", "pointer": "/order" } }, "expect": [{ "class": "standard" }] },
+    { "id": "parcel", "tool": "pier.dispatch.post", "args": { "orderId": { "$fixture": "shop", "pointer": "/order" }, "trackingNumber": "TRACK-1" }, "expect": [{ "class": "standard" }] },
+    { "id": "count", "tool": "pier.counts.manage", "args": { "action": "record", "locationId": { "$fixture": "shop", "pointer": "/shelf" }, "reason": "Water damage", "lines": [{ "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "3" }] }, "expect": [{ "class": "standard" }] },
+    { "id": "recount", "tool": "pier.counts.manage", "args": { "action": "record", "locationId": { "$fixture": "shop", "pointer": "/shelf" }, "reason": "Water damage, counted again", "lines": [{ "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "3" }] }, "expect": [{ "class": "standard" }] },
+    { "id": "writeoff", "tool": "pier.counts.manage", "args": { "action": "approve", "countId": { "$from": "recount", "pointer": "/count/id" }, "version": { "$from": "recount", "pointer": "/count/version" } }, "expect": [{ "class": "money" }] },
+    { "id": "restock", "tool": "pier.purchasing.plan", "args": { "supplierId": { "$fixture": "shop", "pointer": "/supplier" }, "promiseDate": "2030-02-28", "reason": "Below a month of sales", "lines": [{ "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "10", "price": "4" }] }, "expect": [{ "class": "standard" }] }
   ],
   "witness": { "tool": "pier.stock.read", "args": {} },
   "spend": { "none": true }
