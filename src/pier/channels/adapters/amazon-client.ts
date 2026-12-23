@@ -16,7 +16,7 @@ export function amazonClient(config: ChannelConfig): AmazonRequest {
     })
     const { body } = await request('https://api.amazon.com/auth/o2/token', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: form.toString(),
-    }, 'Amazon authorization')
+    }, 'Amazon authorization', [400, 401, 403])
     const result = object(body)
     const token = string(result.access_token, 'Amazon access token')
     const lifetime = integer(result.expires_in, 'Amazon token lifetime')

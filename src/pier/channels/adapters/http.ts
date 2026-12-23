@@ -50,17 +50,23 @@ export function baseUrl(config: ChannelConfig): URL {
   return url
 }
 
+/** A failed channel request, with the reason in words for the owner. */
+export class ChannelFailure extends Error {
+  constructor(message: string, readonly reason: string) { super(message) }
+}
+
 /** Never follow redirects with a provider credential, or expose provider bodies/tokens in errors. */
-export async function request(url: URL | string, init: RequestInit, operation: string): Promise<{ response: Response; body: unknown }> {
+export async function request(url: URL | string, init: RequestInit, operation: string, refused = [401, 403]): Promise<{ response: Response; body: unknown }> {
   let response: Response
   try {
-    response = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(30_000) })
+    response = await fetch(url, { signal: AbortSignal.timeout(30_000), ...init, redirect: 'manual' })
   } catch {
-    throw new Error(`${operation}: network request failed; reconcile any possible external write before replay`)
+    throw new ChannelFailure(`${operation}: network request failed; reconcile any possible external write before replay`, 'The channel did not answer.')
   }
-  if (!response.ok) throw new Error(`${operation}: provider HTTP ${response.status}`)
+  if (!response.ok) throw new ChannelFailure(`${operation}: provider HTTP ${response.status}`, refused.includes(response.status)
+    ? `The channel refused access (HTTP ${response.status}). Check this connection's credentials.` : `The channel answered with an error (HTTP ${response.status}).`)
   let body: unknown
-  try { body = await response.json() } catch { throw new Error(`${operation}: invalid JSON response`) }
+  try { body = await response.json() } catch { throw new ChannelFailure(`${operation}: invalid JSON response`, "The channel's answer could not be read.") }
   return { response, body }
 }
 

@@ -19,7 +19,7 @@ export async function shopifyAccessToken(config: ChannelConfig): Promise<string>
   const { body } = await request(url, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'client_credentials', client_id: credential(config, 'clientId'), client_secret: credential(config, 'clientSecret') }).toString(),
-  }, 'Shopify authorization')
+  }, 'Shopify authorization', [400, 401, 403])
   const result = object(body, 'Shopify authorization response')
   if (!integer(result.expires_in, 'Shopify token lifetime')) throw new Error('Shopify returned an expired access token')
   return string(result.access_token, 'Shopify access token')

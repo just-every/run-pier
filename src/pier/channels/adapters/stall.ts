@@ -1,4 +1,5 @@
 import type { Adapter, ChannelConfig, ChannelOrder, Listing } from './types';
+import { ChannelFailure, request } from './http';
 
 const dollars = (cents: number) => (cents / 100).toFixed(2);
 const discount = (order: any, line: any): number => order.promotion?.lineDiscounts?.find((l: any) => l.sku === line.sku)?.discountCents ?? 0;
@@ -27,9 +28,8 @@ function order(o: any): ChannelOrder {
 /** Stall already reads Pier live and reserves paid orders through Pier's command door. */
 export function createStallAdapter(config: ChannelConfig): Adapter {
   const read = async (path: string, authenticated = true) => {
-    const response = await fetch(config.baseUrl + path, { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { ...(authenticated ? { authorization: `Bearer ${config.credentials.accessToken}` } : {}), ...(config.credentials.devKey ? { 'x-rer-dev-key': config.credentials.devKey } : {}) } });
-    if (!response.ok) throw new Error('Stall refused API access.');
-    return response.json() as Promise<any>;
+    const { body } = await request(config.baseUrl + path, { signal: AbortSignal.timeout(10000), headers: { ...(authenticated ? { authorization: `Bearer ${config.credentials.accessToken}` } : {}), ...(config.credentials.devKey ? { 'x-rer-dev-key': config.credentials.devKey } : {}) } }, 'Stall read');
+    return body as any;
   };
   return {
     async listings(): Promise<Listing[]> {
@@ -45,7 +45,10 @@ export function createStallAdapter(config: ChannelConfig): Adapter {
     async stock(listing: Listing, quantity: string) {
       const catalogue = await read('/api/stall/catalogue', false);
       const observed = catalogue.items.find((i: any) => i.sku === listing.sku);
-      if (!observed || observed.available !== quantity) throw new Error('Stall live availability does not match this channel allocation. Check its Pier connection and warehouse scope.');
+      if (!observed || observed.available !== quantity) {
+        const difference = 'Stall live availability does not match this channel allocation. Check its Pier connection and warehouse scope.';
+        throw new ChannelFailure(difference, difference);
+      }
     },
   };
 }

@@ -1,9 +1,10 @@
 import type { Bindings } from '../../auth.server';
 import { execute } from '../api';
 import { load, activeAutomationActors, authority, policyAuthority, currentOwnerAuthority } from '../storage';
-import { type Row, type Actor, type State } from '../model';
+import { Problem, type Row, type Actor, type State } from '../model';
 import { credentials } from './secrets';
 import { adapter } from './adapters';
+import { ChannelFailure } from './adapters/http';
 import { activeRule } from '../routing';
 import { publicationTargets } from './publications';
 import { providerOperation, type ProviderAudit } from '../provider-audit';
@@ -22,6 +23,10 @@ function currentReview(s: State, actors: Record<string, string>, resync: Resync)
   return incoming && order && channelOrderDiagnoses({ s, actor, commandId, now: '', automationActors: actors }, incoming, order)
     .some(line => line.orderLineId === approval.orderLineId && line.resync?.reviewKey === approval.reviewKey);
 }
+
+/** Name credentials only when the channel refused them, or none are stored. */
+const reason = (error: unknown) => error instanceof ChannelFailure ? error.reason : error instanceof Problem ? error.message
+  : 'Pier could not use what the channel sent.';
 
 /** One installation-wide lease prevents slow stock requests overtaking newer ones. */
 export async function syncChannels(env: Bindings, resync?: Resync) {
@@ -75,8 +80,8 @@ export async function syncChannels(env: Bindings, resync?: Resync) {
         ]);
         await record(ch, 'channel.ingest', { listings, orders });
         connections.set(ch.id, remote); result.imported = orders.length;
-      } catch {
-        result.problem = 'Channel read failed. Check credentials, store address and API access, then sync again.';
+      } catch (error) {
+        result.problem = `Orders and listings were not read. ${reason(error)} Pier tries again every minute.`;
         await record(ch, 'channel.failed', { problem: result.problem });
       }
     }
@@ -158,10 +163,10 @@ export async function syncChannels(env: Bindings, resync?: Resync) {
               reconcile ? { idempotencyKey: resync?.commandId ?? crypto.randomUUID(), beforeWrite: () => beforeWrite(state) } : undefined));
           await record(ch, 'channel.published', { listingId: listing.id, target: target ?? null, quantity, reviewed: !!resync, acceptanceMs: Date.now() - start });
           result.published!++;
-        } catch {
+        } catch (error) {
           if (resync && !currentReview(await load(env.DB), await activeAutomationActors(env.DB), resync))
             return { channels: summary, reviewChanged: true };
-          await record(ch, 'channel.failed', { listingId: listing.id, problem: 'Stock update was not confirmed by the channel API. Check access and sync again.' });
+          await record(ch, 'channel.failed', { listingId: listing.id, problem: `Stock update was not confirmed by the channel. ${reason(error)}` });
           result.problem = 'One or more stock updates need attention.';
         }
       }
