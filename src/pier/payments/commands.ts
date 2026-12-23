@@ -4,6 +4,7 @@ import { amount, CENT, money } from '../money';
 import { credentials, seal } from '../channels/secrets';
 import { append, expireLinks, find, nativeBalance, records } from '../invoices/state';
 import { payLinkFor } from './tokens';
+import { receivedPayments } from './received';
 export const CONNECTION = 'payment:stripe';
 
 export async function paymentCommands(c: Context, type: string, p: any, env: Bindings): Promise<Row | undefined> {
@@ -23,6 +24,8 @@ export async function paymentCommands(c: Context, type: string, p: any, env: Bin
     const data = { provider: 'stripe', mode: p.mode, enabled: true, approvedBy: c.actor.id, consentAt: c.now, methods: ['card', 'us_bank_account'], webhookConfigured: true, ledgerStatus: 'pending-external-reconciliation' };
     return old ? Object.assign(old, data, { version: old.version + 1 }) : append(c, 'paymentConnections', { id: CONNECTION, ...data });
   }
+  const received = receivedPayments(c, type, p);
+  if (received) return received;
   const connection = records(c.s, 'paymentConnections').find(r => r.id === CONNECTION) ?? fail('PAYMENT_CONNECTION', 'An owner must connect Stripe invoice payments first.');
   if (!connection.enabled) fail('PAYMENT_CONNECTION', 'An owner must connect Stripe invoice payments first.');
   if (type === 'payment.disconnect') {

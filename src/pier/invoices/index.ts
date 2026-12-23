@@ -66,7 +66,7 @@ export async function invoices(c: Context, type: string, p: any, env?: Bindings)
     invoice.status = 'cancelled'; invoice.cancelReason = text(p.reason);
   } else if (type === 'invoice.void') {
     if (invoice.status !== 'authorized') fail('INVOICE_STATE', 'Only an authorized unpaid invoice may be voided.');
-    if (records(c.s, 'invoicePayments').some(r => r.invoiceId === invoice.id && amount(r.amount) > 0n) || records(c.s, 'invoiceCredits').some(r => r.invoiceId === invoice.id && r.status === 'authorized')) fail('INVOICE_PAID', 'An invoice with payments or credits must be corrected with a linked credit note.');
+    if (records(c.s, 'invoicePayments').some(r => r.invoiceId === invoice.id && r.status === 'succeeded') || records(c.s, 'invoiceCredits').some(r => r.invoiceId === invoice.id && r.status === 'authorized')) fail('INVOICE_PAID', 'An invoice with payments or credits must be corrected with a linked credit note.');
     requireNoCollection(c.s, invoice.id);
     invoice.status = 'voided'; invoice.voidReason = text(p.reason); invoice.voidedAt = c.now; invoice.voidedBy = c.actor.id;
     invoice.ledger = { ...invoice.ledger, status: 'void-pending-external-reversal' }; invoice.tax = { ...invoice.tax, reversal: 'pending-external-reversal' };

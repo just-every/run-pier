@@ -69,6 +69,28 @@ async function verifyPartialShipmentDrafts(t) {
     const authorized = await h.command('invoice.authorize', { invoiceId: reviewed.id, version: reviewed.version });
     assert.equal(authorized.status, 'authorized');
   }
+  await verifyReceivedPayments(h, drafts, warehouse);
+}
+
+/** Traders pay by bank transfer: one transfer for two invoices, a short one and a mistaken entry. */
+async function verifyReceivedPayments(h, drafts, warehouse) {
+  const invoice = async i => (await h.state()).invoices.find(row => row.id === drafts[i].id);
+  const receive = async (i, amount, options, change = {}) => h.command('payment.received', { invoiceId: drafts[i].id, version: (await invoice(i)).version, amount, receivedOn: '2026-11-06', method: 'bank-transfer', reference: 'Transfer 8841', ...change }, options);
+  await receive(0, '13.50', { as: warehouse, error: 'SCOPE' });
+  await receive(0, '13.51', { error: 'PAYMENT_AMOUNT' });
+  await receive(0, '13.50', { error: 'PAYMENT_DATE' }, { receivedOn: '2026-11-07' });
+  await receive(0, '13.50', { error: 'INPUT' }, { reference: '' });
+  const paid = await receive(0, '13.50');
+  assert.deepEqual([paid.amount, paid.status, paid.receivedOn, paid.reference], ['13.500000000000', 'succeeded', '2026-11-06', 'Transfer 8841']);
+  await receive(1, '20.00');
+  assert.deepEqual([(await invoice(0)).balance, (await invoice(1)).balance], ['0.000000000000', '1.600000000000']);
+  await receive(0, '1.00', { error: 'PAYMENT_AMOUNT' });
+  await receive(1, '1.60', {}, { reference: 'Transfer 8850' });
+  const wrong = (await h.state()).invoicePayments.find(p => p.reference === 'Transfer 8850');
+  await h.command('payment.withdraw', { paymentId: wrong.id, version: wrong.version, reason: 'Paid for another customer' });
+  await h.command('payment.withdraw', { paymentId: wrong.id, version: wrong.version + 1, reason: 'Again' }, { error: 'PAYMENT_STATE' });
+  assert.equal((await invoice(1)).balance, '1.600000000000');
+  await h.command('invoice.void', { invoiceId: drafts[1].id, version: (await invoice(1)).version, reason: 'Has a payment' }, { error: 'INVOICE_PAID' });
 }
 
 async function verifyShipmentInvoiceReview(t) {

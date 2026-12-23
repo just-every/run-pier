@@ -14,6 +14,12 @@ Add the company name and address in **Purchasing** first. The renderer embeds No
 
 The straight bill of lading uses the VICS form structure with owner-entered shipper/consignee, carrier SCAC/PRO, freight terms, handling units, packages, net/gross weights and NMFC classification. The physical pickup signatures remain blank. Long source particulars continue on labeled supplements.
 
+## Record a bank transfer, check or cash
+
+When a customer pays into your bank, open **Customer invoices and credits** and use **Record a payment you received**. Choose the invoice and enter the amount, the date it arrived and what the bank line or check says. The open balance falls by exactly that amount, so a short payment leaves the rest open. For one transfer that covers several invoices, record each invoice's part. Pier does not read your bank: the entry is the owner's own record, with its evidence.
+
+An amount above the open balance, a future date and the same bank line twice on one invoice are refused. An open Stripe checkout for the invoice must be expired first. **Withdraw entry** corrects a mistake: the invoice is open again, and the entry stays with its reason.
+
 ## Invoice-specific payment links
 
 Connect the matching Stripe test or live account under **Invoice payment connection**, with explicit owner consent and its webhook signing secret. Configure `/api/pier/payments/stripe/webhook` in that account. **Create invoice payment link** creates a signed link to that invoice only. Generate the invoice again to include its link; an emailed statement includes links to its open invoices. The Stripe adapter pins its protocol version and filters Dashboard-enabled payment methods to card and, for USD, US bank account. Card and US bank-account details are entered on Stripe's hosted page, never in Pier.
