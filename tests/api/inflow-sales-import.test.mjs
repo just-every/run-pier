@@ -162,4 +162,64 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   assert.equal((await h.request('/api/pier/state', { as: foreign })).status, 401);
   const empty = await other.state();
   for (const kind of ['items', 'orders', 'reservations', 'movements', 'imports']) assert.deepEqual(empty[kind], []);
+  await verifyLotMoveIn(t);
 });
+
+const commit = async (h, batch) => {
+  batch = await freeze(h, batch);
+  return h.command('import.commit', { batchId: batch.id, version: batch.version });
+};
+
+const teaProducts = 'ProductName,SKU,Uom,Cost,TrackLots,TrackExpiry\nSencha,SEN,ea,2.35,TRUE,TRUE\nRooibos,ROO,ea,1.1,TRUE,TRUE\nTin,TIN,ea,0.5,FALSE,FALSE\n';
+const teaStock = 'ProductName,Location,Sublocation,LotNumber,ExpiryDate,Quantity\nSencha,Main,A1,S-1,6/30/2027,10\nSencha,Main,A1,S-2,3/31/2027,5\nSencha,Shop,F1,S-1,6/30/2027,4\nTin,Main,A1,,,7\n';
+const teaCheck = 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,22,38.75\nShop,F1,ea,4,9.4\n';
+const teaMove = (stock = {}) => ({
+  provider: 'inflow', namespace: 'inflow:synthetic-tea', sourceVersion: 'lot export', mappingRevision: '1', exportedAt: '2026-12-23T00:00:00Z', cutoffTimezone: 'America/Los_Angeles', currency: 'USD',
+  files: [
+    { name: 'products.csv', kind: 'items', csv: teaProducts, columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost', lotTracking: 'TrackLots' }, constants: { packSize: '1' }, archivedColumns: { TrackExpiry: 'Expiry dates move with each lot.' } },
+    { name: 'stock.csv', kind: 'positions', csv: teaStock, columns: { itemKey: 'ProductName', warehouse: 'Location', bin: 'Sublocation', quantity: 'Quantity', lot: 'LotNumber', expiry: 'ExpiryDate' }, constants: { status: 'sellable' }, dateFormat: 'M/D/YYYY', ...stock },
+    { name: 'check.csv', kind: 'controls', csv: teaCheck, columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
+    { name: 'customers.csv', kind: 'customers', csv: 'Name\nMaple Pantry\n', columns: { key: 'Name', name: 'Name' } },
+    { name: 'orders.csv', kind: 'orders', csv: 'Order,Customer,Product,Open,Ship\nSO-1,Maple Pantry,Sencha,8,1/4/2027\n', columns: { orderKey: 'Order', customerKey: 'Customer', itemKey: 'Product', quantity: 'Open', promiseDate: 'Ship' }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining', dateFormat: 'M/D/YYYY' },
+  ],
+});
+const lotsOf = (state, itemId) => state.tracePositions.filter(p => p.itemId === itemId && p.quantity !== '0').map(p => [p.lot, p.expiry, state.locations.find(l => l.id === p.locationId).name, p.quantity]).sort();
+
+/** Stock kept in lots opens with each lot, expiry date and cost, ships the earliest expiry first and undoes completely. */
+async function verifyLotMoveIn(t) {
+  const h = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => h.close());
+  const refused = async (csv, code, pattern, row, extra = {}) => {
+    const batch = await h.command('import.stage', teaMove({ csv, ...extra }));
+    assert.ok(batch.errors.some(e => e.code === code && pattern.test(e.message) && e.location?.row === row), JSON.stringify(batch.errors));
+  };
+  await refused(teaStock.replace('S-2,', ','), 'TRACE_LOT', /lot/, 3);
+  await refused(teaStock.replace('S-2,3/31/2027', 'S-1,6/30/2027'), 'DUPLICATE', /lot/, 3);
+  await refused(teaStock.replace('3/31/2027', '31/3/2027'), 'DATE', /expiry date/, 3);
+  await refused(teaStock.replace('Tin,Main,A1,,,', 'Tin,Main,A1,,1/1/2028,'), 'TRACE_LOT', /expiry/, 5);
+  await refused(teaStock.replace('Shop,F1,S-1,6/30/2027', 'Shop,F1,S-1,7/1/2027'), 'TRACE_IDENTITY', /expiry/, 4);
+  const unmapped = teaMove().files[1].columns; delete unmapped.lot; delete unmapped.expiry;
+  await refused(teaStock, 'UNSUPPORTED_TRACKING', /LotNumber/, 2, { columns: unmapped, archivedColumns: { LotNumber: 'Not needed', ExpiryDate: 'Not needed' } });
+  assert.deepEqual((await h.state()).positions, []);
+
+  const posted = await commit(h, await h.command('import.stage', teaMove()));
+  let state = await h.invariant();
+  const item = name => state.items.find(i => i.name === name);
+  const sencha = item('Sencha');
+  assert.deepEqual([sencha, item('Rooibos'), item('Tin')].map(i => i.tracePolicy && [i.tracePolicy.mode, i.tracePolicy.allocation]), [['lot', 'fefo'], ['lot', 'fefo'], undefined]);
+  assert.deepEqual(lotsOf(state, sencha.id), [['S-1', '2027-06-30', 'A1', '10'], ['S-1', '2027-06-30', 'F1', '4'], ['S-2', '2027-03-31', 'A1', '5']]);
+  const report = await (await h.request('/api/pier/reports')).json();
+  assert.equal(report.valuation.total, '48.150000000000');
+
+  const [order] = state.orders;
+  await h.command('dispatch.create', { orderId: order.id, shipmentReference: 'First', lines: [{ orderLineId: order.lines[0].id, quantity: '8' }] });
+  state = await h.invariant();
+  assert.deepEqual(lotsOf(state, sencha.id), [['S-1', '2027-06-30', 'A1', '7'], ['S-1', '2027-06-30', 'F1', '4']]);
+  await h.command('import.undo', { batchId: posted.id, version: posted.version, reason: 'Already shipped from it' }, { error: 'IMPORT_DEPENDENCY' });
+
+  const second = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => second.close());
+  const again = await commit(second, await second.command('import.stage', teaMove()));
+  await second.command('import.undo', { batchId: again.id, version: again.version, reason: 'Withdraw an untouched move' });
+  state = await second.invariant();
+  for (const kind of ['items', 'locations', 'orders', 'positions', 'traceIdentities', 'traceEvents', 'traceReservations']) assert.deepEqual(state[kind] ?? [], [], kind);
+  await commit(second, await second.command('import.stage', teaMove()));
+}

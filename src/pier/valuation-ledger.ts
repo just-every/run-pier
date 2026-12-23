@@ -209,7 +209,9 @@ export function valuationLedger(s: State, end: string, observe?: ObserveValuatio
         const value = original ? originalValue === null ? null : share(originalValue, q, decimal(original.quantity))
           : opening ? openingValue(q, opening, batch) : null;
         const traces=(s.traceEvents??[]).filter(e=>e.movementId===m.id&&BigInt(e.quantity)>0n);
-        layers = traces.length ? traces.map(e=>({quantity:BigInt(e.quantity),value:null,sourceId:m.id,receivedAt:m.createdAt,traceId:e.identityId})) : [{ quantity: q, value, sourceId: m.id, receivedAt: m.createdAt }];
+        // Only a reviewed opening names what its lots cost; a counted increase stays unvalued.
+        const values = opening && value !== null ? allocate(value, traces.map(e=>BigInt(e.quantity))) : traces.map(()=>null);
+        layers = traces.length ? traces.map((e,index)=>({quantity:BigInt(e.quantity),value:values[index],sourceId:m.id,receivedAt:m.createdAt,traceId:e.identityId})) : [{ quantity: q, value, sourceId: m.id, receivedAt: m.createdAt }];
         record(m.importId ? 'openings' : 'adjustments', layers);
       }
       p.layers.push(...layers);
