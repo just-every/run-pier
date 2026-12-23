@@ -16,6 +16,8 @@ Owners and warehouse staff can inspect. An operator can receive the same return 
 
 An owner connects Pantry in **Books**, mapping inventory asset, cost of goods and sales income accounts. To write off damaged stock, also map **Damaged stock expense account**. Until that mapping exists, keep the stock quarantined.
 
+If you run Pier without connected books, the owner approves each write-off with **Approve this write-off**. The units leave stock and the return keeps their cost, the reason and who approved. Credit the customer yourself, with a credit note on the invoice in Pier or in the program that holds your invoices.
+
 Books sends a native Pantry credit against the original dispatch invoice, using the original sales price and the exact returned quantity. It saves a credit draft, approves it and issues it through Pantry's normal invoice commands. The credit reduces the unpaid invoice; any unapplied credit remains in Pantry. This workflow does not move a bank refund.
 
 Books also reverses the returned units' original dispatch cost from COGS into inventory. A write-off posts the removed stock value from inventory to the mapped damaged-stock expense account. The source quantity, reason, inspector, movements and credit reference remain readable. The Books queue exposes missing prices, unknown USD costs, fractions of a cent, locked periods, remote refusals and uncertain outcomes. An uncertain create is checked against its source reference before any further write.

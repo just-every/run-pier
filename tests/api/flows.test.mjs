@@ -1064,6 +1064,14 @@ test("Pier public Worker and D1 wholesale journey", async (t) => {
       assert.deepEqual(finalState.shipments.find((s) => s.id === originalShipment.id), originalShipment);
       assert.deepEqual(finalState.returns.find((r) => r.id === quarantined.id), released);
       assert.equal(finalState.movements.filter((m) => m.itemId === isolatedItem.id && m.status === "quarantine").every((m) => m.documentId === quarantined.id), true);
+      // A company without books can still throw broken goods away, on the owner's approval.
+      const broken = { returnId: released.id, version: released.version, condition: "damaged", disposition: "writeoff", reason: "Arrived broken" };
+      await h.command("return.inspect", broken, { error: "WRITE_OFF_APPROVAL" });
+      stock(await h.state(), "0", "0.2", "0");
+      const discarded = await h.command("return.inspect", { ...broken, approveWriteOff: true });
+      assert.equal(discarded.status, "writtenoff");
+      assert.ok(discarded.writeOffApprovedBy);
+      stock(await h.state(), "0", "0", "0");
       await h.invariant();
     },
   );

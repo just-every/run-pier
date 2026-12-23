@@ -24,10 +24,17 @@ function dispose(c: Context, r: Row, p: any) {
     const connection = c.s.bookConnections.find(b => b.enabled);
     const reasons = connection?.writeOffReasons ?? [];
     const mapping = reasons.find((r: Row) => r.code === (p.reasonCode || (reasons.length === 1 ? reasons[0].code : '')));
-    if (!mapping) fail('WRITE_OFF_REASON', 'Choose an owner-maintained write-off reason code.');
-    const accountId = mapping?.accountId ?? connection?.writeOffAccountId;
-    if (!accountId) return fail('BOOK_ACCOUNT', 'An owner must map the damaged-stock expense account in Books before writing stock off. Keep it quarantined until then.');
-    r.writeOffAccountId = accountId;
+    if (connection) {
+      if (!mapping) fail('WRITE_OFF_REASON', 'Choose an owner-maintained write-off reason code.');
+      const accountId = mapping?.accountId ?? connection.writeOffAccountId;
+      if (!accountId) return fail('BOOK_ACCOUNT', 'An owner must map the damaged-stock expense account in Books before writing stock off. Keep it quarantined until then.');
+      r.writeOffAccountId = accountId;
+    } else {
+      // Without books there is no account and no mapped limit, so every write-off is the owner's own decision.
+      if (c.actor.role !== 'owner' || p.approveWriteOff !== true) fail('WRITE_OFF_APPROVAL', 'Without connected books, the owner approves each write-off. Keep the stock quarantined until then.');
+      r.writeOffApprovedBy = c.actor.id;
+      r.writeOffApprovedAt = c.now;
+    }
     const sourceIds = new Set(c.s.movements.filter(m => m.documentId === r.id && m.status === 'quarantine' && BigInt(m.quantity) > 0n).map(m => m.id));
     const layers = valuationLedger(c.s, c.now).positions.flatMap(position => position.layers).filter(layer => sourceIds.has(layer.sourceId));
     r.writeOffCostTotal = !layers.length || layers.some(layer => layer.value === null) ? null : money(layers.reduce((n, layer) => n + layer.value!, 0n));
