@@ -24,7 +24,7 @@ export async function native<T>(call: () => Promise<T>): Promise<T> {
   catch (error) {
     if (!(error instanceof Problem)) throw error
     const { details } = error
-    throw new ToolRefusal(error.code.toLowerCase(), undefined, { status: error.status, reason: error.message, ...(details ? { details } : {}) })
+    throw new ToolRefusal(error.code.toLowerCase(), error.message, { status: error.status, reason: error.message, ...(details ? { details } : {}) })
   }
 }
 

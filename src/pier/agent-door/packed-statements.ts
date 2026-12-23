@@ -44,6 +44,12 @@ export function packed(db: D1Database, recorded: D1PreparedStatement[]): D1Prepa
       if (size + bytes > BYTES && parts.at(-1)!.length) { parts.push([]); size = 0 }
       parts.at(-1)!.push(row); size += bytes
     }
-    return parts.map(part => db.prepare(sql).bind(`[${part.join(',')}]`))
+    // The door already fills some statements up to the limit, and a list of just one would only be longer.
+    let first = 0
+    return parts.map(part => {
+      const alone = group[first]
+      first += part.length
+      return part.length > 1 ? db.prepare(sql).bind(`[${part.join(',')}]`) : db.prepare(alone.sql).bind(...alone.params)
+    })
   })
 }

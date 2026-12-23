@@ -34,7 +34,7 @@ function actorOf(id: string, row: NativeRow): Actor | null {
 /** The person this call acts for, with the agent that makes it. */
 export async function doorActor(env: Bindings, ctx: ToolContext): Promise<Actor> {
   const row = await nativeRow(env, ctx.person.id), actor = row && actorOf(ctx.person.id, row)
-  if (!actor) throw new ToolRefusal('sponsor_unavailable')
+  if (!actor) throw new ToolRefusal('sponsor_unavailable', 'The person this agent acts for may not use Pier now.')
   return { ...actor, agent: { id: ctx.agent.id, name: ctx.agent.name, paired: !!env.RER_OWNER_CLAIM_PUBLIC_KEYS, consent: ctx.consent,
     grantId: ctx.clientId?.startsWith(installerClient) ? ctx.clientId.slice(installerClient.length) : undefined, approvedBy: ctx.approvers.map(person => person.id) } }
 }

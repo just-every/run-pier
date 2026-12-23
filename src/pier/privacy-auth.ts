@@ -17,6 +17,7 @@ export function eraseNativeIdentity(c: Context, env: Bindings, target: NativeSub
     db.prepare('DELETE FROM oa_tokens WHERE operator_id=? OR issuer_id=?').bind(id,id),
     db.prepare('DELETE FROM oa_step_up_challenges WHERE operator_id=?').bind(id),
     db.prepare('DELETE FROM oa_owner_signins WHERE operator_id=?').bind(id),
+    db.prepare('DELETE FROM oa_business_opens WHERE operator_id=?').bind(id),
     db.prepare('DELETE FROM oa_credentials WHERE operator_id=?').bind(id),
     db.prepare("UPDATE oc_idp_grants SET subject=? WHERE EXISTS(SELECT 1 FROM oa_external_identities identity WHERE identity.operator_id=? AND identity.issuer=oc_idp_grants.issuer AND identity.subject=oc_idp_grants.subject)").bind(`erased-${sha256(id)}`,id),
     db.prepare('DELETE FROM oa_external_identities WHERE operator_id=?').bind(id),

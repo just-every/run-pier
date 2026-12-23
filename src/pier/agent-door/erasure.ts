@@ -10,6 +10,7 @@ const relay = { table: 'agent_door_relay', columns: ['sequence', 'decision_id', 
 const revocations = { table: 'agent_door_access_revocations', columns: ['issuer', 'origin', 'business', 'installation_id', 'token_id', 'token_exp'], unrelated: 'Signed token ids only.' }
 const aliases = { table: 'agent_door_replay_aliases', columns: ['agent', 'alias', 'call_id', 'tombstone'], unrelated: 'Value-free replay aliases.' }
 const grants = { table: 'agent_door_installer_grants', columns: ['id', 'token_hash', 'request_jti', 'kid', 'agent', 'agent_name', 'job', 'scopes', 'sponsor', 'issued_at', 'expires_at', 'revoked_at', 'revoked_by', 'revoked_person'], unrelated: 'Agent grants and the opaque ids of the operators they act for.' }
+const standing = { table: 'agent_door_standing_approvals', columns: ['id', 'business', 'installation', 'owner', 'native_owner', 'surface', 'rule', 'classes', 'granted_at', 'granted_by_approval', 'revoked_at', 'revoked_by'], unrelated: 'The owner\'s lasting choices, under opaque ids; a retired person\'s own rows go with them.' }
 const state = { table: 'agent_door_state', columns: ['id', 'envelope', 'local_document', 'local_revision', 'local_paused', 'decision_lock', 'decision_until'] }
 const agents = { table: 'agent_door_agents', columns: ['id', 'name', 'specialist', 'sponsor', 'sponsor_name', 'revoked', 'window', 'requests', 'tombstone'] }
 
@@ -20,7 +21,7 @@ const custody = {
   agent_door_calls: { columns: ['agent', 'key', 'digest', 'decision_id', 'created_at', 'state', 'outcome', 'expires_at'], text: "key||coalesce(outcome,'')", links: ['decision_id'], open: "state<>'done'", page: 200 },
   agent_door_audit: { columns: ['sequence', 'id', 'at', 'agent', 'classes', 'row', 'evidence'], text: 'row', links: ['id', "json_extract(row,'$.decision_id')", "json_extract(row,'$.replay_of')"], open: `instr(row,'"outcome":"running"')>0`, page: 2000 },
   agent_door_approvals: { columns: ['id', 'state', 'saved', 'approvals', 'result', 'version'], text: "saved||coalesce(result,'')", links: ["json_extract(saved,'$.decision_id')"], open: 'result IS NULL', page: 200 },
-  agent_door_reviews: { columns: ['id', 'state', 'saved', 'marked_by', 'marked_at'], text: 'saved', links: ["json_extract(saved,'$.decision_id')"], open: '0', page: 500 },
+  agent_door_reviews: { columns: ['id', 'state', 'saved', 'marked_by', 'marked_at', 'version'], text: 'saved', links: ["json_extract(saved,'$.decision_id')"], open: '0', page: 500 },
   agent_door_events: { columns: ['sequence', 'id', 'uri', 'event'], text: 'uri||event', links: ["json_extract(event,'$.decision_id')"], open: '0', page: 2000 },
   agent_door_usage: { columns: ['decision_id', 'at', 'seed', 'specialist', 'agent', 'classes'], text: null, links: ['decision_id'], open: '0', page: 0 },
 }
@@ -38,7 +39,7 @@ const partyArtifacts: AgentArtifactMap = { artifacts: [
   }),
   { ...state, unrelated: 'The agent policy; customers and suppliers are never named in it.' },
   { ...agents, unrelated: 'Agents and the operators they act for.' },
-  retired, relay, revocations, aliases, grants,
+  retired, relay, revocations, aliases, grants, standing,
 ] }
 
 const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
@@ -89,7 +90,7 @@ const operatorArtifacts: AgentArtifactMap = { artifacts: [
   ...tables.map(table => ({ table, columns: custody[table].columns, unrelated: 'The company\'s record of agent work stays; the operator\'s name leaves it (operatorNames).' })),
   { ...state, retire: { refs: 'policyRefs' } },
   { ...agents, match: { sql: 'sponsor=?', params: ['operator'] } },
-  retired, relay, revocations, aliases, grants,
+  retired, relay, revocations, aliases, grants, standing,
 ] }
 const anonymous = 'Anonymous operator'
 const acting = (at: string) => ({ who: `$.${at}for.id`, set: { [`$.${at}for.name`]: '?2', [`$.${at}label`]: `coalesce(json_extract(@,'$.${at}agent.name'),'Agent')||' for '||?2` } })

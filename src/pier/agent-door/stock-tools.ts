@@ -14,8 +14,8 @@ async function countSheet(host: DoorHost, ctx: ToolContext, { locationId, recoun
   const s = await load(host.env.DB), open = s.counts.find(count => count.locationId === locationId && count.awaitingRecount)
   if (!open) return command(host, ctx, 'count.capture', { locationId })
   // A repeat of the first count must never pass for the second look.
-  if (!recount) throw new ToolRefusal('recount_required', undefined, { countId: open.id, version: open.version,
-    reason: 'The first count of this bin differs from Pier and is already recorded. Look again, then record what is there with recount true. Nothing was entered.' })
+  const reason = 'The first count of this bin differs from Pier and is already recorded. Look again, then record what is there with recount true. Nothing was entered.'
+  if (!recount) throw new ToolRefusal('recount_required', reason, { countId: open.id, version: open.version, reason })
   const latest = s.counts.filter(count => (count.id === open.id || count.recountOf === open.id) && !s.counts.some(newer => newer.supersedes === count.id))[0]
   if (latest.status === 'captured' && !countReviewState(s, latest).stale) return latest
   return command(host, ctx, 'count.recount', { countId: latest.id })
@@ -57,7 +57,7 @@ export function stockTools(host: DoorHost): ToolDefinition[] {
         lines: lines(object({ itemId: text, quantity: { ...quantity, description: 'Quantity physically there, zero included' }, status: { type: 'string', enum: ['sellable', 'quarantine', 'transit'] } }, ['itemId', 'quantity'])),
         countId: text, version: { type: 'integer', minimum: 1 }, recount: { type: 'boolean', description: 'With record: this is the second look at a bin whose first count differed' } }, ['action']),
       classify: async (args, ctx) => {
-        for (const field of args.action === 'record' ? ['locationId', 'lines', 'reason'] : ['countId', 'version']) if (args[field] === undefined) throw new ToolRefusal('invalid_arguments', undefined, { field, reason: 'missing' })
+        for (const field of args.action === 'record' ? ['locationId', 'lines', 'reason'] : ['countId', 'version']) if (args[field] === undefined) throw new ToolRefusal('invalid_arguments', `Action "${args.action}" needs ${field}.`, { field, reason: 'missing' })
         if (args.action === 'record') return [{ class: 'standard', facts: { measure: (args.lines as Row[]).length } }]
         const s = await load(host.env.DB)
         return countClasses(s, get(s, 'counts', String(args.countId)), new Date(ctx.now()).toISOString())
