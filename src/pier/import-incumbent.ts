@@ -63,7 +63,7 @@ export function incumbentSource(p: any) {
         const { preset, ...prepared } = applyPreset(file, report.preset, all, providerNames[p.provider]);
         file = { ...prepared, constants: { ...prepared.constants, ...file.constants }, archivedColumns: { ...prepared.archivedColumns, ...file.archivedColumns } };
       }
-      if (all.length > 1002) fail('CSV_ROWS', 'At most 1000 data rows per export file.');
+      if (all.length > 1002) fail('CSV_ROWS', `At most 1000 data rows per export file; this one has ${all.length - 1}. Keep the complete export as your archive and add a copy that holds only the rows to move, for example only unfulfilled orders.`);
       const mixed = file.layout === 'fishbowl-purchase';
       if (mixed && (p.provider !== 'fishbowl' || file.kind !== 'purchaseOrders')) fail('CSV_LAYOUT', 'Fishbowl purchase layout requires a Fishbowl purchase-order file.');
       const originalHeader = all[0] ?? [];
@@ -170,6 +170,8 @@ export function incumbentSource(p: any) {
           const payload: Record<string, string> = { ...constants };
           for (const [field, column] of Object.entries(columns)) payload[field] = row.values[column] ?? '';
           if (file.kind === 'items') {
+            // inFlow names a product in ProductName; its Description is optional.
+            if (p.provider === 'inflow' && columns.name === 'Description' && !payload.name?.trim()) payload.name = row.values.ProductName ?? '';
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
             const tracked = payload.lotTracking?.trim().toUpperCase();
             if (tracked && !['TRUE', 'FALSE'].includes(tracked)) fail('TRACE_POLICY', 'Lot tracking must be TRUE, FALSE or blank.');
