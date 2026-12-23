@@ -40,6 +40,8 @@ export interface Bindings {
  RER_OWNER_CLAIM_INSTALLATION_ID?: string
  /** Public keys, by id, of the installer allowed to issue the agent's own grant. Absent keeps that door dark. */
  RER_AGENT_INSTALLER_KEYS?: string
+ /** `off` closes imports where a Business is linked, whatever the owner chose under Agents. */
+ RER_IMPORT_DOOR?: string
  /** Demo mode (Base modules/demo); `rer deploy` refuses to carry it. */
  RER_DEMO?: string
  RER_DEMO_EXPIRES?: string

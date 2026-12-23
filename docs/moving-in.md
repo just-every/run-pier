@@ -2,6 +2,8 @@
 
 Bring your items, bins, customers and suppliers, opening stock and open orders into Pier from CSV files. Pier keeps your original files, shows exactly what each row became, and posts opening stock once, only after you have reviewed it.
 
+If Pier says imports are closed, the owner of the linked Business opens them again on [Agents, under Records coming in](agent-access.md#records-coming-in).
+
 ## Prepare the files
 
 Export from your current system and arrange each file in Pier's own CSV shape. There are six kinds of file: `items`, `locations`, `parties` (customers and suppliers), `positions` (opening stock by bin), `orders` (open sales order lines) and `purchaseOrders` (open purchase order lines), plus an optional `reservations` file that keeps exactly which bin each open order line is reserved from. The exact headers and rules are in the [Native CSV contract](../IMPORT.md).

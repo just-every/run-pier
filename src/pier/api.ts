@@ -122,6 +122,7 @@ import { floor, floorState } from "./floor";
 import { dispatchSummary } from "./floor/summary";
 import { sendSummary } from "./floor/mail";
 import { canonicalJson, sha256, publishImport } from "./import-kit";
+import { importsOpen } from "./import-switch";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
@@ -226,6 +227,8 @@ export async function execute(
     if (actor.role !== 'owner' && (type.startsWith('customField.') || type.startsWith('import.') && privateFieldCustody(await load(env.DB)) || previous.result?.pdf)) throw new Problem('FORBIDDEN', 'Current owner authority is required to recover protected field content, originals or documents.', null, 403);
     return { ...previous, replayed: true, result: physicalResult(await load(env.DB), actor, previous.result) };
   }
+  // Undo only takes back, so it stays open.
+  if (type.startsWith('import.') && type !== 'import.undo') await importsOpen(env);
   // A losing optimistic admission is recomputed from current stock. This is
   // database concurrency handling, not a retry of an external effect or model.
   for (let attempt = 0; attempt < 8; attempt++) {

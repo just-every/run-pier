@@ -91,6 +91,16 @@ waiting for mail. An email link or an identity provider shows it too. It counts
 in that browser until the session ends, the Business link stops or the signing
 key is taken out of use.
 
+### Records coming in
+
+Linking a Business opens imports. The owner turns them off and on again on
+**Agents**, under **Records coming in**. While they are off, while agents are
+paused or after the Business link ended, Pier refuses to stage, review, revise
+or commit an import, says who can open it and where, and still undoes an
+earlier one. No tool at `/mcp` imports, so this concerns the **Imports** screen
+and its commands. Without a Business there is no such switch and imports stay
+open. Whoever deploys Pier can close them with `RER_IMPORT_DOOR=off`.
+
 ## Letting your own agent in
 
 An owner can let in an agent he runs himself, such as Claude Code or Codex,
