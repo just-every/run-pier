@@ -3,7 +3,7 @@ import { offers } from './capabilities.mjs'
 import type { CallNotice, CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
 import { audit, briefly, countsTowardDailyLimit, keptNames, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
-import { classify, context, digest, runTool, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
+import { classify, context, digest, runTool, sameRequest, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
 import { decide } from './policy/decide.ts'
 import { companyDecision, holdDecision, restrictDecision, STANDING_RULE } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
@@ -133,20 +133,21 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (tool.widens === false && ignored.length) return refuseUndeclared('invalid_arguments', ignored)
     if (tool.authority === 'none' && ignored.length) return refuseUndeclared('undeclared_arguments', ignored)
     let previous: { outcome: string | null; decision_id: string } | undefined
-    const requestDigest = await digest({ name, arguments: declared, ...(principal.clientId === undefined ? {} : { client_id: principal.clientId }) })
+    // What was asked, not which credential asked: an agent whose access was renewed repeats the same request.
+    const request = { name, arguments: declared }, requestDigest = await digest(request)
     let approvedRead: SavedApproval | undefined
     if (tool.readOnly && requestState !== undefined) {
       if (typeof requestState !== 'string') return refuse('invalid_arguments', { field: 'requestState', reason: 'invalid' })
       const pending = await rt.options.db.prepare("SELECT saved FROM agent_door_approvals WHERE json_extract(saved,'$.result.requestState')=?").bind(requestState).first<{ saved: string }>()
       const saved = pending ? JSON.parse(pending.saved) : null
-      if (!saved || saved.principal.person.id !== principal.person.id || saved.principal.agent.id !== principal.agent.id || saved.tool !== name || saved.digest !== requestDigest) return refuse('invalid_arguments', { field: 'requestState', reason: 'not this call\'s' })
+      if (!saved || saved.principal.person.id !== principal.person.id || saved.principal.agent.id !== principal.agent.id || saved.tool !== name || !await sameRequest(rt, saved, request)) return refuse('invalid_arguments', { field: 'requestState', reason: 'not this call\'s' })
       approvedRead = saved
       previous = { outcome: JSON.stringify(saved.result), decision_id: saved.decision_id }
     }
     if (key !== null) {
       const saved = await rt.options.db.prepare('SELECT digest,outcome,decision_id FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; outcome: string | null; decision_id: string }>()
       if (saved) {
-        if (saved.digest !== requestDigest) return refuse('idempotency_conflict')
+        if (!await sameRequest(rt, saved, request)) return refuse('idempotency_conflict')
         if (!saved.outcome) return refuse('call_in_progress')
         previous = saved
       }
@@ -235,8 +236,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       const currentClasses = await classify(tool, args, ctx, original?.classes)
       classes = original?.classes ?? currentClasses
       if (key !== null && !previous) {
-        const claimed = await rt.options.db.prepare('SELECT digest FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string }>()
-        if (claimed) return refuse(claimed.digest === requestDigest ? 'call_in_progress' : 'idempotency_conflict')
+        const claimed = await rt.options.db.prepare('SELECT digest,decision_id FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; decision_id: string }>()
+        if (claimed) return refuse(await sameRequest(rt, claimed, request) ? 'call_in_progress' : 'idempotency_conflict')
       }
     }
     const paid = reread && cached && (tool.fixedRead || reread.saved.evidence.fixedRead)
