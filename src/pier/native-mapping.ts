@@ -51,7 +51,7 @@ export function materialHash(c: Context, batch: Row) {
     movements: c.s.movements,
     reservations: c.s.reservations,
     // An order line without a price takes the customer's own, and product prices replace the general one.
-    ...(batch.provider && batch.source.records.some((r: any) => ["items", "orders"].includes(r.kind)) ? { priceLists: c.s.priceLists } : {}),
+    ...(batch.source.records.some((r: any) => r.kind === "orders" || (batch.provider && r.kind === "items")) ? { priceLists: c.s.priceLists } : {}),
     ...(batch.moveIn?.historyPeriod ? { salesHistory: c.s.imports
       .filter(b => b.provider === batch.provider && b.namespace === batch.namespace && b.status === "committed")
       .flatMap(postedSalesHistory) } : {}),
@@ -146,7 +146,8 @@ export function applyImport(c: Context, b: Row) {
         throw error;
       }
       if (p.lotTracking) openingLots(c, result.id);
-      if (b.provider && r.kind === "items") importedPrice(c, result.id, p.salesPrice);
+      // A price the source did not change leaves the general price as it was set in Pier since.
+      if (b.provider && r.kind === "items" && prev?.payload.salesPrice !== p.salesPrice) importedPrice(c, result.id, p.salesPrice);
       if (b.provider && p.kind === "customer") applyCustomerTerms(c, result, p);
     } else {
       const itemId = lookup("items", p.itemKey);
@@ -178,6 +179,14 @@ export function applyImport(c: Context, b: Row) {
               "REVISION_REVIEW",
               "Position identity cannot change in place. Undo the source row then use a new stable row key.",
             );
+          // Only the difference in quantity is posted, so another lot or expiry date would be lost without a word.
+          for (const field of ["lot", "expiry"])
+            if ((prev.payload[field] || "") !== (p[field] || ""))
+              fail(
+                "REVISION_REVIEW",
+                `The ${field === "lot" ? "lot" : "expiry date"} of this opening row was ${prev.payload[field] || "blank"} and is now ${p[field] || "blank"}. Opened stock keeps the lot and expiry date it came in with. Undo the import that brought it, or keep the row as it was.`,
+                r.location,
+              );
           const priorSequence = prior.sequence;
           const dependencies = c.s.movements.filter(
             (m) =>
