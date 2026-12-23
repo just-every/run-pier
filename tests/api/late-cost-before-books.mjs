@@ -52,6 +52,22 @@ export async function lateCostBeforeBooks() {
     assert.equal(costs.valuation.total, '15.000000000000');
     assert.deepEqual([net[inventory.id], net[cogs.id], net[freight.id] ?? 0], [1500, 1000, 0], 'the late duty reaches inventory and cost of goods once');
 
+    // Goods of unknown cost were sold: that sale waits for its cost, and a duty bill for other goods still goes through.
+    old = await pier.command('import.stage', { namespace: 'old-stock-2', sourceVersion: '1', exportedAt: new Date().toISOString(), filters: 'all', cutoffTimezone: 'UTC', mappingRevision: '1', files: [
+      { name: 'items.csv', kind: 'items', csv: 'key,sku,name,barcode,unit,packSize\nold,OLD-VASE,Old vase,,each,1\n' },
+      { name: 'locations.csv', kind: 'locations', csv: 'key,name,warehouse,kind\nshelf,Cellar,North,bin\n' },
+      { name: 'positions.csv', kind: 'positions', csv: 'key,itemKey,locationKey,status,quantity,unit,cost\np,old,shelf,sellable,5,each,\n' },
+    ] });
+    for (const stage of ['mapped', 'reconciled', 'shadow', 'frozen']) old = await pier.command('import.review', { batchId: old.id, version: old.version, stage, reason: 'Counted, cost unknown' });
+    await pier.command('import.commit', { batchId: old.id, version: old.version });
+    const vase = (await pier.state()).items.find(i => i.sku === 'OLD-VASE');
+    const sold = await pier.command('order.create', { customerId: b.customer.id, lines: [{ itemId: vase.id, quantity: '1', price: '10' }] });
+    const unknown = await pier.command('dispatch.create', { orderId: sold.id, shipmentReference: 'OUT-2', lines: [{ orderLineId: sold.lines[0].id, quantity: '1' }] });
+    const further = await pier.command('receipt.landed', { ...late, version: (await pier.state()).receipts[0].version, reference: 'DUTY-3' });
+    assert.deepEqual(further.impacts, { inventory: '3.000000000000', cogs: '2.000000000000', expense: '0.000000000000' });
+    const waiting = (await pier.state()).bookJobs.find(j => j.key === `cogs:${unknown.id}`);
+    assert.deepEqual([waiting.status, waiting.document, waiting.costBasisPinned ?? false], ['review', null, false]);
+
     await pier.command('book.disconnect', {});
     await pier.command('receipt.landed', { ...late, version: (await pier.state()).receipts[0].version, reference: 'DUTY-2' }, { error: 'BOOK_CONNECTION' });
   } finally { await pier?.close(); await pantry.close(); }

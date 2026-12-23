@@ -4,7 +4,15 @@ import { landReceipt } from './landed-cost';
 import { valuationLedger } from './valuation-ledger';
 import { planBooks } from './books/planning';
 
-const inventory = (ledger: ReturnType<typeof valuationLedger>) => ledger.positions.flatMap(p => p.layers).reduce((n, l) => n + (l.value ?? 0n), 0n);
+type Ledger = ReturnType<typeof valuationLedger>;
+const value = (layers: any[]): bigint => layers.reduce<bigint>((n: bigint, layer: any) => n + (layer.value ?? 0n), 0n);
+const inventory = (ledger: Ledger) => value(ledger.positions.flatMap(p => p.layers));
+/** Postings that take their amount from the stock one shipment or return moved. */
+const issueCost = /^(cogs|return-cogs|return-writeoff|supplier-return):/;
+function issued(ledger: Ledger, jobKey: string) {
+  const id = jobKey.slice(jobKey.indexOf(':') + 1);
+  return value([...[...ledger.consumed].filter(([key]) => key.startsWith(`${id}:`)).flatMap(([, layers]) => layers), ...ledger.returnedLayers.get(id) ?? [], ...ledger.adjustmentLayers.get(id) ?? []]);
+}
 
 /** Supplemental cost evidence never replaces the original receipt or its movements. */
 export function lateLandedCost(c: Context, type: string, p: any): Row | undefined {
@@ -34,13 +42,16 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
   // Pending original documents retain their baseline too: a later plan must not
   // silently absorb this separate bill and also post its adjustment a second time.
   planBooks(c);
-  if (c.s.bookJobs.some(j => j.kind === 'journal' && !j.document)) fail('COST_REVIEW', 'Resolve the original cost posting reviews before approving a supplemental bill.');
-  for (const job of c.s.bookJobs.filter(j => j.kind === 'journal')) job.costBasisPinned = true;
+  const unbuilt = c.s.bookJobs.filter(j => j.kind === 'journal' && !j.document);
+  for (const job of c.s.bookJobs.filter(j => j.kind === 'journal' && j.document)) job.costBasisPinned = true;
   const bill = { id: id(), version: 1, reference, reason, supplierId: supplier.id, createdAt: c.now, approvedBy: c.actor.id, ledgerFrontier: movementFrontier(c.s), ledgerVersion: c.s.version, total: money(total), landedCost: { ...allocated.landedCost, total: money(total) }, shares, ...(connection ? {} : { beforeBooks: true }) } as Row;
   receipt.lateBills ??= [];
   receipt.lateBills.push(bill);
   receipt.version++;
   const after = valuationLedger(c.s, c.now);
+  // A posting that waits for the cost of other goods stays as it was. One this bill
+  // would change, or one that waits for an account, is resolved first.
+  if (unbuilt.some(job => !issueCost.test(job.key) || issued(after, job.key) !== issued(before, job.key))) fail('COST_REVIEW', 'Resolve the original cost posting reviews before approving a supplemental bill.');
   const inventoryDelta = inventory(after) - inventory(before);
   const cogsDelta = after.totals.cogs - before.totals.cogs - after.totals.returns + before.totals.returns;
   const expenseDelta = before.totals.adjustments - after.totals.adjustments;
@@ -48,7 +59,6 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
   bill.impacts = { inventory: money(inventoryDelta), cogs: money(cogsDelta), expense: money(expenseDelta) };
   if (!connection) return bill;
   const expenseImpacts: { accountId: string; amount: string }[] = [];
-  const value = (layers: any[]): bigint => layers.reduce<bigint>((n: bigint, layer: any) => n + (layer.value ?? 0n), 0n);
   for (const [documentId, layers] of after.adjustmentLayers) {
     const delta = value(layers) - value(before.adjustmentLayers.get(documentId) ?? []);
     if (!delta) continue;
