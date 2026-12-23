@@ -4,6 +4,7 @@ import { requireAssurance } from '../../strong-auth/assurance'
 import { preparationScoped } from '../preparation-scope'
 import { customerScoped } from '../permissions'
 import { accessVersionSql } from '../agent-authority'
+import { businessTrust } from './trust'
 import type { Actor } from '../model'
 
 /** How the door names a call made on an installer-issued grant, and on a key the owner made. */
@@ -44,7 +45,10 @@ export async function doorActor(env: Bindings, ctx: ToolContext): Promise<Actor>
 export function pierPeople(env: Bindings): PeopleAdapter {
   const auth = operatorAuth(env)
   const base = operatorAuthPeople({ db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
-    provenNow: request => auth.provenWhereMailReaches!(request) })
+    provenNow: request => auth.provenWhereMailReaches!(request),
+    // The installation claim and rer signin open a session without showing that its person is there. Where a Business is
+    // linked, such a session reads and pauses, and decides only after a sign-in or an Open that does show it.
+    ...(businessTrust(env) ? { provesPerson: (request: Request) => auth.provesPerson!(request) } : {}) })
   const project = async (person: Person | null): Promise<Person | null> => {
     if (!person) return null
     const row = await nativeRow(env, person.id), actor = row && actorOf(person.id, row)
@@ -55,7 +59,7 @@ export function pierPeople(env: Bindings): PeopleAdapter {
     sponsor: async claims => project(await base.sponsor(claims)),
     // A key ends with the access its maker had, so it follows the Pier role as well as the operator.
     async accessVersion(id) { return await env.DB.prepare(accessVersionSql).bind(id).first<string>('version') },
-    provenNow: base.provenNow, businessRunningSql: base.businessRunningSql,
+    provenNow: base.provenNow, provesPerson: base.provesPerson, businessRunningSql: base.businessRunningSql,
     businessMember: person => base.businessMember!(person),
     // Only a positively running Business keeps Business authority: no settings row is a stop.
     async businessStopped() { return !await env.DB.prepare('SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0').first() },

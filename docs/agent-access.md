@@ -78,6 +78,19 @@ owner and team members bind to existing Pier people, and the Business can stop
 or pause every agent at once. Without a Business, the owner sets the policy on
 `/agents`.
 
+When a call by the Business's agent waits for a person, the answer carries
+`business_request`. The agent passes those arguments, unchanged, to the tool it
+names at the Business, and the question is on the owner's Today at once. The
+owner still answers it in Pier.
+
+Whoever opened Pier with the installation's claim or with `rer signin` sees
+everything on **Agents** and can pause, but decides nothing there: neither shows
+who is at the screen. Opening Pier from the Business does, when the Business
+signs that Open for its linked owner, so the owner gives a first yes without
+waiting for mail. An email link or an identity provider shows it too. It counts
+in that browser until the session ends, the Business link stops or the signing
+key is taken out of use.
+
 ## Letting your own agent in
 
 An owner can let in an agent he runs himself, such as Claude Code or Codex,

@@ -6,6 +6,8 @@ import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/o
 import { firstRunResponse } from './base/setup'
 import { themeFrame } from './base/theme-frame'
 import { AuthError, createOperatorAuth, createAuthHandler, createSignInHandler, devGate, devNotFound, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { businessOpenProof } from './modules/owner-claim/business-open.mjs'
+import { businessTrust } from './pier/agent-door/trust'
 import { operatorMail } from './mail.server.mjs'
 import branding from './branding.json'
 
@@ -57,7 +59,10 @@ export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN &
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
 export function operatorAuth(env: Bindings) {
  const mailOff = env.MAIL_PROVIDER === 'none' && env.AUTH_LOCAL !== 'true' && env.RER_DEMO !== '1'
- const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: mailOff ? undefined : operatorMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
+ const trust = businessTrust(env)
+ const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: mailOff ? undefined : operatorMail(env),
+  // An Open that the linked Business signed for its owner shows that he is there, so his first yes needs no mail.
+  ...(trust ? { businessOpenProof: businessOpenProof({ db: env.DB, trust }) } : {}), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
  if (!mailOff) return auth
  return {
   ...auth,

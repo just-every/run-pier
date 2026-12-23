@@ -1,5 +1,5 @@
 import branding from '../../branding.json' with { type: 'json' }
-import { createAgentDoor, type Trust } from '../../modules/agent-door/index.ts'
+import { createAgentDoor } from '../../modules/agent-door/index.ts'
 import { createBusinessSettings } from '../../modules/business-settings/index.ts'
 import { operatorAuth, runtimeBindings, type Bindings } from '../../auth.server'
 import { assured } from '../../strong-auth/assurance'
@@ -8,6 +8,7 @@ import { scopes } from './native'
 import { pierPeople } from './people'
 import { instructions, pierTools } from './tools'
 import { pierTeam } from './team'
+import { doorTrust } from './trust'
 
 export const capabilities = ['tools', 'policy', 'pause', 'audit', 'idempotency'] as const
 export const notTools = [
@@ -17,13 +18,6 @@ export const notTools = [
   { clauses: ['SEC-001', 'SEC-002', 'API-001', 'SCALE-001', 'OPS-001', 'OPEN-001'], reason: 'installation' as const },
 ]
 const doorPaths = /^\/(?:mcp(?:\/|$)|agents(?:\/|$)|api\/rer\/|\.well-known\/oauth-protected-resource|rer-business)/
-
-function trust(env: Bindings): Trust | null {
-  const issuer = env.RER_OWNER_CLAIM_ISSUER, installationId = env.RER_OWNER_CLAIM_INSTALLATION_ID, keys = env.RER_OWNER_CLAIM_PUBLIC_KEYS
-  if (!issuer && !installationId && !keys) return null
-  if (!issuer || !installationId || !keys) throw new Error('Incomplete agent door trust')
-  return { issuer, installationId, appOrigin: env.AUTH_ORIGIN, publicKeys: JSON.parse(keys) }
-}
 
 /** Someone signed in whose authenticator code is missing or too old renews it on Security, as on every other page.
  * Signing in again would not help them. */
@@ -36,7 +30,7 @@ async function needsCode(request: Request, env: Bindings) {
 /** One production door: signed Business settings first, then the agent door, both on the installation's claim ring. */
 export async function agentResponse(request: Request, original: Bindings, execution?: Pick<ExecutionContext, 'waitUntil'>): Promise<Response | null> {
   if (!doorPaths.test(new URL(request.url).pathname)) return null
-  const env = runtimeBindings(original), ring = trust(env)
+  const env = runtimeBindings(original), ring = doorTrust(env)
   const settings = createBusinessSettings({ db: env.DB, business: { settings: 1, values: ['display_name'], team: { roles: { admin: 'admin', member: 'member' } } }, team: pierTeam(env),
     trust: ring ? { v: 1, issuer: ring.issuer, audience: ring.appOrigin, subject: ring.installationId, email: env.OWNER_EMAIL, keys: ring.publicKeys } : null })
   const business = await settings.handle(request)
