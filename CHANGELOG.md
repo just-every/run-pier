@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.1.8 — 2026-12-23
+
+A shop that charges postage stays connected, a company can move in from Cin7 Core and keep working, and an owner's yes still counts when other work went on meanwhile. There are no migrations.
+
+- **Your Stall shop.** Pier compares what the customer paid with goods less discount, plus postage, tax and downloads, and shows each part under **Paid in the shop**. Orders paid with store credit, outside Stripe or in another currency link too. An order that needs review keeps its reason and no longer stops the others. When a channel cannot be read, Pier says why.
+- **Your approval.** A proposal, and your yes to it, stay good while a shop is read or an agent goes on working. Pier compares the records the proposal was prepared from, when you approve and again when it is applied. If one of them changed, nothing is applied, and Pier names what changed and what to do. Bulk plans are compared row by row, and supplier substitutes with their own purchase, stock and demand.
+- **Starting.** Pier starts again on your own computer while a sales order is open.
+- **Moving in from Cin7 Core.** Pier reads open purchases that are partly received or in another currency (at your rate), open sales orders with their numbers and store, and stock nobody recorded a cost for. Bring what customers still owe under the invoice numbers they already have.
+- **Being paid.** Record a bank transfer, check or cash against an invoice, also a part of it, and withdraw a mistaken entry with its reason.
+- **Invoices.** They show dollars and cents, real units, and the order and PO numbers. A reseller with a current certificate needs no tax rate. An invoice can be emailed without a card link, and Pantry receives the payment terms you agreed.
+- **Late duty and freight bills, and broken returns.** Both work without connected books. When you connect books later, a late bill and a write-off reach them once. A sale that waits for the cost of other goods no longer holds up a duty bill.
+- **Leaving.** **Imports** offers plain lists of products, stock, customers, prices, suppliers, open orders, invoices and payments for another program.
+
+What owners will notice after upgrading:
+
+- Stock proposals and bulk plans still waiting from 0.1.7 have to be prepared and approved again, once.
+- A new purchase order in another currency is refused, instead of its prices being read as US dollars. Enter the US dollar price.
+- Shop orders that 0.1.7 could not read arrive at the next read of the shop.
+
+Known limits:
+
+- A reallocation has to be prepared again when that item's free stock changes, and a replenishment when that item sells or arrives.
+- Postage, tax and downloads paid in the shop are shown on the order. They are not in its goods total and are not sent to the books.
+- Invoices written in Pier, and payments you record on them, do not reach the books by themselves. Enter them there.
+- Pier alone has no list of supplier bills to pay, and no price levels.
+
+Going back to 0.1.7 works on the same database and loses no record, with these differences:
+
+- **A Stall shop that charges postage stops being read.** Its paid orders stay reserved in Pier.
+- With an open sales order, `rer dev` can wait ten minutes and give up.
+- Payments you recorded still count, but new ones cannot be recorded and a mistaken one cannot be withdrawn.
+- Invoices from your old system still count in what a customer owes and can be printed. A statement for that customer cannot.
+- **If you approved a late bill or a write-off without books, do not connect books on 0.1.7.** It would post them wrongly or not at all. Return to 0.1.8 first.
+- Any work written meanwhile stops a waiting approval again.
+
 ## 0.1.7 — 2026-12-22
 
 A shop's own agent can now run a month of stock through `/mcp`, and a company can sell in its own currency. There are no migrations.

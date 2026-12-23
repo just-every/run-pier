@@ -1,0 +1,8 @@
+{
+  "version": "0.1.7",
+  "previousVersion": "0.1.6",
+  "publicReleaseNotes": "A shop's own agent can run its stock: customers, orders, dispatch, deliveries, counts and write-offs, and draft purchase orders, under the owner's policy. A company can sell in its own currency, while costs, margins and reports stay in US dollars. An authenticator code now lasts seven days at most.",
+  "migrations": [],
+  "breaking": false,
+  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies and rebuild; there are no migrations. Tell owners that a two-factor code older than seven days is asked for again on the Security page. To go back, use v0.1.6 on the same database, except for a company with an order or customer price in another currency: v0.1.6 treats those amounts as US dollars, so stay on v0.1.7. Erase customers an agent worked for before going back, because v0.1.6 leaves the agent's records about them."
+}

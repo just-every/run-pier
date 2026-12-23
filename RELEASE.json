@@ -1,8 +1,8 @@
 {
-  "version": "0.1.7",
-  "previousVersion": "0.1.6",
-  "publicReleaseNotes": "A shop's own agent can run its stock: customers, orders, dispatch, deliveries, counts and write-offs, and draft purchase orders, under the owner's policy. A company can sell in its own currency, while costs, margins and reports stay in US dollars. An authenticator code now lasts seven days at most.",
+  "version": "0.1.8",
+  "previousVersion": "0.1.7",
+  "publicReleaseNotes": "A Stall shop that charges postage, tax or discounts stays connected, and one order that needs review no longer stops the others. A company can move in from Cin7 Core with its open purchases, open orders and unpaid invoices, and record money that arrives by bank transfer, check or cash. Pier starts again with an open sales order. An owner's approval stays good while other work goes on, and Pier names what changed when it does not.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies and rebuild; there are no migrations. Tell owners that a two-factor code older than seven days is asked for again on the Security page. To go back, use v0.1.6 on the same database, except for a company with an order or customer price in another currency: v0.1.6 treats those amounts as US dollars, so stay on v0.1.7. Erase customers an agent worked for before going back, because v0.1.6 leaves the agent's records about them."
+  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies and rebuild; there are no migrations. Tell owners that stock proposals and bulk plans still waiting from v0.1.7 must be prepared and approved again. After the update choose Sync now on Channels and read the reason on any channel order that needs review. To go back, use v0.1.7 on the same database: no record is lost, but a Stall shop that charges postage stops being read, a sales order that is open can keep rer dev from starting, payments received by hand cannot be recorded or withdrawn, and a statement for a customer with an invoice brought from an earlier system does not print. Do not connect books on v0.1.7 if a late duty bill or a write-off was approved without books on v0.1.8."
 }
