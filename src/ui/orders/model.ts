@@ -27,7 +27,7 @@ export function openingWarehouse(state: PierState) {
 }
 
 /** The wave lines that pick this order, in bin order. */
-export const pickLines = (state: PierState, order: RecordData) => records(state, 'waves').flatMap(wave => wave.lines.filter((line: any) => line.orderId === order.id && !['revised','rerouted'].includes(line.status)).map((line: any) => ({ ...line, waveId: wave.id, carrierId: wave.carrierId })))
+export const pickLines = (state: PierState, order: RecordData) => records(state, 'waves').flatMap(wave => wave.lines.filter((line: any) => line.orderId === order.id && !['revised','rerouted','cancelled'].includes(line.status)).map((line: any) => ({ ...line, waveId: wave.id, carrierId: wave.carrierId })))
 
 /** The order's first short line: what is short, against which stock and inbound purchase order. */
 export function shortage(state: PierState, order: RecordData) {

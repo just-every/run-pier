@@ -97,6 +97,14 @@ function chooseWarehouse(c: Context, o: Row, named: unknown) {
     : !o.routing ? `${o.reference} was moved in without a warehouse and takes its goods from wherever they stand. Nothing was changed. Reserve it without naming a warehouse.`
     : `The owner's routing rule chooses the warehouse for ${o.reference}, and it has none for this order. Nothing was changed. The owner corrects the rule or the address in Sales orders.`);
 }
+/** What is still to be picked for this order leaves the pick lists, so the rest of its wave goes on. The closed tasks stay as history and take no scan. */
+function closePicks(c: Context, o: Row, status: 'rerouted' | 'revised' | 'cancelled') {
+  for (const wave of c.s.waves.filter(w => w.lines.some((l: any) => l.orderId === o.id && (status !== 'cancelled' || l.status === 'open')))) {
+    for (const line of wave.lines.filter((l: any) => l.orderId === o.id && l.status === 'open')) { line.status = status; line[`${status}At`] = c.now; }
+    if (wave.lines.every((l: any) => l.status !== 'open')) wave.status = wave.lines.some((l: any) => l.status === 'picked') ? 'picked' : 'cancelled';
+    wave.version++;
+  }
+}
 /** A connected shop releases only an order it entered itself, and only while nothing on it has left. */
 function shopMayCancel(c: Context, o: Row) {
   if (o.routing?.source !== `channel:${c.backgroundPolicy!.id}`) throw new Problem('STALL_KEY', 'This order was not entered by this shop. Cancel it in Pier.', null, 403);
@@ -208,11 +216,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     }
 
     c.s.reservations=c.s.reservations.filter(r=>r.orderId!==o.id);c.s.traceReservations=c.s.traceReservations.filter(t=>c.s.reservations.some(r=>r.id===t.reservationId));
-    // Retain invalidated tasks as history; they cannot accept a stale scan.
-    for(const wave of c.s.waves.filter(w=>w.lines.some((l:any)=>l.orderId===o.id))){
-      for(const line of wave.lines.filter((l:any)=>l.orderId===o.id&&l.status==='open')){line.status='rerouted';line.reroutedAt=c.now;}
-      if(wave.lines.every((l:any)=>l.status!=='open'))wave.status=wave.lines.some((l:any)=>l.status==='picked')?'picked':'cancelled';wave.version++;
-    }
+    closePicks(c,o,'rerouted');
     if(type==='order.shipTo'||type==='order.route')routeOrder(c,o,{routingSource:o.routing?.source??'manual',shipTo:type==='order.shipTo'?p.shipTo:o.shipTo,channelLocation:o.channelLocation,warehouse:o.routing?.ruleId?undefined:o.warehouse});
     else{
       const eligible=o.routing?.eligible??[o.warehouse];if(!eligible.includes(p.warehouse))fail('ROUTING_INELIGIBLE','Choose a warehouse on this order’s retained eligibility list.');
@@ -238,7 +242,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     q.lines=quoteLines(c,terms);
     q.shipTo=p.shipTo??null;
     c.s.reservations=c.s.reservations.filter(r=>r.orderId!==q.id);c.s.traceReservations=c.s.traceReservations.filter(t=>c.s.reservations.some(r=>r.id===t.reservationId));
-    for(const wave of c.s.waves.filter(w=>w.lines.some((l:any)=>l.orderId===q.id))){for(const line of wave.lines.filter((l:any)=>l.orderId===q.id&&l.status==='open')){line.status='revised';line.revisedAt=c.now;}if(wave.lines.every((l:any)=>l.status!=='open'))wave.status=wave.lines.some((l:any)=>l.status==='picked')?'picked':'cancelled';wave.version++;}
+    closePicks(c,q,'revised');
     routeOrder(c,q,{routingSource:q.routing?.source??'manual',shipTo:q.shipTo,channelLocation:q.channelLocation,warehouse:q.routing?.ruleId?undefined:q.warehouse});
     Object.assign(q,quoteTerms(c,{...terms,warehouse:q.routing?.reserveWarehouses?.length>1?null:q.warehouse},q.lines));
     if (priorVersion.acceptedAt || priorVersion.creditHold) {
@@ -390,6 +394,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     for (const l of o.lines)
       l.cancelled = format(decimal(l.quantity) - decimal(l.dispatched));
     c.s.reservations = c.s.reservations.filter((r) => r.orderId !== o.id);
+    closePicks(c, o, 'cancelled');
     o.version++;
     return orderView(c, o);
   }

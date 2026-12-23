@@ -54,7 +54,7 @@ function remainingAtBin(c: Context, line: any) {
 /** A wave as the floor reads it: per-line state and the overall picked tally. */
 export function waveView(c: Context, w: Row) {
   const picked = w.orders.filter((o: any) =>
-    w.lines.filter((l: any) => l.orderId === o.orderId).every((l: any) => !["open","revised","rerouted"].includes(l.status)),
+    w.lines.filter((l: any) => l.orderId === o.orderId).every((l: any) => !["open","revised","rerouted","cancelled"].includes(l.status)),
   );
   return { ...w, zones: zoneGroups(w as any), ordersPicked: picked.length, linesOpen: w.lines.filter((l: any) => l.status === "open").length };
 }
