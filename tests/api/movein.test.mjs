@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { installation } from './harness.mjs';
 import { salesWorkbook } from './sales-workbook.mjs';
+import { applyPreset, parseCSV, recognise } from './move-in-presets.mjs';
 
 async function fixture(provider) {
   const root = new URL(`../fixtures/movein/${provider}/`, import.meta.url);
@@ -37,6 +38,29 @@ async function checkForeignPurchases(h, input) {
   assert.deepEqual(rated.errors, []);
   assert.deepEqual(rated.reconciliation.expectedReceipts[0].lines.map(l => [l.price, l.source]), [
     ['0.196', { price: '1.4', currency: 'CNY', usdRate: '0.14' }], ['0.56', { price: '4', currency: 'CNY', usdRate: '0.14' }]]);
+}
+
+/** Cin7 Core's own reports: a part-received purchase and a part-shipped sale bring only what is still open, at the agreed price. */
+async function checkCin7Reports(h, input) {
+  const reports = {
+    'InventoryList.csv': 'ProductCode,Name,Type,CostingMethod,Barcode,AverageCost,DefaultUnitOfMeasure\nCAP-B,Cap blue,Stock,FIFO,001012,1.5,ea\nOIL,Machine oil,Stock,FIFO,001013,4,kg\n',
+    'Purchase Order Details.csv': 'PO #,Supplier,SKU,Quantity,Received Quantity,Cost,Unit,Required By,Currency\nPO-101,Harbor Castings,CAP-B,160,60,1.4,ea,2026-11-01,USD\n',
+    'Sale Order Details.csv': 'Order #,Customer,SKU,Quantity,Shipped Quantity,Price,Total,Unit,Required By,Currency\nSO-7,Cedar Workshop,CAP-B,12,3,2.25,27.00,ea,2026-11-04,USD\nSO-7,Cedar Workshop,OIL,1,0,,,kg,2026-11-04,USD\n',
+  };
+  const recognised = Object.entries(reports).map(([name, csv]) => {
+    const rows = parseCSV(csv), preset = recognise('cin7-core', name, rows);
+    assert.ok(preset, `${name} is recognised`);
+    const { preset: _, ...file } = applyPreset({ name, csv, kind: '' }, preset, rows, 'Cin7 Core');
+    return file;
+  });
+  const source = { ...structuredClone(input), files: [...input.files.filter(f => ['positions', 'suppliers', 'customers', 'controls'].includes(f.kind)), ...recognised] };
+  const batch = await h.command('import.stage', source);
+  assert.deepEqual(batch.errors, []);
+  assert.deepEqual(batch.reconciliation.expectedReceipts[0].lines.map(l => l.quantity), ['100']);
+  assert.deepEqual(batch.reconciliation.remainingOrders[0].lines.map(l => [l.quantity, l.price]), [['9', '2.25'], ['1', null]]);
+  const discounted = structuredClone(source);
+  const sales = discounted.files.find(f => f.kind === 'orders'); sales.csv = sales.csv.replace('27.00', '24.30');
+  assert.ok((await h.command('import.stage', discounted)).errors.some(e => e.code === 'PRICE' && e.location.row === 2));
 }
 
 async function checkGuidedMoveIn(h, provider) {
@@ -73,7 +97,7 @@ async function checkGuidedMoveIn(h, provider) {
     assert.equal(Buffer.from(retained.source.artifacts.find(a => a.name === purchase.name).original.base64, 'base64').toString('utf8'), completed.csv);
     assert.deepEqual((await h.state()).positions, []);
   }
-  if (provider === 'cin7-core') await checkForeignPurchases(h, input);
+  if (provider === 'cin7-core') { await checkForeignPurchases(h, input); await checkCin7Reports(h, input); }
   const bad = structuredClone(input);
   bad.files.find(f => f.kind === 'controls').csv = bad.files.find(f => f.kind === 'controls').csv.replace('15.75', '15.76');
   let batch = await h.command('import.stage', bad);

@@ -3,6 +3,7 @@ import { Empty, Facts, Table } from './controls'
 import { money, reference, words } from './display'
 import { difference } from './quantity'
 import { identity } from './import-words'
+import { providerNames } from '../pier/import-layouts'
 import { zohoInventory } from '../pier/import-zoho'
 import { usdText } from '../pier/money'
 
@@ -15,7 +16,7 @@ export function ImportSummary({ state, batch }: { state: PierState; batch: Recor
   if (!result) return <Empty>No reconciliation yet. Correct the problems above and stage a revision.</Empty>
   const name = (id: string) => result.names?.[id] ?? 'Removed record'
   const each = (itemId: string) => result.units?.[itemId] ?? unit(state, itemId)
-  const inflowSales = batch.provider === 'inflow' ? (batch.source?.records ?? []).filter((row: any) => row.kind === 'orders') : []
+  const openSales = batch.provider ? (batch.source?.records ?? []).filter((row: any) => row.kind === 'orders') : []
   const orderLinks = new Map<string, string>((batch.links ?? []).filter((link: any) => link.kind === 'orders').map((link: any) => [link.key, link.id]))
   const expected = (result.expectedReceipts || []).filter((po: any) => po.status === 'committed').flatMap((po: any) => po.lines.map((line: any) => ({ po, line, open: difference(line.quantity, line.received) }))).filter((row: any) => row.open !== '0')
   return <>
@@ -23,14 +24,14 @@ export function ImportSummary({ state, batch }: { state: PierState; batch: Recor
     <Facts values={[...counted.filter(([kind]) => kind !== 'reservations' || result.entityCounts?.reservations).map(([kind, label]) => ({ label, value: result.entityCounts?.[kind] ?? 0 })), { label: 'Distinct SKUs', value: result.distinctSkus }, { label: 'Unchanged rows', value: result.unchangedRows }]} />
     <h4>Stock after cutover</h4>
     {result.positions?.length ? <Table numeric={[3, 4, 5]} headings={['Item', 'Bin', 'Status', 'On hand', 'Reserved', 'Available']}>{result.positions.map((row: any) => <tr key={`${row.itemId}-${row.locationId}-${row.status}`}><td>{name(row.itemId)}</td><td>{name(row.locationId)}</td><td>{words(row.status)}</td><td>{row.quantity}</td><td>{row.reserved}</td><td>{row.available}</td></tr>)}</Table> : <Empty>No stock positions.</Empty>}
-    {inflowSales.length > 0 && <><h4>Open sales lines from inFlow</h4>
-      <Table numeric={[3]} headings={['Source order / CSV row', 'Customer', 'Source product', 'Quantity', 'Promise date']}>
-        {inflowSales.map((row: any) => {
+    {openSales.length > 0 && <><h4>Open sales lines from {batch.provider === 'inflow' ? 'inFlow' : providerNames[batch.provider]}</h4>
+      <Table numeric={[3, 4]} headings={['Source order / CSV row', 'Customer', 'Source product', 'Quantity', 'Unit price', 'Promise date']}>
+        {openSales.map((row: any) => {
           const order = records(state, 'orders').find(order => order.id === orderLinks.get(row.sourceId))
           return <tr key={row.sourceId}>
             <td>{row.payload.orderKey}<small>{row.location.artifact}, row {row.location.row}</small>{order && <a href={`#sales/${order.id}`}>Open {reference(order)} in Pier</a>}</td>
             <td>{row.payload.customerKey.replace(/^customers:/, '')}</td><td>{row.payload.itemKey}</td>
-            <td>{row.payload.quantity} {row.payload.unit}</td><td>{row.payload.promiseDate}</td>
+            <td>{row.payload.quantity} {row.payload.unit}</td><td>{row.payload.price ? money(row.payload.price) : 'Price list'}</td><td>{row.payload.promiseDate}</td>
           </tr>
         })}
       </Table>

@@ -9,6 +9,7 @@ import { sourcePromiseDate } from './import-normalize';
 import { applyPreset } from './import-presets';
 import { cin7StockWorkbook, moveInWorkbookBytes } from './import-workbook';
 import { historyPeriod, normalizeHistory } from './import-sales-history';
+import { agreedPrice } from './import-cin7-sales';
 import { currencyCode } from './import-currency';
 
 const usDollars = ['USD', 'US Dollar', 'US Dollars'];
@@ -170,6 +171,11 @@ export function incumbentSource(p: any) {
             if (!payload.currency?.trim() || usDollars.includes(payload.currency.trim())) delete payload.currency;
             else payload.currency = currencyCode(payload.currency, `Row ${row.row} of ${name}`);
             if (file.lineIdentity === 'document-ordinal' && !payload.key) payload.key = `${document}:line:${ordinal}`;
+            if (file.kind === 'orders') {
+              const price = agreedPrice(p.provider === 'cin7-core' ? row.values : {}, payload.quantity, payload.price);
+              if (price === undefined) delete payload.price;
+              else payload.price = price;
+            }
             if (!['remaining', 'ordered-less-fulfilled'].includes(file.quantityMeaning ?? '')) fail('OPEN_QUANTITY', 'State whether the source quantity is remaining, or ordered less fulfilled.');
             if (file.quantityMeaning === 'ordered-less-fulfilled' && payload.fulfilled === undefined) fail('OPEN_QUANTITY', 'Map the fulfilled quantity before computing remaining demand.');
             if (file.quantityMeaning === 'ordered-less-fulfilled') {

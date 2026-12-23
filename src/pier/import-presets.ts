@@ -1,5 +1,6 @@
 import { zohoInventory } from './import-zoho';
 import type { ExportFile } from './import-layouts';
+import { cin7SalesPreset } from './import-cin7-sales';
 import { inflowSalesHeaders, inflowSalesPreset } from './import-inflow-sales';
 
 // Each incumbent system's standard exports, recognised by their header row.
@@ -40,7 +41,8 @@ export const systemGuides: Record<string, SystemGuide> = {
     { label: 'Products', how: 'Inventory → Products → Export → Inventory list' },
     { label: 'Stock on hand by bin', how: 'Inventory → Availability, with SKU, Location, Bin, On Hand, Unit, Unit Cost and tracking columns shown → Export to Excel' },
     { label: 'Stock on hand by warehouse', how: 'Reports → Products Stock Level, with SKU, Location, Unit, Quantity On Hand and Unit Cost shown → Export to Excel without totals. Use this report only for warehouses without bins.' },
-    { label: 'Open purchase orders', how: 'Reports → Purchase Order Details, only wholly unreceived lines → Export, then save as CSV UTF-8' },
+    { label: 'Open purchase orders', how: 'Reports → Purchase Order Details, with Quantity and Received Quantity shown (or only wholly unreceived lines) → Export, then save as CSV UTF-8' },
+    { label: 'Open sales orders', how: 'Reports → Sale Order Details, with Quantity, Shipped Quantity and Price shown → Export, then save as CSV UTF-8' },
     { label: 'Suppliers', how: 'Purchases → Suppliers → Export' },
     { label: 'Customers', how: 'Sales → Customers → Export' },
   ] },
@@ -67,10 +69,11 @@ export const presets: Record<string, Preset[]> = {
   'cin7-core': [
     { id: 'shipped-sales', label: 'Shipped sales history', kind: 'shippedSales', signature: [['Shipped Line ID'], ['Ship Date'], ['Shipped Quantity']], columns: Object.fromEntries(Object.entries(shippedSalesColumns).map(([field, column]) => [field, [column]])) },
     { id: 'sales-credits', label: 'Linked credit history', kind: 'salesCredits', signature: [['Credit Line ID'], ['Shipped Line ID'], ['Credit Date']], columns: Object.fromEntries(Object.entries(salesCreditsColumns).map(([field, column]) => [field, [column]])) },
-    { id: 'products', label: 'Products', kind: 'items', signature: [['SKU', 'ProductCode', 'Product SKU'], ['Product', 'Name', 'ProductName', 'Product Name'], ['Unit', 'UOM', 'Unit of Measure']], columns: { key: ['SKU', 'ProductCode', 'Product SKU'], sku: ['SKU', 'ProductCode', 'Product SKU'], name: ['Product', 'Name', 'ProductName', 'Product Name'], unit: ['Unit', 'UOM', 'Unit of Measure'], barcode: ['Barcode'], openingCost: ['AverageCost', 'Average Cost'] }, constants: { packSize: '1' }, reasons: { Family: 'Variant family stays in the original; each variant is its own SKU.' } },
+    { id: 'products', label: 'Products', kind: 'items', signature: [['SKU', 'ProductCode', 'Product SKU'], ['Product', 'Name', 'ProductName', 'Product Name'], ['Unit', 'UOM', 'Unit of Measure', 'DefaultUnitOfMeasure']], columns: { key: ['SKU', 'ProductCode', 'Product SKU'], sku: ['SKU', 'ProductCode', 'Product SKU'], name: ['Product', 'Name', 'ProductName', 'Product Name'], unit: ['Unit', 'UOM', 'Unit of Measure', 'DefaultUnitOfMeasure'], barcode: ['Barcode'], openingCost: ['AverageCost', 'Average Cost'] }, constants: { packSize: '1' }, reasons: { Family: 'Variant family stays in the original; each variant is its own SKU.' } },
     { id: 'availability', label: 'Product Availability', kind: 'positions', signature: [['SKU', 'ProductCode'], ['Location'], ['Bin'], ['On Hand', 'OnHand']], columns: { itemKey: ['SKU', 'ProductCode'], warehouse: ['Location'], bin: ['Bin'], quantity: ['On Hand', 'OnHand'], unit: ['Unit', 'UOM'], cost: ['Unit Cost', 'UnitCost'] }, constants: { status: 'sellable' }, reasons: { Allocated: 'Pier reserves from on-hand itself.', Available: 'Pier works out available stock itself.', Batch: TRACKING, 'Batch/Serial': TRACKING, 'Batch/Serial #': TRACKING, 'Expiry Date': TRACKING } },
     { id: 'stock-level', label: 'Products Stock Level', kind: 'positions', signature: [['SKU'], ['Location'], ['Unit'], ['Quantity On Hand'], ['Unit Cost']], columns: { itemKey: ['SKU'], warehouse: ['Location'], quantity: ['Quantity On Hand'], unit: ['Unit'], cost: ['Unit Cost'] }, constants: { status: 'sellable' }, reasons: { 'Stock On Hand': 'This is extended value in Cin7 Core. Pier calculates opening value from quantity and unit cost and checks it against the independent stock check.' } },
-    { id: 'purchase-orders', label: 'Purchase Order Details', kind: 'purchaseOrders', signature: [['PO #', 'Order Number', 'OrderNumber'], ['Supplier'], ['SKU', 'ProductCode'], ['Quantity']], columns: { poKey: ['PO #', 'Order Number', 'OrderNumber'], supplierKey: ['Supplier'], itemKey: ['SKU', 'ProductCode'], quantity: ['Quantity'], price: ['Cost', 'Price'], unit: ['Unit', 'UOM'], currency: ['Currency'], promiseDate: ['Required By', 'RequiredBy'] }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining' },
+    { id: 'purchase-orders', label: 'Purchase Order Details', kind: 'purchaseOrders', signature: [['PO #', 'Order Number', 'OrderNumber'], ['Supplier'], ['SKU', 'ProductCode'], ['Quantity']], columns: { poKey: ['PO #', 'Order Number', 'OrderNumber'], supplierKey: ['Supplier'], itemKey: ['SKU', 'ProductCode'], quantity: ['Quantity'], fulfilled: ['Received Quantity', 'Quantity Received', 'ReceivedQuantity'], price: ['Cost', 'Price'], unit: ['Unit', 'UOM'], currency: ['Currency'], promiseDate: ['Required By', 'RequiredBy'] }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining' },
+    cin7SalesPreset,
     { id: 'suppliers', label: 'Suppliers', kind: 'suppliers', fileHint: /supplier|vendor/i, signature: [['Name']], columns: { key: ['Name'], name: ['Name'] }, reasons: { Currency: PARTY_CURRENCY } },
     { id: 'customers', label: 'Customers', kind: 'customers', fileHint: /customer/i, signature: [['Name']], columns: { key: ['Name'], name: ['Name'] }, reasons: { Currency: PARTY_CURRENCY } },
     controls(false),
@@ -121,7 +124,8 @@ export function recognise(provider: string, name: string, rows: string[][]): Pre
 export function applyPreset(file: ExportFile, preset: Preset, rows: string[][], system: string): ExportFile & { preset: string } {
   const headers = exportHeaders(rows, preset.layout);
   const columns = Object.fromEntries(Object.entries(preset.columns).flatMap(([field, candidates]) => { const column = present(headers, candidates); return column ? [[field, column]] : [] }));
-  const quantityMeaning = system === 'inFlow Inventory' && preset.kind === 'purchaseOrders' && columns.fulfilled ? 'ordered-less-fulfilled' : preset.quantityMeaning;
+  // An export that says how much has arrived is read as ordered less received.
+  const quantityMeaning = preset.kind === 'purchaseOrders' && columns.fulfilled ? 'ordered-less-fulfilled' : preset.quantityMeaning;
   const used = new Set(Object.values(columns));
   const archivedColumns = Object.fromEntries(headers.filter(h => h !== '@line' && !used.has(h)).map(h => [h, preset.reasons?.[h] ?? (h.startsWith('Tracking-') ? TRACKING : `Pier does not use this ${system} column; it stays in the retained original.`)]));
   return { ...file, kind: preset.kind, columns, constants: { ...(preset.constants ?? {}) }, archivedColumns, preset: preset.id,
