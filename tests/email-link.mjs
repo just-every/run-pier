@@ -65,6 +65,8 @@ async function checkSignIn(mailOff) {
       link.searchParams.set('token', token)
     } else {
       assert.equal(requested.status, 202, 'sign-in link mailed')
+      // The answer does not wait for the mail, so its time never tells who has an account.
+      for (let wait = 0; !mails.length && wait < 100; wait++) await new Promise(done => setTimeout(done, 50))
       assert.equal(mails.length, 1, 'the provider received one message')
       assert.deepEqual(mails[0].to, [owner])
       link = new URL(String(mails[0].text).match(/https:\/\/\S+\/auth\/confirm\?token=\S+/)[0])

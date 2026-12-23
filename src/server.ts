@@ -8,7 +8,7 @@ import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
-import { runReplenishmentSchedule } from './pier/scheduled';
+import { runSchedule } from './scheduled'
 import { pierResponse } from './pier/api'
 import { agentResponse } from './pier/agent-door/index'
 import { seedDemo } from './demo'
@@ -26,7 +26,7 @@ function noTransform(response: Response): Response {
 }
 
 const worker = {
-  async scheduled(_event, env, execution) { execution.waitUntil(runReplenishmentSchedule(env, _event.scheduledTime)); },
+  async scheduled(_event, env, execution) { execution.waitUntil(runSchedule(env, _event.scheduledTime)) },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
@@ -34,7 +34,7 @@ const worker = {
     if (door) return door
     const pier = await pierResponse(request, env, execution)
     if (pier) return pier
-    const auth = await authResponse(request, env)
+    const auth = await authResponse(request, env, execution)
     if (auth) return auth
     // The installed variant: the Lobby at / and the public claim state it reads.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).

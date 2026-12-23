@@ -1009,17 +1009,6 @@
       ]
     },
     {
-      "path": "src/mail.server.d.mts",
-      "originPath": "foundation/template/src/mail.server.d.mts",
-      "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
-      "files": {
-        "src/mail.server.d.mts": "2e3eaa0588f12f6f04b565b948a0b8b823c201f349cdf9dd75c42c2d2413732b"
-      },
-      "modes": {
-        "src/mail.server.d.mts": "100644"
-      }
-    },
-    {
       "path": "src/modules/agent-access-revocation/index.ts",
       "originPath": "modules/agent-access-revocation/index.ts",
       "revision": "a4492b07312521036c1ae6f57fa4bc959d7721fc",

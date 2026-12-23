@@ -3,12 +3,14 @@ import { label, records, type PierState, type RunCommand } from './api'
 import { Empty, Field, Form, Table, text } from './controls'
 import { words } from './display'
 import { CommercialVisibility, OperatorRoleForm, roleLabel } from './operator-grants'
+import { OperatorEmail } from './operator-email'
 
 type Props = { state: PierState; run: RunCommand; busy: boolean; refresh: () => Promise<void> }
 
 export function Operators({ state, run, busy, refresh }: Props) {
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
+  const [inviteUrl, setInviteUrl] = useState('')
   const [error, setError] = useState('')
   const [needsReload, setNeedsReload] = useState(false)
   const inFlight = useRef(false)
@@ -16,6 +18,7 @@ export function Operators({ state, run, busy, refresh }: Props) {
   const canInvite = operators.some(operator => operator.id === state.actor.id && operator.role === 'owner' && operator.status === 'active')
   const grantFor = (id: string) => records(state, 'roles').find(role => role.id === id)?.permissions
   const assignable = operators.filter(operator => operator.id !== state.actor.id && operator.role !== 'owner')
+  const correctable = assignable.filter(operator => operator.status === 'active')
   const customers = records(state, 'parties').filter(party => party.kind === 'customer')
 
   async function reload() {
@@ -28,7 +31,7 @@ export function Operators({ state, run, busy, refresh }: Props) {
 
   async function invite(data: FormData) {
     if (inFlight.current || busy || needsReload) return
-    inFlight.current = true; setPending(true); setNotice(''); setError('')
+    inFlight.current = true; setPending(true); setNotice(''); setInviteUrl(''); setError('')
     const email = text(data, 'email').trim()
     try {
       const response = await fetch('/auth/invite', {
@@ -46,7 +49,8 @@ export function Operators({ state, run, busy, refresh }: Props) {
         return
       }
       if (response.status !== 202 || !('status' in body) || body.status !== 'accepted') throw new Error('unconfirmed')
-      setNotice(`Invitation accepted for ${email}. Email delivery is not confirmed. The operator must accept the invitation before signing in.`)
+      if ('inviteUrl' in body && typeof body.inviteUrl === 'string') setInviteUrl(body.inviteUrl)
+      setNotice('inviteUrl' in body ? `Invitation made for ${email}. Mail from Pier does not reach them, so send them this link yourself. It works once and is shown only now.` : `Invitation accepted for ${email}. Email delivery is not confirmed. The operator must accept the invitation before signing in.`)
       try { await refresh() }
       catch { setNeedsReload(true); setError('The invitation was accepted, but current operators could not reload. Reload operators before taking another action.') }
     } catch {
@@ -67,6 +71,7 @@ export function Operators({ state, run, busy, refresh }: Props) {
       <td>{grantFor(operator.id) ? <>{grantFor(operator.id).warehouses.join(', ') || 'No warehouses'}<small>{grantFor(operator.id).locationIds.length ? `Locations: ${grantFor(operator.id).locationIds.map((id: string) => records(state, 'locations').find(location => location.id === id)?.name || 'Removed location').join(', ')}` : 'All locations in these warehouses'}</small><small>{grantFor(operator.id).expiresAt ? `Expires ${grantFor(operator.id).expiresAt}` : 'No expiry'}</small></> : 'No physical stock restriction'}</td>
     </tr>})}</Table>
     {notice && <p className="notice" role="status">{notice}</p>}
+    {inviteUrl && <label className="field"><span>Invitation link</span><input readOnly value={inviteUrl} onFocus={event => event.currentTarget.select()} /></label>}
     {error && <p className="error" role="alert">{error}</p>}
     <button disabled={busy || pending} onClick={() => void reload()}>Reload operators</button>
     {!needsReload && (canInvite ? <Form title="Invite an operator" submit="Invite operator" busy={busy || pending} onSubmit={invite}
@@ -74,6 +79,7 @@ export function Operators({ state, run, busy, refresh }: Props) {
       <Field label="Operator name" name="displayName" maxLength={120} autoComplete="name" />
       <Field label="Operator email" name="email" type="email" autoComplete="email" />
     </Form> : <p className="muted">A native owner must invite new operators.</p>)}
+    {!needsReload && canInvite && state.teamMail === false && correctable.length > 0 && <OperatorEmail operators={correctable} busy={busy || pending} refresh={refresh} />}
     {!needsReload && (assignable.length ? <OperatorRoleForm state={state} operators={assignable} run={run} busy={busy || pending} /> : <Empty>Invite an operator to assign a Pier role.</Empty>)}
   </section>
 }

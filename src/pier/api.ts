@@ -60,6 +60,7 @@ import { ediState } from "./edi/view";
 import { deliverEdi } from "./edi/dispatch";
 import { ediFile } from "./edi-labels";
 import { operatorAuth, runtimeBindings, type Bindings } from "../auth.server";
+import { teamMail } from "../mail.server.mjs";
 import {
   collections,
   Problem,
@@ -619,6 +620,7 @@ export async function pierResponse(
       const shipmentComparisons = Object.fromEntries(plans.filter(plan => plan.comparison).map(plan => [plan.orderId, plan.comparison]));
       return reply(roleState(full, actor, {
         ...s,
+        ...(actor.role === 'owner' ? { teamMail: teamMail(env) } : {}),
         companyCurrency: companyCurrency(s).currency,
         invoices: actor.role==='owner'?s.invoices.map(i=>({...i,balance:nativeBalance(s,i.id)})):[],
         customerProfiles: actor.role === 'owner' ? customerViews(s, c.now) : [],

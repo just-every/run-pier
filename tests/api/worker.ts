@@ -1,4 +1,4 @@
-import { runReplenishmentSchedule } from "../../src/pier/scheduled";
+import { runSchedule } from "../../src/scheduled";
 import { pierResponse } from "../../src/pier/api";
 import { agentResponse } from "../../src/pier/agent-door/index";
 import { authConfig, authResponse, runtimeBindings } from "../../src/auth.server";
@@ -7,8 +7,8 @@ import { withDevIdentity } from "../../src/modules/operator-auth/dev/index.mjs";
 const pauses = new Map<string, {ready: boolean; released: boolean}>();
 // The local dev layer (as src/server.dev.ts) supplies the member persona; local mail is suppressed.
 export default withDevIdentity({
-  async scheduled(_event: any, env: any, ctx: any) { ctx.waitUntil(runReplenishmentSchedule(env, _event.scheduledTime)); },
-  async fetch(request: Request, env: any) {
+  async scheduled(_event: any, env: any, ctx: any) { ctx.waitUntil(runSchedule(env, _event.scheduledTime)); },
+  async fetch(request: Request, env: any, ctx: any) {
     const path = new URL(request.url).pathname;
     if(path.startsWith('/__test/prepared/')) {
       const id = path.split('/').pop()!;
@@ -25,7 +25,7 @@ export default withDevIdentity({
     try { return (
       (await agentResponse(request, env)) ??
       (await pierResponse(request, env)) ??
-      (await authResponse(request, env)) ??
+      (await authResponse(request, env, ctx)) ??
       new Response("Not found", { status: 404 })
     ); } finally { globalThis.Date=RealDate; }
   },

@@ -80,6 +80,10 @@ The private key and `grant.json` stay with the installer. The agent sends the gr
 
 Managed mail uses the provisioned RER relay. Owner-account deployments can use `MAIL_PROVIDER=none` and `rer signin`. With RER, Resend, SendGrid or Cloudflare mail enabled, supply the provider’s sender, credential and any required account or relay address. Business sends still require the usual human approvals.
 
+The RER relay reaches the Business owner only, and with `MAIL_PROVIDER=none` Pier sends no sign-in mail at all. In both cases an invitation is not mailed: the owner who makes it gets its one-time link to pass on. The owner also sets the address an active operator signs in with, in **Activity → Operator roles → Set a sign-in email**, after showing it is them: with a mailed link where the relay reaches the owner, otherwise with `rer signin`, up to ten minutes before. With any other mail provider an operator changes their own address and confirms it by mail.
+
+The scheduled run also clears what is no longer needed: the kept answers of agents' calls once they expire, sign-in records 30 days after they ended, and used-up sign-in limits.
+
 ## Native two-factor authentication
 
 Open Activity → Operator roles → Security settings, or `/security`. Start enrollment, enter the private setup key in a TOTP authenticator and verify its six-digit code. An enrolled and verified native owner can require two-factor authentication. Existing and new sessions then need their own factor proof before private records, documents, exports or commands are available. A proof lasts seven days, even when the session lasts longer; then Security asks for a new code in the same session. A used code cannot verify another session; wait for the next code. Five attempts per operator in five minutes limit guessing.

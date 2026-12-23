@@ -8,7 +8,7 @@ import { themeFrame } from './base/theme-frame'
 import { AuthError, createOperatorAuth, createAuthHandler, createSignInHandler, devGate, devNotFound, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { businessOpenProof } from './modules/owner-claim/business-open.mjs'
 import { businessTrust } from './pier/agent-door/trust'
-import { operatorMail } from './mail.server.mjs'
+import { operatorMail, operatorMailHooks } from './mail.server.mjs'
 import branding from './branding.json'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
@@ -57,10 +57,11 @@ export interface Bindings {
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
-export function operatorAuth(env: Bindings) {
+type WaitUntil = (promise: Promise<unknown>) => void
+export function operatorAuth(env: Bindings, waitUntil?: WaitUntil) {
  const mailOff = env.MAIL_PROVIDER === 'none' && env.AUTH_LOCAL !== 'true' && env.RER_DEMO !== '1'
  const trust = businessTrust(env)
- const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: mailOff ? undefined : operatorMail(env),
+ const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: mailOff ? undefined : operatorMail(env), hooks: operatorMailHooks(env), waitUntil,
   // An Open that the linked Business signed for its owner shows that he is there, so his first yes needs no mail.
   ...(trust ? { businessOpenProof: businessOpenProof({ db: env.DB, trust }) } : {}), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
  if (!mailOff) return auth
@@ -83,12 +84,12 @@ async function html(body: string) {
  return new Response(`<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(branding.name)}</title>${frame.head}</head><body><main>${frame.brand}${body}</main></body></html>`, { headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; ${frame.policy}` } })
 }
 
-export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
- const env = runtimeBindings(original), url = new URL(request.url)
+export async function authResponse(request: Request, original: Bindings, execution?: Pick<ExecutionContext, 'waitUntil'>): Promise<Response | null> {
+ const env = runtimeBindings(original), url = new URL(request.url), waitUntil: WaitUntil | undefined = execution && (promise => execution.waitUntil(promise))
  const strong = await strongAuthResponse(request, env)
  if (strong) return strong
  // Session establishment remains available; it does not grant private access.
- const guardedAuth = new Set(['/auth/policies','/auth/policy-runs','/auth/setup-complete','/auth/invite','/auth/invite/cancel','/auth/operators','/auth/sessions','/auth/operator/status','/auth/operator/role','/auth/session/revoke','/auth/domain-rules','/auth/providers','/auth/providers/unlink','/auth/providers/relink','/auth/settings/identity','/auth/email','/auth/display-name','/auth/policy/approve','/auth/policy/revoke'])
+ const guardedAuth = new Set(['/auth/policies','/auth/policy-runs','/auth/setup-complete','/auth/invite','/auth/invite/cancel','/auth/operators','/auth/sessions','/auth/operator/status','/auth/operator/role','/auth/session/revoke','/auth/domain-rules','/auth/providers','/auth/providers/unlink','/auth/providers/relink','/auth/settings/identity','/auth/email','/auth/operator/email','/auth/display-name','/auth/policy/approve','/auth/policy/revoke'])
  if (guardedAuth.has(url.pathname) || url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const session = await operatorAuth(env).getSession(request)
   if (session) try { await requireAssurance(env, session.id, session.operator.id) }
@@ -116,10 +117,10 @@ export async function authResponse(request: Request, original: Bindings): Promis
  }
  // The shared server-rendered sign-in page: plain forms that work before any script.
  if (url.pathname === '/signin') {
-  const page = await createSignInHandler(operatorAuth(env), { defaultReturnTo: '/setup' })(request)
+  const page = await createSignInHandler(operatorAuth(env, waitUntil), { defaultReturnTo: '/setup' })(request)
   if (page) return page
  }
- if (url.pathname.startsWith('/auth/')) return createAuthHandler(operatorAuth(env))(request)
+ if (url.pathname.startsWith('/auth/')) return createAuthHandler(operatorAuth(env, waitUntil))(request)
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
   if (setup) return setup
