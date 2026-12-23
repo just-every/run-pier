@@ -20,5 +20,5 @@ export default async function phaseFixtures({ request, cookie, origin }) {
   // Ordered before the stock arrives, so it waits until the agent sets stock aside.
   const order = await command('order.create', { customerId: customer.id, warehouse: 'Shop', lines: [{ itemId: item.id, quantity: '2', price: '9' }] });
   await command('receipt.create', { poId: po.id, supplierReference: `First ${tag}`, lines: [{ poLineId: po.lines[0].id, locationId: crate.id, quantity: '5', cost: '4' }] });
-  return { values: { shop: { item: item.id, shelf: shelf.id, crate: crate.id, supplier: supplier.id, customer: customer.id, po: po.id, poLine: po.lines[0].id, order: order.id, tag } } };
+  return { values: { shop: { item: item.id, shelf: shelf.id, crate: crate.id, supplier: supplier.id, customer: customer.id, po: po.id, poLine: po.lines[0].id, order: order.id, newSku: `SCARF-${tag}`, tag } } };
 }

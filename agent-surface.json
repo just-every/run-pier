@@ -36,7 +36,7 @@
     { "id": "find", "tool": "pier.parties.read", "args": { "kind": "customer" }, "expect": [{ "class": "standard" }] },
     { "id": "purchases", "tool": "pier.purchasing.read", "args": {}, "expect": [{ "class": "standard" }] },
     { "id": "books", "tool": "pier.books.read", "args": {}, "expect": [{ "class": "standard" }] },
-    { "id": "product", "tool": "pier.catalog.update", "args": { "sku": "AGENT-SCARF", "name": "Merino scarf", "unit": "each" }, "expect": [{ "class": "standard" }] },
+    { "id": "product", "tool": "pier.catalog.update", "args": { "sku": { "$fixture": "shop", "pointer": "/newSku" }, "name": "Merino scarf", "unit": "each" }, "expect": [{ "class": "standard" }] },
     { "id": "customer", "tool": "pier.parties.update", "args": { "kind": "customer", "name": "Ada Weaver", "email": "ada@example.test" }, "expect": [{ "class": "standard" }] },
     { "id": "order", "tool": "pier.orders.create", "args": { "customerId": { "$from": "customer", "pointer": "/party/id" }, "warehouse": "Shop", "lines": [{ "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "1", "price": "9" }] }, "expect": [{ "class": "standard" }] },
     { "id": "delivery", "tool": "pier.receiving.post", "args": { "poId": { "$fixture": "shop", "pointer": "/po" }, "supplierReference": "Second delivery", "lines": [{ "poLineId": { "$fixture": "shop", "pointer": "/poLine" }, "locationId": { "$fixture": "shop", "pointer": "/shelf" }, "quantity": "6" }] }, "expect": [{ "class": "standard" }] },
