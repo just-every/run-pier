@@ -3,6 +3,7 @@ import { amount, money } from './money';
 import { landReceipt } from './landed-cost';
 import { valuationLedger } from './valuation-ledger';
 import { planBooks } from './books/planning';
+import { writeOffAccount } from './books/return-planning';
 
 type Ledger = ReturnType<typeof valuationLedger>;
 const value = (layers: any[]): bigint => layers.reduce<bigint>((n: bigint, layer: any) => n + (layer.value ?? 0n), 0n);
@@ -64,7 +65,7 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
     if (!delta) continue;
     const returned = c.s.returns.find(r => r.id === documentId);
     const supplierReturn = c.s.supplierReturns.find(r => r.id === documentId);
-    const accountId = returned?.writeOffAccountId ?? (supplierReturn ? connection.cogsAccountId : null);
+    const accountId = (returned?.status === 'writtenoff' ? writeOffAccount(returned, connection) : null) ?? (supplierReturn ? connection.cogsAccountId : null);
     if (!accountId) fail('COST_REVIEW', 'This late bill affects a prior stock adjustment without a mapped expense account. Review its reason mapping first.');
     expenseImpacts.push({ accountId, amount: money(delta) });
   }

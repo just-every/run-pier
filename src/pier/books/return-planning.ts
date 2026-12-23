@@ -1,11 +1,19 @@
 import { type Context, type Row } from '../model';
 import { amount, extended, money } from '../money';
 import { returnCost } from '../returns-cost';
+import { valuationLedger } from '../valuation-ledger';
 import type { BookDocument } from './adapters/types';
 
 type Add = (key: string, kind: string, source: Row, sourceKind: string, reference: string, build: () => BookDocument) => void;
 type Dollars = (value: string) => string;
 const reference = (prefix: string, id: string) => `PIER-${prefix}-${id.replaceAll('-', '').slice(0, 24)}`;
+
+/** A write-off approved without books names no account; the owner's damaged-stock account takes it once books are connected. */
+export const writeOffAccount = (returned: Row, connection: Row): string | null => returned.writeOffAccountId ?? connection.writeOffAccountId ?? null;
+function removedCost(c: Context, returnId: string): string | null {
+  const layers = valuationLedger(c.s, c.now).adjustmentLayers.get(returnId);
+  return !layers?.length || layers.some(layer => layer.value === null) ? null : money(layers.reduce((n, layer) => n + layer.value!, 0n));
+}
 
 export function planReturnBooks(c: Context, connection: Row, add: Add, dollars: Dollars) {
   // Only a retained credit's explicit owner authorization opens this financial door.
@@ -50,11 +58,15 @@ export function planReturnBooks(c: Context, connection: Row, add: Add, dollars: 
       return { key: `return-cogs:${returned.id}`, kind: 'journal', date: returned.createdAt.slice(0, 10), reference: reference('RETCOST', returned.id), total, lines: [{ description: 'Inventory returned from customer', quantity: '1', amount: total, account: connection.inventoryAccountId, debit: total }, { description: 'Reverse cost of returned goods', quantity: '1', amount: total, account: connection.cogsAccountId, credit: total }] };
     });
     if (returned.status === 'writtenoff') add(`return-writeoff:${returned.id}`, 'journal', returned, 'return', reference('WRITEOFF', returned.id), () => {
-      if (!returned.writeOffAccountId) throw new Error('Map the damaged-stock expense account before posting this write-off.');
-      if (returned.writeOffCostTotal === null || returned.writeOffCostTotal === undefined) throw new Error('The written-off units have no reviewed USD cost. Resolve their valuation before posting.');
-      const total = dollars(returned.writeOffCostTotal);
+      const account = writeOffAccount(returned, connection);
+      if (!account) throw new Error('Map the damaged-stock expense account before posting this write-off.');
+      // Without an account of its own it was approved before the books: a duty bill
+      // since then is in its cost, as it is in every other cost this plan posts.
+      const cost = returned.writeOffAccountId ? returned.writeOffCostTotal : removedCost(c, returned.id);
+      if (cost === null || cost === undefined) throw new Error('The written-off units have no reviewed USD cost. Resolve their valuation before posting.');
+      const total = dollars(cost);
       if (!amount(total)) throw new Error('A zero-cost write-off needs an accountant decision.');
-      return { key: `return-writeoff:${returned.id}`, kind: 'journal', date: returned.dispositionAt.slice(0, 10), reference: reference('WRITEOFF', returned.id), total, lines: [{ description: `Damaged stock ${returned.writeOffReason?.code ?? "legacy"}: ${returned.inspectionReason}`, quantity: '1', amount: total, account: returned.writeOffAccountId, debit: total }, { description: 'Inventory written off', quantity: '1', amount: total, account: connection.inventoryAccountId, credit: total }] };
+      return { key: `return-writeoff:${returned.id}`, kind: 'journal', date: returned.dispositionAt.slice(0, 10), reference: reference('WRITEOFF', returned.id), total, lines: [{ description: `Damaged stock ${returned.writeOffReason?.code ?? "legacy"}: ${returned.inspectionReason}`, quantity: '1', amount: total, account, debit: total }, { description: 'Inventory written off', quantity: '1', amount: total, account: connection.inventoryAccountId, credit: total }] };
     });
   }
 }
