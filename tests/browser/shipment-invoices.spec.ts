@@ -45,6 +45,10 @@ test('SALES-006: owners enable shipment drafting, resolve a tax blocker and auth
     await dispatch.getByLabel(/dispatch \(each\)$/).fill('1.5');
     await press(dispatch.getByRole('button', { name: 'Confirm partial dispatch', exact: true }), 'dispatch.create');
 
+    // A part-shipped order is a measure, not a page still loading: the local start waits while any progress bar shows.
+    await expect(page.getByRole('meter', { name: 'Lines shipped', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('progressbar')).toHaveCount(0);
+
     const review = workbench.getByRole('heading', { name: `Shipment ${shipment}`, exact: true }).locator('..');
     await expect(workbench.getByRole('heading', { name: 'Shipments awaiting invoice review' })).toBeVisible();
     await expect(review.getByText(/Price every source line/)).toBeVisible();

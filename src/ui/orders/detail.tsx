@@ -71,7 +71,7 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
       <div className="ship-carrier"><Icon name="truck" /><div><small>Carrier pickup</small><strong>{carrier ? `${carrier.name} · ${carrier.dock}` : 'Not assigned'}</strong></div>{!carrier && <a className="button small" href="#floor">Choose on Floor</a>}</div>
     </div>
     <div className="pick-progress">
-      <div><strong>{picking ? 'Pick progress' : 'Dispatch progress'}</strong><span>{done} of {total} lines{picking ? '' : ' shipped'}</span><div className="track" role="progressbar" aria-label={picking ? 'Lines picked' : 'Lines shipped'} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><i style={{ width: `${progress}%` }} /></div></div>
+      <div><strong>{picking ? 'Pick progress' : 'Dispatch progress'}</strong><span>{done} of {total} lines{picking ? '' : ' shipped'}</span><div className="track" role="meter" aria-label={picking ? 'Lines picked' : 'Lines shipped'} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><i style={{ width: `${progress}%` }} /></div></div>
       {!picking && lastShipment ? <p>Last shipment {lastShipment.shipmentReference || lastShipment.reference}<br />dispatched {ago(lastShipment.createdAt)}</p> : lastPick ? <p>Picked by {person(state, lastPick.pickedBy)}<br />on scanner · {clock(lastPick.pickedAt)}</p> : <p>{picks.length ? 'Released to a wave; no scans yet' : 'Not released to a pick wave'}</p>}
     </div>
     <div className="order-lines"><table>
