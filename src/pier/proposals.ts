@@ -18,13 +18,14 @@ import {
 } from "./model";
 import { warehouse } from "./warehouse";
 export function reorder(c: Context) {
+  // One pass for the whole list: every page load asks for it.
+  const warehouses = planningWarehouses(c), sellable = new Map<string, bigint>();
+  for (const p of positions(c.s)) if (p.status === "sellable") sellable.set(p.itemId, (sellable.get(p.itemId) ?? 0n) + decimal(p.quantity));
   return c.s.items
     .filter((i) => !i.archived && (!kitDefinition(c.s,i.id) || c.s.movements.filter(m=>m.itemId===i.id).reduce((n,m)=>n+BigInt(m.quantity),0n)>0n))
     .map((i) => {
-      const demand = planningWarehouses(c).reduce((n,warehouse)=>n+signedQuantity(supplyPosition(c,i.id,warehouse).openDemand),0n);
-      const onHand = positions(c.s)
-        .filter((p) => p.itemId === i.id && p.status === "sellable")
-        .reduce((n, p) => n + decimal(p.quantity), 0n);
+      const demand = warehouses.reduce((n,warehouse)=>n+signedQuantity(supplyPosition(c,i.id,warehouse).openDemand),0n);
+      const onHand = sellable.get(i.id) ?? 0n;
       const expected = c.s.purchaseOrders
         .filter((po) => po.status === "committed")
         .flatMap((po) => po.lines.filter((l: any) => l.itemId === i.id))
