@@ -1,4 +1,5 @@
 import { companyCurrency } from './company-currency.mjs';
+import { lateCostBeforeBooks } from './late-cost-before-books.mjs';
 import { pantryInstallation } from './pantry-installation.mjs';
 import { salesWorkbook } from './sales-workbook.mjs';
 import { pdfText } from './pdf-text.mjs';
@@ -115,6 +116,7 @@ test('landed receipts, priced shipments and dated FIFO/average reports reconcile
   assert.equal((await report()).valuation.reconciliation.difference, '0.000000000000');
   await h.invariant();
   await companyCurrency(t);
+  await lateCostBeforeBooks();
 });
 
 

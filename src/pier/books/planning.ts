@@ -67,8 +67,11 @@ export function planBooks(c: Context) {
     });
     add(`late-cost:${bill.id}`, 'journal', receipt, 'receipt', ref('LATECOST', bill.id), () => {
       if (!connection.landedCostAccountId) throw new Error('Choose the Freight and duty account in Books settings before posting a late allocation.');
+      // A bill approved before the books were connected is already inside every
+      // cost this plan posts, so the whole amount enters inventory once.
+      const impacts = bill.beforeBooks ? { inventory: bill.total, cogs: '0' } : bill.impacts;
       const lines = [['inventory', connection.inventoryAccountId], ['cogs', connection.cogsAccountId]].flatMap(([key, account]) => {
-        const n = amount(bill.impacts[key]);
+        const n = amount(impacts[key]);
         if (!n) return [];
         const total = dollars(money(n < 0n ? -n : n));
         return [{ description: `Late ${key}: ${bill.reference}`, quantity: '1', amount: total, account, ...(n < 0n ? { credit: total } : { debit: total }) }];

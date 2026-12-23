@@ -14,7 +14,9 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
   fresh(receipt, p.version);
   if (receipt.status !== 'posted' || receipt.replacementFor) fail('RECEIPT_STATE', 'Use an original posted receipt for a late landed-cost bill.');
   const connection = c.s.bookConnections.find(b => b.enabled);
-  if (!connection) fail('BOOK_CONNECTION', 'Connect Pantry before approving a late landed-cost bill.');
+  // A company that has never had books here only corrects its stock cost. Books
+  // that were connected before may hold the original cost, so they come back first.
+  if (!connection && (c.s.bookConnections.length || c.s.bookJobs.length)) fail('BOOK_CONNECTION', 'Reconnect Pantry before approving a late landed-cost bill, so the ledger that holds the original cost receives it too.');
   const supplier = get(c.s, 'parties', p.supplierId || get(c.s, 'purchaseOrders', receipt.poId).supplierId);
   if (supplier.kind !== 'supplier') fail('SUPPLIER', 'Choose the supplier that issued the late bill.');
   const reference = text(p.reference, 'Late supplier bill reference');
@@ -31,7 +33,7 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
   planBooks(c);
   if (c.s.bookJobs.some(j => j.kind === 'journal' && !j.document)) fail('COST_REVIEW', 'Resolve the original cost posting reviews before approving a supplemental bill.');
   for (const job of c.s.bookJobs.filter(j => j.kind === 'journal')) job.costBasisPinned = true;
-  const bill = { id: id(), version: 1, reference, reason, supplierId: supplier.id, createdAt: c.now, approvedBy: c.actor.id, ledgerFrontier: movementFrontier(c.s), ledgerVersion: c.s.version, total: money(total), landedCost: { ...allocated.landedCost, total: money(total) }, shares } as Row;
+  const bill = { id: id(), version: 1, reference, reason, supplierId: supplier.id, createdAt: c.now, approvedBy: c.actor.id, ledgerFrontier: movementFrontier(c.s), ledgerVersion: c.s.version, total: money(total), landedCost: { ...allocated.landedCost, total: money(total) }, shares, ...(connection ? {} : { beforeBooks: true }) } as Row;
   receipt.lateBills ??= [];
   receipt.lateBills.push(bill);
   receipt.version++;
@@ -41,6 +43,7 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
   const expenseDelta = before.totals.adjustments - after.totals.adjustments;
   if (inventoryDelta + cogsDelta + expenseDelta !== total) fail('COST_REVIEW', 'The late bill does not reconcile to inventory, cost of goods and removed stock. Review its dependencies.');
   bill.impacts = { inventory: money(inventoryDelta), cogs: money(cogsDelta), expense: money(expenseDelta) };
+  if (!connection) return bill;
   const expenseImpacts: { accountId: string; amount: string }[] = [];
   const value = (layers: any[]): bigint => layers.reduce<bigint>((n: bigint, layer: any) => n + (layer.value ?? 0n), 0n);
   for (const [documentId, layers] of after.adjustmentLayers) {
@@ -48,7 +51,7 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
     if (!delta) continue;
     const returned = c.s.returns.find(r => r.id === documentId);
     const supplierReturn = c.s.supplierReturns.find(r => r.id === documentId);
-    const accountId = returned?.writeOffAccountId ?? (supplierReturn ? connection!.cogsAccountId : null);
+    const accountId = returned?.writeOffAccountId ?? (supplierReturn ? connection.cogsAccountId : null);
     if (!accountId) fail('COST_REVIEW', 'This late bill affects a prior stock adjustment without a mapped expense account. Review its reason mapping first.');
     expenseImpacts.push({ accountId, amount: money(delta) });
   }
