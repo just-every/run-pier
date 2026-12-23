@@ -1141,7 +1141,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `pier.stock.read` | Stock positions, traces, availability-to-promise and reports | STOCK-001, TRACE-001, SALES-003, REPORT-001, REPORT-002, REPORT-003 | standard | `GET /api/pier/state` |
 | `pier.imports.stage` | Stage, review and revise native or incumbent imports and history | PIER-003, MIGRATE-001, MIGRATE-002 | standard | none |
 | `pier.imports.commit` | Commit or undo a reviewed cutover | PIER-003, MIGRATE-001 | standard or destructive | none |
-| `pier.orders.read` | Orders waiting to be sent, oldest first, and recent shipments | PIER-004, PIER-009 | standard | `GET /api/pier/state` |
+| `pier.orders.read` | Orders waiting to be sent, oldest first, recent shipments, and connected shops Pier cannot read | PIER-004, PIER-009 | standard | `GET /api/pier/state` |
 | `pier.orders.create` | Create, import and reserve sales orders and recurring schedules | PIER-004, SALES-008, SALES-004 | standard | `order.create` |
 | `pier.orders.reserve` | Set stock aside for an order still short | PIER-004 | standard | `order.reserve` |
 | `pier.orders.cancel` | Cancel unshipped demand | PIER-010 | standard | `order.cancel` |

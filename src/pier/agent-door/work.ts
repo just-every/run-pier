@@ -12,7 +12,7 @@ const named = (rows: Row[], id: string) => pick(rows.find(row => row.id === id) 
 export function orderRow(s: State, order: Row, today: string) {
   const due = dueDate(order), remaining = order.lines.filter((line: Row) => left(line) > 0n)
   return {
-    ...pick(order, ['id', 'version', 'reference', 'createdAt', 'warehouse', 'channel', 'promiseDate', 'requestedDate', 'currency', 'total', 'creditHeld']),
+    ...pick(order, ['id', 'version', 'reference', 'createdAt', 'warehouse', 'channel', 'promiseDate', 'requestedDate', 'currency', 'total', 'creditHeld', 'customerPO', 'channelReference']),
     ...(order.customerId ? { customer: named(s.parties, order.customerId) } : {}),
     daysWaiting: daysBetween(order.createdAt, today), late: remaining.length > 0 && !!due && due < today,
     ready: remaining.length > 0 && !order.creditHeld && remaining.every((line: Row) => decimal(line.reserved) >= left(line)),
@@ -30,6 +30,12 @@ export const sentOrders = (s: State) => [...s.shipments].sort((a, b) => byAge(b,
   ...pick(shipment, ['id', 'orderId', 'createdAt', 'warehouse']), trackingNumber: shipment.reference, order: s.orders.find(order => order.id === shipment.orderId)?.reference ?? null,
   lines: shipment.lines.map((line: Row) => pick(line, ['orderLineId', 'itemId', 'quantity'])),
 }))
+
+/** A shop Pier cannot read keeps its new orders out of the queue. Only a person can fix it. */
+export function shopTrouble(s: State) {
+  const shops = s.channels.filter(channel => channel.enabled && channel.problem).map(channel => ({ ...pick(channel, ['name', 'provider', 'problem']), lastReadAt: channel.lastReceivedAt ?? null }))
+  return shops.length ? { shopTrouble: shops } : {}
+}
 
 export function openPurchases(s: State, today: string) {
   return s.purchaseOrders.filter(po => !po.dropshipId && (po.status === 'draft' || po.status === 'committed' && po.lines.some((line: Row) => decimal(line.quantity) > decimal(line.received))))

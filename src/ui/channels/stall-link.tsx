@@ -12,7 +12,7 @@ type Issued = { key: string; origin: string; customerId: string }
 export function StallSteps() {
   return <div className="stall-steps"><h3>Before you start, in Stall</h3><ol className="steps">
     <li>Open Stall and sign in as its owner. No Stall yet? Start one on this computer with <code>rer dev just-every/run-stall</code> (the <code>rer</code> command from <a href="https://run-pier.com/run" target="_blank" rel="noreferrer">run-pier.com/run</a>).</li>
-    <li>In Stall, open <strong>Settings</strong> and scroll to <strong>Agent access</strong> and choose <strong>Create agent credential</strong>. Copy the credential it shows into <strong>Access token</strong> below. Stall's agent credentials last seven days; create a new one here when Pier reports that Stall refused access.</li>
+    <li>In Stall, open <strong>Settings</strong> and scroll to <strong>Agent access</strong>. Under <strong>Personal credential lifetime in days</strong>, enter a long life, such as 365; it is seven days otherwise. Choose <strong>Create agent credential</strong> and copy the credential it shows into <strong>Access token</strong> below. When it runs out, Pier says so on this page and stops reading the shop until you replace it.</li>
     <li>For <strong>Store API address</strong>, copy Stall's address from its browser tab, for example <code>http://localhost:8791</code>.</li>
   </ol><p className="muted">After you connect, Pier shows the key Stall needs to read Pier's stock. Guide: <a href="https://run-pier.com/docs/channels" target="_blank" rel="noreferrer">Channels</a>.</p></div>
 }

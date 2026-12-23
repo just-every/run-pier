@@ -187,6 +187,25 @@ export async function agentReturns(t) {
   await h.invariant();
 }
 
+/** PIER-004: an agent that reads the queue learns that a shop is not being read, and what the owner must do. */
+export async function agentShopTrouble(t) {
+  const { h, call } = await shop(t);
+  assert.ok(!('shopTrouble' in done(await call('pier.orders.read'))));
+  await h.command('channel.save', { name: 'Closed shop', provider: 'woocommerce', baseUrl: 'https://closed.example.test', warehouse: 'North', credentials: { consumerKey: 'synthetic-key', consumerSecret: 'synthetic-secret', webhookSecret: 'synthetic-hook-secret' } });
+  await h.command('channel.sync', {});
+  for (const args of [{}, { show: 'sent' }]) {
+    const [trouble, ...others] = done(await call('pier.orders.read', args)).shopTrouble;
+    assert.deepEqual([others.length, trouble.name, trouble.provider, trouble.lastReadAt], [0, 'Closed shop', 'woocommerce', null]);
+    assert.match(trouble.problem, /^Orders and listings were not read\./);
+    assert.doesNotMatch(JSON.stringify(trouble), /synthetic/);
+  }
+  // The agent reads through its sponsor's own view, which shows shop connections to the owner alone.
+  const entry = await h.request('/auth/dev/enter?as=member', { as: '', headers: { 'x-rer-dev-key': h.devKey } }), as = entry.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const member = async () => (await h.request('/api/pier/state', { as })).json();
+  await h.command('role.set', { operatorId: (await member()).actor.id, role: 'sales' });
+  assert.deepEqual((await member()).channels, []);
+}
+
 /** DATA-002: erasing a customer also clears what an agent's calls kept about them. */
 export async function agentErasure(t) {
   const { h, call } = await shop(t);

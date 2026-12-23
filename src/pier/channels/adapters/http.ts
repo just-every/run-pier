@@ -52,7 +52,7 @@ export function baseUrl(config: ChannelConfig): URL {
 
 /** A failed channel request, with the reason in words for the owner. */
 export class ChannelFailure extends Error {
-  constructor(message: string, readonly reason: string) { super(message) }
+  constructor(message: string, readonly reason: string, readonly status?: number) { super(message) }
 }
 
 /** Never follow redirects with a provider credential, or expose provider bodies/tokens in errors. */
@@ -64,7 +64,7 @@ export async function request(url: URL | string, init: RequestInit, operation: s
     throw new ChannelFailure(`${operation}: network request failed; reconcile any possible external write before replay`, 'The channel did not answer.')
   }
   if (!response.ok) throw new ChannelFailure(`${operation}: provider HTTP ${response.status}`, refused.includes(response.status)
-    ? `The channel refused access (HTTP ${response.status}). Check this connection's credentials.` : `The channel answered with an error (HTTP ${response.status}).`)
+    ? `The channel refused access (HTTP ${response.status}). Check this connection's credentials.` : `The channel answered with an error (HTTP ${response.status}).`, response.status)
   let body: unknown
   try { body = await response.json() } catch { throw new ChannelFailure(`${operation}: invalid JSON response`, "The channel's answer could not be read.") }
   return { response, body }

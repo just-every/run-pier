@@ -179,6 +179,17 @@ test('channel order reserves once and publishes net stock to every channel withi
   const paused = (await (await h.request('/api/pier/integrations')).json()).connectors.find(row => row.id === woo.id);
   assert.equal(paused.status, 'paused');
 
+  // Stall's credential runs out: the owner reads what happened and where to go, and a new one resumes the shop.
+  const stall = async accessToken => {
+    const { id, version, name, baseUrl } = (await h.state()).channels.find(row => row.provider === 'stall');
+    if (accessToken) await h.command('channel.save', { id, version, name, provider: 'stall', baseUrl, warehouse: 'North', credentials: { accessToken } });
+    await h.command('channel.sync', {});
+    return (await h.state()).channels.find(row => row.id === id).problem;
+  };
+  assert.equal(await stall('synthetic-stall-token'), null);
+  edge.endStallCredential('synthetic-stall-token');
+  assert.match(await stall(), /^Orders and listings were not read\. Stall did not accept this connection's credential: it ran out.*Replace credentials here\. Pier tries again every minute\.$/);
+  assert.equal(await stall('synthetic-stall-renewed'), null);
 });
 
 test('an owner chooses Shopify locations read from the platform without saving credentials in command history', async t => {

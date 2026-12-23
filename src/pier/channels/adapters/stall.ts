@@ -29,10 +29,14 @@ function order(o: any): ChannelOrder {
   };
 }
 
+/** Stall answers 401 alike for a credential that ran out, was revoked or was not pasted whole. */
+const credentialEnded = 'Stall did not accept this connection\'s credential: it ran out, was revoked or was not pasted whole. In Stall, open Settings → Agent access, set how many days a new credential should last and create it. Then choose Manage → Replace credentials here.';
+
 /** Stall already reads Pier live and reserves paid orders through Pier's command door. */
 export function createStallAdapter(config: ChannelConfig): Adapter {
   const read = async (path: string, authenticated = true) => {
-    const { body } = await request(config.baseUrl + path, { signal: AbortSignal.timeout(10000), headers: { ...(authenticated ? { authorization: `Bearer ${config.credentials.accessToken}` } : {}), ...(config.credentials.devKey ? { 'x-rer-dev-key': config.credentials.devKey } : {}) } }, 'Stall read');
+    const { body } = await request(config.baseUrl + path, { signal: AbortSignal.timeout(10000), headers: { ...(authenticated ? { authorization: `Bearer ${config.credentials.accessToken}` } : {}), ...(config.credentials.devKey ? { 'x-rer-dev-key': config.credentials.devKey } : {}) } }, 'Stall read')
+      .catch(error => { throw authenticated && error instanceof ChannelFailure && error.status === 401 ? new ChannelFailure(error.message, credentialEnded, 401) : error; });
     return body as any;
   };
   return {

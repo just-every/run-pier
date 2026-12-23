@@ -4,9 +4,9 @@ You need a running Stall shop and owner access to both Stall and Pier. No Stall 
 
 ## Let Pier read the shop
 
-In **Stall → Settings → Agent access**, choose **Create agent credential**. Copy that credential into Pier's **Access token**. Copy Stall's address from its browser tab into **Store API address**, for example `http://localhost:8791`. Name the connection, select the Pier warehouse and set its stock buffer to zero, then choose **Connect store**.
+In **Stall → Settings → Agent access**, enter a long life, such as 365, under **Personal credential lifetime in days** and choose **Create agent credential**. Copy that credential into Pier's **Access token**. Copy Stall's address from its browser tab into **Store API address**, for example `http://localhost:8791`. Name the connection, select the Pier warehouse and set its stock buffer to zero, then choose **Connect store**.
 
-Stall's agent credential lasts seven days. If Stall refuses access, create a new one and use **Pier → Channels → Connection setup → Manage → Replace credentials**.
+Stall's agent credential lasts seven days unless you enter another number of days before creating it. When it runs out, Pier says so on the shop's connection and to your agent. Stall keeps reserving stock in Pier for each paid order, but Pier stops linking those orders to the shop's own records and checking the stock the shop shows. Create a new credential in Stall and use **Pier → Channels → Connection setup → Manage → Replace credentials**; Pier then reads what it missed.
 
 ## Let Stall read and reserve Pier stock
 
