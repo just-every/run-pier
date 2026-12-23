@@ -55,6 +55,9 @@ test('owners configure and override wholesale credit holds at 1440 and 390', asy
     await submit(policy, 'Save credit policy', 'customer.creditPolicy')
     await expect(policy.getByLabel('Credit limit (USD)')).toHaveValue('100')
     await expect(policy.getByLabel('Hold orders with overdue invoices')).toBeChecked()
+    // Starting Pier waits while the owner's first page shows a progress bar, so an open order must not carry one.
+    await expect(page.getByRole('meter', { name: 'Lines shipped' })).toBeVisible()
+    await expect(page.getByRole('progressbar')).toHaveCount(0)
 
     const orderForm = form('New sales order')
     await orderForm.getByLabel('Customer', { exact: true }).selectOption(customer.id)
