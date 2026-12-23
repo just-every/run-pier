@@ -2025,7 +2025,7 @@ test('two distinct agents share one draft while current human authority alone ap
     const staleResponse = page.waitForResponse(response => response.url() === `${base}/api/pier/commands` && response.request().postDataJSON()?.type === 'proposal.execute')
     await submit(page, review, 'Apply approved proposal', false)
     expect((await (await staleResponse).json()).error.code).toBe('STALE')
-    await expect(page.getByRole('alert')).toContainText('inputs changed')
+    await expect(page.getByRole('alert')).toContainText('Changed since this was prepared')
     expect(await exported()).toEqual(beforeRefusal)
     if (shots) for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 })

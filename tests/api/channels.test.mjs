@@ -123,6 +123,7 @@ test('channel order reserves once and publishes net stock to every channel withi
   assert.deepEqual((await h.state()).orders, beforeStale, 'old notices never replace newer native order versions');
   for (const provider of ['woocommerce','shopify','amazon','stall']) lostProviders.add(provider);
   await h.command('channel.release', { holdId: hold.id, version: hold.version });
+  s = await h.state();
   let interruptedHealth = await (await h.request('/api/pier/integrations')).json();
   for (const provider of ['woocommerce','shopify','amazon','stall']) {
     const connector = interruptedHealth.connectors.find(row => row.scope.startsWith(provider + ':'));
@@ -138,6 +139,14 @@ test('channel order reserves once and publishes net stock to every channel withi
     assert.ok(connector.attempts.some(row => row.operation === 'provider.channel.stock' && row.outcome === 'accepted'));
   }
   assert.deepEqual((await h.state()).orders, beforeStale);
+  // Reading the shops between the request, the owner's yes and its application changes nothing the plan rests on.
+  const moved = await h.command('proposal.prepare', { kind: 'reallocation', assumptions: 'One case for the waiting order', evidence: [imported.orderId, competing.id], plan: { fromOrderId: imported.orderId, toOrderId: competing.id, itemId: b.item.id, quantity: '1' } });
+  for (const type of ['proposal.approve', 'proposal.execute']) { await h.command('channel.sync', {}); await h.command(type, { proposalId: moved.id, version: moved.version }); }
+  await h.command('proposal.execute', { proposalId: moved.id, version: moved.version }, { error: 'STALE' });
+  const reserved = (state, orderId) => state.reservations.filter(row => row.orderId === orderId).reduce((n, row) => n + BigInt(row.quantity), 0n);
+  assert.deepEqual([imported.orderId, competing.id].map(id => reserved(s, id)), [3000000n, parse(free)]);
+  s = await h.state();
+  assert.deepEqual([imported.orderId, competing.id].map(id => reserved(s, id)), [2000000n, parse(free) + 1000000n]);
 
   s = await h.invariant();
   for (const position of s.positions) assert.ok(parse(position.available) >= 0n);

@@ -1,4 +1,5 @@
 import { preparationInputs, preparationScoped } from './preparation-scope';
+import { proposalInputs, requireUnchanged } from './proposal-inputs';
 import { kitDefinition } from './kits';
 import { isCreditHeld } from './customers/credit';
 import { planningWarehouses, supplyPosition, signedQuantity } from './replenishment-position';
@@ -59,7 +60,7 @@ export function proposals(c: Context, type: string, p: any): Row | undefined {
     if (!Array.isArray(p.evidence) || !p.evidence.length)
       fail("EVIDENCE", "Cite at least one record or observed evidence.");
     const inputs = preparationInputs(c.s, c.actor), prepared = inputs.state;
-    return row(c, "proposals", {
+    const proposal = row(c, "proposals", {
       kind: p.kind,
       preparation: { actorId: c.actor.id, at: c.now, permissionVersion: c.actor.permissionVersion ?? 0 },
       assumptions: text(p.assumptions),
@@ -82,6 +83,8 @@ export function proposals(c: Context, type: string, p: any): Row | undefined {
       },
       status: "prepared",
     });
+    proposal.inputs = proposalInputs(c, proposal);
+    return proposal;
   }
   const proposal = get(c.s, "proposals", p.proposalId);
   if (!['replenishment', 'reallocation', 'count-drift', 'migration'].includes(proposal.kind))
@@ -100,29 +103,21 @@ export function proposals(c: Context, type: string, p: any): Row | undefined {
   if (type === "proposal.approve") {
     if (proposal.status !== "prepared")
       fail("PROPOSAL_STATE", "Proposal is already reviewed.");
-    if (c.s.version !== proposal.snapshotVersion + 1)
-      fail(
-        "STALE",
-        "Preparation inputs changed. Prepare again using current evidence.",
-      );
+    requireUnchanged(c, proposal);
     proposal.approval = {
       actorId: c.actor.id,
       version: proposal.version,
       at: c.now,
     };
+    proposal.inputs = proposalInputs(c, proposal);
     proposal.status = "approved";
     proposal.approvedAtVersion = c.s.version;
     return proposal;
   }
   if (type !== "proposal.execute") fail("COMMAND", "Unknown proposal command.");
-  if (
-    proposal.status !== "approved" ||
-    c.s.version !== proposal.approvedAtVersion + 1
-  )
-    fail(
-      "STALE",
-      "Approval is missing or inputs changed. Prepare and review again.",
-    );
+  if (proposal.status !== "approved")
+    fail("STALE", "Approval is missing. Prepare and review again.");
+  requireUnchanged(c, proposal);
   if (proposal.kind === "reallocation") {
     const plan = proposal.plan,
       from = get(c.s, "orders", plan.fromOrderId),

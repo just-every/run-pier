@@ -41,8 +41,12 @@ async function exactNativeProposalConsequences(h) {
   const prepare = (kind, plan, evidence) => h.command('proposal.prepare', {
     kind, plan, evidence, assumptions: 'Observed physical stock and exact current customer demand',
   }, { as });
+  const otherWork = () => h.command('party.save', { name: `Customer ${randomUUID()}`, kind: 'customer' });
   const apply = async proposal => {
+    // The owner's yes stays good while other work goes on before and after it.
+    await otherWork();
     await h.command('proposal.approve', { proposalId: proposal.id, version: proposal.version });
+    await otherWork();
     const commandId = randomUUID(), payload = { proposalId: proposal.id, version: proposal.version };
     const result = await h.command('proposal.execute', payload, { commandId });
     const after = await exported();
@@ -79,7 +83,9 @@ async function exactNativeProposalConsequences(h) {
   await h.command('proposal.approve', { proposalId: old.id, version: old.version });
   count = await h.command('count.record', { countId: count.id, version: count.version, lines: [{ itemId: b.item.id, status: 'sellable', quantity: '13' }], reason: 'synthetic-pier: corrected physical recount found three extra units' });
   const beforeRefusal = await exported();
-  await h.command('proposal.execute', { proposalId: old.id, version: old.version }, { error: 'STALE' });
+  const { error: refusal } = await h.command('proposal.execute', { proposalId: old.id, version: old.version }, { error: 'STALE' });
+  assert.match(refusal.message, /The count of A1.*Prepare it again/);
+  assert.deepEqual((await h.state()).proposals.find(row => row.id === old.id).changed, refusal.details.changed, 'the waiting request names what changed before anyone presses');
   assert.deepEqual(await exported(), beforeRefusal, 'changed count input refuses with no stock, approval or successful command effect');
   const current = await prepare('count-drift', { countId: count.id, version: count.version }, [count.id]);
   const beforeCount = await exported();

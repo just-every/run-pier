@@ -1,6 +1,7 @@
 import { supplierSubstitutes, substituteActors, supplierSubstituteView, substituteSource } from './supplier-substitutes';
 import { webhooks, deliverWebhooks, captureOrderWebhooks } from './outbound-webhooks';
 import { preparationScoped, preparationView } from './preparation-scope';
+import { proposalView } from './proposal-inputs';
 import { requireAssurance } from '../strong-auth/assurance';
 import { trade, tradeResponse } from './trade';
 import { integrationHealth } from './integration-health';
@@ -451,7 +452,7 @@ export async function pierResponse(
           null,
           401,
         );
-      if (preparationScoped(actor)) return reply({ ...preparationView(full, actor), commands: await commandIdentities(env.DB, actor, url.searchParams.get('commandId')), ...(url.pathname === '/api/pier/scope-export' ? { format: 'pier-preparation-evidence-v1' } : {}) });
+      if (preparationScoped(actor)) { const view = preparationView(full, actor); return reply({ ...view, proposals: view.proposals.map(proposal => proposalView({ ...c, s: full }, proposal)), commands: await commandIdentities(env.DB, actor, url.searchParams.get('commandId')), ...(url.pathname === '/api/pier/scope-export' ? { format: 'pier-preparation-evidence-v1' } : {}) }); }
       const stockLabel = stockLabelPath.exec(url.pathname);
       if (stockLabel) return stockLabelDocument(full, s, stockLabel[1], stockLabel[2]);
       if (url.pathname === '/api/pier/integrations') {
@@ -629,7 +630,7 @@ export async function pierResponse(
         documentInbox: actor.role === 'owner' ? documentViews(s).inbox : [],
         ...(actor.role==='owner'?{}:{savedReports:[],reportSnapshots:[],workflowRules:[],workflowJobs:[],privacyHolds:[],privacyPolicies:[],privacyReceipts:[],salesDocuments:[],businessTemplates:[],printMailEvents:[],invoices:[],invoiceCredits:[],paymentConnections:[],invoicePayLinks:[],invoicePaymentSessions:[],invoicePayments:[],salesImports:[],recurringOrders:[],dropships:[],customerCredits:[],parties:s.parties.map(({creditClearance,resaleCertificates,contacts,addresses,paymentTerms,salesRepId,...party})=>party)}),
         actor,
-        proposals: s.proposals.map(proposal => supplierSubstituteView(c, proposal)),
+        proposals: s.proposals.map(proposal => proposalView(c, supplierSubstituteView(c, proposal))),
         people,
         bookConnections,
         backorderReleases: actor.role === 'owner' ? s.backorderReleases.map(release => receiptReleaseView(c, release)) : [],

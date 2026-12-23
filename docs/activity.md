@@ -14,7 +14,11 @@ Open the original count from the case and choose **Capture a recount**. Record t
 
 ## Proposals from an agent
 
-An agent, or anyone preparing work for review, uses **Prepare evidence-backed proposal** in Activity: a replenishment with minimum, recommended and stretch quantities, a shortage reallocation, a count investigation or a migration step, with its evidence. A person with the right role approves the exact version before anything is applied, through the same commands as everyone else. Agents never approve their own work. A connected agent's routine stock work, such as a dispatch or a receipt, is listed as "Shop agent for Ada Weaver", with whoever approved it when the company's policy asked for that ([Agent access](agent-access.md)). Item checks and bulk plans have their own exact-action review; they do not appear as migration proposals.
+An agent, or anyone preparing work for review, uses **Prepare evidence-backed proposal** in Activity: a replenishment with minimum, recommended and stretch quantities, a shortage reallocation, a count investigation or a migration step, with its evidence. A person with the right role approves the exact version before anything is applied, through the same commands as everyone else. Agents never approve their own work.
+
+A waiting proposal, and the approval you gave it, stay good while other work goes on: orders arriving from a shop, receipts of other items, an agent that keeps working. Pier compares only the records the proposal was prepared from. For a reallocation those are both orders, the units set aside for them, their picking and the item's free stock; for a count, the bin's counts and stock; for a replenishment, the purchase order and the item's stock, demand and supplier terms; for a migration step, the staged import. Records it cites count too, and so does the access of the people behind it. When one of them changes, Pier applies nothing, names what changed, and asks for the proposal to be prepared and approved again. A proposal still waiting from version 0.1.7 or earlier has to be prepared again once.
+
+A connected agent's routine stock work, such as a dispatch or a receipt, is listed as "Shop agent for Ada Weaver", with whoever approved it when the company's policy asked for that ([Agent access](agent-access.md)). Item checks and bulk plans have their own exact-action review; they do not appear as migration proposals.
 
 ## Ask current records
 

@@ -19,11 +19,7 @@ export function allocationQuestion(c: Context, params: URLSearchParams) {
   const trial: Context = { ...c, s: structuredClone(c.s) };
   const plan = { fromOrderId, toOrderId, itemId, quantity };
   const proposal = proposals(trial, 'proposal.prepare', { kind: 'reallocation', evidence: [from.id, to.id, item.id], assumptions: 'Compare an exact reservation transfer; physical stock and recorded promises stay unchanged.', plan })!;
-  // Ordinary command publication increments the state frontier between steps.
-  // Advance only this disposable context so the existing stale checks run intact.
-  trial.s.version++;
   proposals(trial, 'proposal.approve', { proposalId: proposal.id, version: proposal.version });
-  trial.s.version++;
   proposals(trial, 'proposal.execute', { proposalId: proposal.id, version: proposal.version });
   return { itemId, unit: item.unit, quantity, before, after: [from, to].map(order => orderShortage(trial.s, c.actor, order.id)),
     affectedPromises: { before: beforePromises, after: backorderDates(trial).filter(row => [from.id, to.id].includes(row.orderId)) },

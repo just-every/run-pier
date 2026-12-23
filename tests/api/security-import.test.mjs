@@ -550,10 +550,13 @@ async function nativeAgentPreparations(h, b, agent, draft) {
     assert.equal(approved.approval.version, proposal.version);
     await refuse('proposal.execute', { proposalId: proposal.id, version: proposal.version }, { as: agent.cookie, error: 'FORBIDDEN' });
     await refuse('proposal.execute', { proposalId: proposal.id, version: proposal.version + 1 }, { error: 'STALE' });
-    // An actual receipt advances stock after review, rather than just editing a label.
-    await receive(h, b, supply, '1');
+    // A real change to what each kind was prepared from, rather than just editing a label.
+    if (scenario.kind === 'count-drift') await h.command('count.recount', { countId: count.id });
+    else if (scenario.kind === 'migration') await h.command('role.set', { operatorId: agent.session.operator.id, role: 'agent', preparationGrant: { evidenceIds: [] } });
+    else await receive(h, b, supply, '1');
     await refuse('proposal.execute', { proposalId: proposal.id, version: proposal.version }, { error: 'STALE' });
   }
+  await h.command('role.set', { operatorId: agent.session.operator.id, role: 'agent', preparationGrant: { evidenceIds: scopeIds } });
   await refuse('transfer.send', { itemId: b.item.id, fromLocationId: b.source.id, toLocationId: b.destination.id, transitLocationId: b.transit.id, quantity: '1', reason: 'synthetic-pier: preparation grants no physical write' }, { as: agent.cookie, error: 'FORBIDDEN' });
   await refuse('count.approve', { countId: count.id, version: count.version }, { as: agent.cookie, error: 'FORBIDDEN' });
   await refuse('receipt.create', { poId: supply.id, supplierReference: 'synthetic-pier-denied', lines: [{ poLineId: supply.lines[0].id, locationId: b.source.id, quantity: '1', cost: '0.25' }] }, { as: agent.cookie, error: 'FORBIDDEN' });

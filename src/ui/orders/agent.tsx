@@ -21,9 +21,8 @@ function worklog(state: PierState): Entry[] {
   return entries.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 2)
 }
 
-// Pier refuses an approval once anything has been written since preparation,
-// and an apply once anything has been written since approval (src/pier/proposals.ts).
-const stale = (state: PierState, row: RecordData) => row.status === 'prepared' ? Number(state.version) !== Number(row.snapshotVersion) + 1 : row.status === 'approved' && Number(state.version) !== Number(row.approvedAtVersion) + 1
+// Pier names the records that changed under a waiting proposal, and refuses it until it is prepared again (src/pier/proposal-inputs.ts).
+const stale = (row: RecordData) => row.changed?.length > 0
 const canPrepare = (role: string) => ['owner', 'buyer', 'operator', 'warehouse', 'agent'].includes(role)
 
 export function AgentDock({ state, run, busy }: { state: PierState; run: RunCommand; busy: boolean }) {
@@ -31,16 +30,16 @@ export function AgentDock({ state, run, busy }: { state: PierState; run: RunComm
   const proposals = records(state, 'proposals').filter(row => row.kind !== 'item-review')
   // A stale proposal prepared again with the same plan is superseded by the newer one.
   const superseded = (row: RecordData) => proposals.some(later => later !== row && later.kind === row.kind && JSON.stringify(later.plan) === JSON.stringify(row.plan) && String(later.preparation?.at) > String(row.preparation?.at))
-  const waiting = proposals.filter(row => (row.status === 'prepared' || row.status === 'approved') && !superseded(row)), next = waiting.at(-1)
-  const review = waiting.filter(row => row.status === 'prepared' && !stale(state, row)).length, ready = waiting.filter(row => row.status === 'approved' && !stale(state, row)).length, changed = waiting.filter(row => stale(state, row)).length
+  const waiting = proposals.filter(row => row.changed && !superseded(row)), next = waiting.at(-1)
+  const review = waiting.filter(row => row.status === 'prepared' && !stale(row)).length, ready = waiting.filter(row => row.status === 'approved' && !stale(row)).length, changed = waiting.filter(stale).length
   const counts = [review && `${review} awaiting your review`, ready && `${ready} approved · ready to apply`, changed && `${changed} with changed evidence`].filter(Boolean).join(' · ') || 'nothing waiting'
   const human = state.actor.role !== 'agent', log = worklog(state)
   const local = (id: string) => ({ onRefused: (failure: Refusal) => setRefusal({ id, message: failure.message }) })
   async function act(type: string, payload: object, id: string) { setRefusal(null); await run(type, payload, local(id)) }
-  const old = next && stale(state, next)
+  const old = next && stale(next)
   return <section className="agent-dock" aria-label="Pier agent">
     <div className="agent-head"><Icon name="ai" /><h2>Pier agent</h2><small>{proposals.length} {proposals.length === 1 ? 'proposal' : 'proposals'} · {counts}</small><a href="#activity">View all</a></div>
-    {next ? <div className={old ? 'agent-proposal stale' : 'agent-proposal'}><i className={old ? 'dot idle' : 'dot pending'} aria-hidden="true" /><p><b>{words(next.kind)}</b> · {old ? <span className="agent-stale">Evidence changed since {next.status === 'prepared' ? 'preparation' : 'approval'}</span> : <>prepared by {person(state, next.preparation?.actorId)}{next.preparation?.at ? `, ${ago(next.preparation.at)}` : ''}</>}<br />{summary(next)}</p>
+    {next ? <div className={old ? 'agent-proposal stale' : 'agent-proposal'}><i className={old ? 'dot idle' : 'dot pending'} aria-hidden="true" /><p><b>{words(next.kind)}</b> · {old ? <span className="agent-stale">Changed since preparation: {next.changed.join('; ')}</span> : <>prepared by {person(state, next.preparation?.actorId)}{next.preparation?.at ? `, ${ago(next.preparation.at)}` : ''}</>}<br />{summary(next)}</p>
       <div className="agent-actions">{old ? <button className="primary" disabled={busy || !canPrepare(state.actor.role)} onClick={() => void act('proposal.prepare', { kind: next.kind, assumptions: next.assumptions, evidence: next.evidence, plan: next.plan }, next.id)}>Prepare again</button>
         : next.status === 'prepared' ? <button className="primary" disabled={busy || !human} onClick={() => void act('proposal.approve', { proposalId: next.id, version: next.version }, next.id)}>Approve</button>
         : <button className="primary" disabled={busy || !human} onClick={() => void act('proposal.execute', { proposalId: next.id, version: next.version }, next.id)}>Apply</button>}<a className="button" href={`#activity/${next.id}`}>Review</a></div>
