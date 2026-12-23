@@ -63,4 +63,14 @@ test('an owner uploads the original inFlow Sales Orders CSV and opens a reviewed
   await firstLine.getByRole('link', { name: /^Open SO-.* in Pier$/ }).click()
   await expect(page).toHaveURL(/#sales\/[0-9a-f-]+$/)
   await expect(page.getByRole('heading', { name: 'Sales orders', exact: true })).toBeVisible()
+  // An agent may stage without describing the export filters; the Imports page must still open.
+  const staged = await page.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type: 'import.stage', payload: {
+    namespace: 'no-filters', sourceVersion: '1', exportedAt: '2026-12-01T00:00:00Z', filters: {}, cutoffTimezone: 'UTC', currency: 'USD', mappingRevision: '1',
+    files: [{ name: 'parties.csv', kind: 'parties', csv: 'key,name,kind\nshop,Corner shop,customer\n' }],
+  } } })
+  expect((await staged.json()).ok).toBe(true)
+  await page.goto(`${origin}/app#imports`)
+  await page.reload()
+  const unfiltered = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: /^no-filters/ }) })
+  await expect(unfiltered.locator('dt', { hasText: 'Filters' }).locator('xpath=following-sibling::dd')).toHaveText('Not recorded')
 })
