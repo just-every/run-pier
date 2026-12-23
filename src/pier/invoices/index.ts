@@ -5,6 +5,7 @@ import type { Bindings } from '../../auth.server';
 import { draftInvoice, invoiceTaxWarehouse, noLegacyInvoice, prepareShipmentInvoice, shipmentOrderDigest, shipmentSourceDigest, usesChannelInvoicing } from './draft';
 import { invoiceTerms } from './terms';
 import { creditCommands } from './credits';
+import { openingInvoice } from './opening';
 import { expireLinks, find, records, requireNoCollection } from './state';
 import { paymentCommands } from '../payments/commands';
 export { nativeBalance, customerBalance, existingPayUrl } from './state';
@@ -35,11 +36,12 @@ export async function invoices(c: Context, type: string, p: any, env?: Bindings)
     if (get(c.s, 'parties', customerId).kind !== 'customer') fail('CUSTOMER', 'Choose a customer.');
     const old = c.s.salesPolicies.find(r => r.kind === 'invoicing' && (order ? r.orderId === order.id : r.customerId === customerId && !r.orderId));
     if (old) fresh(old, p.version);
-    if (records(c.s, 'invoices').some(r => r.status !== 'voided' && r.status !== 'cancelled' && (order ? r.orderId === order.id : r.customerId === customerId))) fail('INVOICE_POLICY', 'Existing invoices retain their policy. Choose policy before invoicing this customer or order.');
+    if (records(c.s, 'invoices').some(r => r.status !== 'voided' && r.status !== 'cancelled' && r.policy !== 'opening' && (order ? r.orderId === order.id : r.customerId === customerId))) fail('INVOICE_POLICY', 'Existing invoices retain their policy. Choose policy before invoicing this customer or order.');
     const terms = p.terms == null ? null : invoiceTerms(p.terms, c.now.slice(0, 10), 0n).terms;
     const value = { kind: 'invoicing', orderId: order?.id ?? null, customerId, mode: p.mode, terms, approvedBy: c.actor.id, reason: text(p.reason) };
     return old ? Object.assign(old, value, { version: old.version + 1 }) : row(c, 'salesPolicies', value);
   }
+  if (type === 'invoice.opening') return openingInvoice(c, p);
   if (type === 'invoice.draft') return draftInvoice(c, p);
   if (type === 'invoice.retryShipment') {
     const review = get(c.s, 'invoiceShipmentReviews', p.reviewId);

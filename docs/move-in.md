@@ -79,7 +79,7 @@ Review proceeds captured → mapped → reconciled → shadow → frozen. Materi
 
 **Undo accepted batch** checks dependencies and restores prior native rows in one command while retaining source custody. Later movements, counts, native edits or dependent reservations/documents prevent unsafe undo. Reconcile those differences through the corresponding operational correction.
 
-Opening values enter USD operational valuation and use cutover posting dates for opening layers. Account for source FIFO receipt ages, terms, taxes, reorder and routing settings, invoices, payments, tracking, attachments, manufacturing and other transaction history in the archive coverage review. There are no outbound vendor API calls or supplier/customer messages.
+Opening values enter USD operational valuation and use cutover posting dates for opening layers. Account for source FIFO receipt ages, terms, taxes, reorder and routing settings, invoices, payments, tracking, attachments, manufacturing and other transaction history in the archive coverage review. What customers still owe on old invoices comes across under [**Bring an unpaid invoice from your old system**](business-documents.md#bring-unpaid-invoices-from-your-old-system). There are no outbound vendor API calls or supplier/customer messages.
 
 ## Bring your Zoho Inventory item catalogue
 

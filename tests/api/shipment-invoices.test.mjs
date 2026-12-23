@@ -91,6 +91,26 @@ async function verifyReceivedPayments(h, drafts, warehouse) {
   await h.command('payment.withdraw', { paymentId: wrong.id, version: wrong.version + 1, reason: 'Again' }, { error: 'PAYMENT_STATE' });
   assert.equal((await invoice(1)).balance, '1.600000000000');
   await h.command('invoice.void', { invoiceId: drafts[1].id, version: (await invoice(1)).version, reason: 'Has a payment' }, { error: 'INVOICE_PAID' });
+  await verifyOpeningInvoice(h, drafts[0].customerId, warehouse);
+}
+
+/** What a customer still owed in the old system: its own number, no order, no stock, and payable. */
+async function verifyOpeningInvoice(h, customerId, warehouse) {
+  const before = await h.state();
+  const bring = (change = {}, options) => h.command('invoice.opening', { customerId, number: 'INV-03029', invoiceDate: '2026-09-20', dueDate: '2026-10-20', openAmount: '352.00', system: 'Cin7 Core', ...change }, options);
+  await bring({}, { as: warehouse, error: 'SCOPE' });
+  await bring({ invoiceDate: '2026-11-07', dueDate: '2026-12-07' }, { error: 'INVOICE_DATE' });
+  await bring({ openAmount: '0.00' }, { error: 'INVOICE_AMOUNT' });
+  const old = await bring();
+  await bring({}, { error: 'INVOICE_NUMBER' });
+  const row = async () => (await h.state()).invoices.find(i => i.id === old.id);
+  assert.deepEqual([(await row()).reference, (await row()).balance], ['INV-03029', '352.000000000000']);
+  assert.deepEqual((await h.state()).movements, before.movements);
+  await h.command('business.save', { name: 'Harbor Wholesale', address: '40 Pier Road, Portland OR 97210' });
+  await h.command('print.generate', { kind: 'invoice', sourceId: old.id });
+  await h.command('print.generate', { kind: 'customer-statement', sourceId: customerId });
+  await h.command('payment.received', { invoiceId: old.id, version: (await row()).version, amount: '352.00', receivedOn: '2026-11-06', method: 'bank-transfer', reference: 'Transfer 8901' });
+  assert.equal((await row()).balance, '0.000000000000');
 }
 
 async function verifyShipmentInvoiceReview(t) {

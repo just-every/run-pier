@@ -14,6 +14,10 @@ Add the company name and address in **Purchasing** first. The renderer embeds No
 
 The straight bill of lading uses the VICS form structure with owner-entered shipper/consignee, carrier SCAC/PRO, freight terms, handling units, packages, net/gross weights and NMFC classification. The physical pickup signatures remain blank. Long source particulars continue on labeled supplements.
 
+## Bring unpaid invoices from your old system
+
+Under **Customer invoices and credits**, use **Bring an unpaid invoice from your old system** for each invoice a customer still owes when you move (`invoice.opening`). Give its own number, date and due date, and what is still open in USD. The customer's balance, overdue days and credit limit count it from then on, and payments are recorded against it like any other. It moves no stock and adds no sale, because the sale is in the old books. New invoices continue after the highest number, so `INV-03029` is followed by `INV-03030`: bring the old ones first. **Void unpaid invoice** corrects a mistake; the number stays used.
+
 ## Record a bank transfer, check or cash
 
 When a customer pays into your bank, open **Customer invoices and credits** and use **Record a payment you received**. Choose the invoice and enter the amount, the date it arrived and what the bank line or check says. The open balance falls by exactly that amount, so a short payment leaves the rest open. For one transfer that covers several invoices, record each invoice's part. Pier does not read your bank: the entry is the owner's own record, with its evidence.

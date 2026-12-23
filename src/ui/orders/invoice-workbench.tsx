@@ -4,6 +4,7 @@ import { Field, Form, Select, Table, text, Amount } from '../controls';
 import { TaxEvidence } from './tax-evidence';
 import { PaymentSettings } from './payment-settings';
 import { ReceivedPayments } from './received-payments';
+import { OpeningInvoice } from './opening-invoice';
 import { InvoiceDraftForm } from './invoice-draft-form';
 export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunCommand;busy:boolean}){
   const [policyScope, setPolicyScope] = useState('customer');
@@ -29,7 +30,7 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
         {invoice.shipmentId && <p>Shipment {shipmentReference(invoice.shipmentId)}</p>}
         <details><summary>Inspect lines for {invoice.reference}</summary>
           <ul>{invoice.lines.map((line: RecordData) => <li key={line.id}>
-            {line.sku} · {line.quantity} {line.unit} × <Amount value={line.unitPrice} currency={invoice.currency}/> {invoice.currency}
+            {line.itemId ? <>{line.sku} · {line.quantity} {line.unit} × <Amount value={line.unitPrice} currency={invoice.currency}/></> : <>{line.description} · <Amount value={line.amount} currency={invoice.currency}/></>} {invoice.currency}
           </li>)}
           {invoice.charges.map((charge: RecordData) => <li key={charge.id}>
             {charge.description} · <Amount value={charge.amount} currency={invoice.currency}/> {invoice.currency}
@@ -79,6 +80,7 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
     </Form>
     <InvoiceDraftForm state={state} run={run} busy={busy}/>
     <ReceivedPayments state={state} run={run} busy={busy}/>
+    <OpeningInvoice state={state} run={run} busy={busy}/>
     <PaymentSettings connection={records(state,'paymentConnections').find(c=>c.enabled)} run={run} busy={busy}/>
     <Form title="Prepare a linked customer credit" submit="Draft credit note" busy={busy}
       note="A credit names its original invoice and line. Financial posting and refunds remain separate from this native credit."
