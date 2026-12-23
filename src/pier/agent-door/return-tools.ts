@@ -12,8 +12,8 @@ const customerOf = (s: State, order: Row | undefined) => order?.customerId ? { t
 function returnedLine(s: State, { orderId, itemId, trackingNumber, shipmentLineId }: Record<string, unknown>) {
   const sent = returnLookup(s, orderId).filter(line => line.orderId === orderId && line.itemId === itemId
     && (!trackingNumber || same(line.shipmentReference, trackingNumber)) && (!shipmentLineId || line.shipmentLineId === shipmentLineId))
-  if (!sent.length) throw new ToolRefusal('nothing_to_return', undefined, { reason: 'No parcel of this order still has this item to return. Read the order and its parcels with pier.orders.read. Nothing was entered.' })
-  if (sent.length > 1) throw new ToolRefusal('choose_parcel', undefined, { reason: 'This item left on more than one parcel line. Repeat with the trackingNumber it came back from, or with its shipmentLineId when one parcel holds it twice. Nothing was entered.',
+  if (!sent.length) throw new ToolRefusal('nothing_to_return', 'No parcel of this order still has this item to return. Read the order and its parcels with pier.orders.read. Nothing was entered.')
+  if (sent.length > 1) throw new ToolRefusal('choose_parcel', 'This item left on more than one parcel line. Repeat with the trackingNumber it came back from, or with its shipmentLineId when one parcel holds it twice. Nothing was entered.', {
     parcelLines: sent.map(line => ({ trackingNumber: line.shipmentReference, shipmentLineId: line.shipmentLineId, returnable: line.remaining })) })
   return sent[0]
 }
