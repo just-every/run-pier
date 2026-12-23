@@ -505,7 +505,7 @@ async function nativeAgentPreparations(h, b, agent, draft) {
   const privateKeys = new Set(['price', 'cost', 'supplierSnapshot', 'customerId', 'customFields', 'contacts', 'email', 'approval']);
   const keys = value => value && typeof value === 'object' ? Object.entries(value).flatMap(([key, entry]) => [key, ...keys(entry)]) : [];
   assert.ok(!keys(view).some(key => privateKeys.has(key)), 'explicit preparation grants expose only operational evidence');
-  for (const path of ['/api/pier/export', '/api/pier/native-export', '/api/pier/questions?kind=stock&itemId=' + hiddenItem.id, '/api/pier/stock-changes?consumer=synthetic-pier-agent', '/api/pier/imports/' + batch.id + '/original'])
+  for (const path of ['/api/pier/export', '/api/pier/native-export', '/api/pier/lists/invoices.csv', '/api/pier/questions?kind=stock&itemId=' + hiddenItem.id, '/api/pier/stock-changes?consumer=synthetic-pier-agent', '/api/pier/imports/' + batch.id + '/original'])
     assert.equal((await h.request(path, { as: agent.cookie })).status, 403, path + ' does not bypass evidence scope');
   const scopeExport = await (await h.request('/api/pier/scope-export', { as: agent.cookie })).json();
   assert.deepEqual(scopeExport.orders, view.orders);
@@ -719,7 +719,7 @@ test("roles, agent preparation, revoked session, stale human approval and direct
   const scopedExport = await (await scopedRead('/api/pier/scope-export')).json();
   assert.deepEqual(scopedExport.locations, visible.locations);
   const privateId = 'synthetic-pier-1';
-  for (const path of ['/api/pier/export', '/api/pier/native-export', '/api/pier/reports', '/api/pier/books/export.csv', '/api/pier/dispatch-summary', '/api/pier/supplier-performance', '/api/pier/audit', '/api/pier/privacy', '/api/pier/trace', '/api/pier/returns/lookup', '/api/pier/replenishment', `/api/pier/report-snapshots/${privateId}.csv`, `/api/pier/documents/${privateId}/original`, `/api/pier/sales-documents/${privateId}.pdf`, `/api/pier/shipping/labels/${privateId}.pdf`, `/api/pier/orders/${privateId}/packing-slip`, `/api/pier/packs/${privateId}/packing-slip`]) assert.equal((await scopedRead(path)).status, 403, path + ' cannot bypass the grant');
+  for (const path of ['/api/pier/export', '/api/pier/native-export', '/api/pier/lists/invoices.csv', '/api/pier/reports', '/api/pier/books/export.csv', '/api/pier/dispatch-summary', '/api/pier/supplier-performance', '/api/pier/audit', '/api/pier/privacy', '/api/pier/trace', '/api/pier/returns/lookup', '/api/pier/replenishment', `/api/pier/report-snapshots/${privateId}.csv`, `/api/pier/documents/${privateId}/original`, `/api/pier/sales-documents/${privateId}.pdf`, `/api/pier/shipping/labels/${privateId}.pdf`, `/api/pier/orders/${privateId}/packing-slip`, `/api/pier/packs/${privateId}/packing-slip`]) assert.equal((await scopedRead(path)).status, 403, path + ' cannot bypass the grant');
   const privatePreview = await h.request('/api/pier/catalogue/preview', { method: 'POST', as: member.cookie, body: { csv: 'sku,name,unit,packSize\nBOLT,Changed,each,0.5\n' } });
   assert.equal(privatePreview.status, 403, 'catalogue preview cannot expose wider records or document references');
   assert.equal((await privatePreview.json()).error.code, 'SCOPE');
@@ -1206,7 +1206,7 @@ test('native factors bind assurance to sessions, revoke prepared writes and reco
   assert.equal((await pendingBeforePolicy).status,409,'requiring a factor fences a prepared mutation inside its batch');
   assert.equal(await h.db.prepare('SELECT id FROM pier_commands WHERE id=?').bind(unassuredCommand).first(),null);
   assert.ok(!(await h.state()).items.some(item=>item.sku==='synthetic-pier-5'));
-  const privateDoors=['/api/pier/state','/api/pier/export','/api/pier/native-export','/api/pier/audit','/api/pier/documents/synthetic-pier-1/original','/api/pier/sales-documents/synthetic-pier-1.pdf','/api/pier/report-snapshots/synthetic-pier-1.csv'];
+  const privateDoors=['/api/pier/state','/api/pier/export','/api/pier/native-export','/api/pier/lists/invoices.csv','/api/pier/audit','/api/pier/documents/synthetic-pier-1/original','/api/pier/sales-documents/synthetic-pier-1.pdf','/api/pier/report-snapshots/synthetic-pier-1.csv'];
   for(const path of privateDoors)assert.equal((await h.request(path,{as:member.cookie})).status,403,path);
   const newOwner=await persona('owner');
   assert.equal((await h.request('/api/pier/state',{as:newOwner.cookie})).status,403,'new sessions do not inherit assurance');

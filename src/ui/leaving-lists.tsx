@@ -1,6 +1,6 @@
 const lists: [string, string][] = [
-  ['products', 'Products'], ['stock', 'Stock by bin with cost'], ['customers', 'Customers and terms'], ['customer-prices', 'Customer prices'], ['suppliers', 'Suppliers'],
-  ['open-sales-orders', 'Open sales orders'], ['open-purchase-orders', 'Open purchase orders'], ['invoices', 'Invoices and what is open'], ['payments', 'Payments received'],
+  ['products', 'Products'], ['stock', 'Stock by bin and lot with cost'], ['customers', 'Customers and terms'], ['customer-prices', 'Customer prices'], ['suppliers', 'Suppliers'],
+  ['open-sales-orders', 'Open sales orders'], ['open-purchase-orders', 'Open purchase orders'], ['invoices', 'Invoices and what is open'], ['invoice-lines', 'Invoice lines'], ['credit-notes', 'Credit notes'], ['payments', 'Payments received'], ['lots-shipped', 'Which lot went to whom'],
 ];
 
 /** The owner's way out in ordinary files. */

@@ -1,8 +1,9 @@
 import { csvCell } from '../books/csv-cell';
-import { decimal, format, positions, type Row, type State } from '../model';
+import { decimal, format, type Row, type State } from '../model';
 import { amount, money } from '../money';
 import { nativeBalance } from '../invoices/state';
 import { costKey, positionUnitCosts } from '../position-costs';
+import { stockByLot } from '../trace-core';
 import { paymentTerms } from '../print/display';
 
 /** What another program or a bookkeeper needs to go on, one ordinary CSV each,
@@ -37,8 +38,9 @@ function plainLists(s: State, at: string): Lists {
   const invoices = s.invoices.filter(i => ['authorized', 'voided'].includes(i.status));
   return {
     products: () => s.items.map(i => ({ SKU: i.sku, Product: i.name, Unit: i.unit, Barcode: i.barcode, 'Case barcode': i.caseBarcode, 'Pack size': i.packSize, Category: i.category, Archived: i.archived ? 'yes' : 'no' })),
-    stock: () => positions(s).filter(p => decimal(p.quantity) !== 0n).map(p => ({
+    stock: () => stockByLot(s).filter(p => decimal(p.quantity) !== 0n).map(p => ({
       ...goods(p.itemId), Warehouse: locations.get(p.locationId)?.warehouse, Bin: locations.get(p.locationId)?.name, Status: p.status, Quantity: quantity(p.quantity), 'Unit cost USD': plain(costs.get(costKey(p))),
+      Lot: p.lot, Serial: p.serial, Expiry: day(p.expiry), Blocked: p.blocked ? 'yes' : '',
     })),
     customers: () => people('customer').map(p => ({
       Name: p.name, Email: p.email, Contacts: (p.contacts ?? []).join('; '), Addresses: (p.addresses ?? []).map(place).join('; '), 'Payment terms': p.paymentTerms ? paymentTerms(p.paymentTerms) : '',
@@ -61,12 +63,34 @@ function plainLists(s: State, at: string): Lists {
     payments: () => s.invoicePayments.filter(r => r.status === 'succeeded').map(r => ({
       Date: day(r.receivedOn ?? r.paidAt), Customer: party(r.customerId), Invoice: s.invoices.find(i => i.id === r.invoiceId)?.reference, Amount: plain(r.amount), Currency: r.currency, How: r.provider === 'recorded' ? r.paymentMethod : r.provider, Reference: r.reference ?? r.providerPaymentId,
     })),
+    // The lines of an invoice add up to its total: goods and charges first, tax last.
+    'invoice-lines': () => invoices.flatMap(i => [
+      ...i.lines.map((l: any) => ({ SKU: l.sku, Description: l.description, Quantity: l.quantity && quantity(l.quantity), Unit: l.unit, Amount: plain(l.amount) })),
+      ...i.charges.map((l: any) => ({ Description: l.description, Amount: plain(l.amount) })),
+      ...(amount(i.tax?.amount ?? '0') ? [{ Description: 'Tax', Amount: plain(i.tax.amount) }] : []),
+    ].map(l => ({ Invoice: i.reference, Currency: i.currency, ...l }))),
+    'credit-notes': () => s.invoiceCredits.filter(r => r.status === 'authorized').map(r => ({
+      'Credit note': r.reference, Invoice: s.invoices.find(i => i.id === r.invoiceId)?.reference, Customer: party(r.customerId), Date: day(r.date), Reason: r.reason, Currency: r.currency, Total: plain(r.total), 'Of which tax': plain(r.tax?.amount),
+    })),
+    'lots-shipped': () => s.shipments.flatMap(shipment => {
+      const returns = new Set(s.returns.filter(r => r.shipmentId === shipment.id).map(r => r.id)), order = orders.get(shipment.orderId);
+      const sent = new Map<string, bigint>(), back = new Map<string, bigint>();
+      const add = (to: Map<string, bigint>, id: string, n: bigint) => to.set(id, (to.get(id) ?? 0n) + n);
+      for (const e of s.traceEvents) {
+        if (e.documentId === shipment.id) add(sent, e.identityId, -BigInt(e.quantity));
+        else if (returns.has(e.documentId) && e.status === 'quarantine' && BigInt(e.quantity) > 0n) add(back, e.identityId, BigInt(e.quantity));
+      }
+      return [...sent].map(([id, shipped]) => {
+        const lot = s.traceIdentities.find(i => i.id === id)!;
+        return { Customer: order && party(order.customerId), Date: day(shipment.createdAt), Shipment: shipment.reference, Order: order?.reference, ...goods(lot.itemId), Lot: lot.lot, Serial: lot.serial, Expiry: day(lot.expiry), Shipped: format(shipped), Returned: format(back.get(id) ?? 0n) };
+      });
+    }),
   };
 }
 
 const headings: Record<string, string[]> = {
   products: ['SKU', 'Product', 'Unit', 'Barcode', 'Case barcode', 'Pack size', 'Category', 'Archived'],
-  stock: ['SKU', 'Product', 'Unit', 'Warehouse', 'Bin', 'Status', 'Quantity', 'Unit cost USD'],
+  stock: ['SKU', 'Product', 'Unit', 'Warehouse', 'Bin', 'Status', 'Quantity', 'Unit cost USD', 'Lot', 'Serial', 'Expiry', 'Blocked'],
   customers: ['Name', 'Email', 'Contacts', 'Addresses', 'Payment terms', 'Credit limit USD', 'Resale certificates'],
   'customer-prices': ['Customer', 'SKU', 'Product', 'Unit', 'From quantity', 'Price', 'Currency', 'Valid from', 'Valid to'],
   suppliers: ['Name', 'Email'],
@@ -74,6 +98,9 @@ const headings: Record<string, string[]> = {
   'open-purchase-orders': ['Order', 'Supplier', 'Expected', 'Warehouse', 'SKU', 'Product', 'Unit', 'Still to come', 'Unit price USD'],
   invoices: ['Invoice', 'Customer', 'Order', 'Customer PO', 'Date', 'Due', 'Currency', 'Total', 'Of which tax', 'Credited', 'Paid', 'Still open', 'State'],
   payments: ['Date', 'Customer', 'Invoice', 'Amount', 'Currency', 'How', 'Reference'],
+  'invoice-lines': ['Invoice', 'SKU', 'Description', 'Quantity', 'Unit', 'Amount', 'Currency'],
+  'credit-notes': ['Credit note', 'Invoice', 'Customer', 'Date', 'Reason', 'Currency', 'Total', 'Of which tax'],
+  'lots-shipped': ['Customer', 'Date', 'Shipment', 'Order', 'SKU', 'Product', 'Unit', 'Lot', 'Serial', 'Expiry', 'Shipped', 'Returned'],
 };
 
 /** Answers `/api/pier/lists/<name>.csv`; an empty list still carries its headings. */

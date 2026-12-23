@@ -2,7 +2,7 @@ import { exitMetadata } from './native-catalogue';
 import { decimal, fail, format, positions, type State } from "./model";
 import { isCreditHeld } from './customers/credit';
 import { costKey, positionUnitCosts } from './position-costs';
-import { tracePositions } from './trace-core';
+import { stockByLot } from './trace-core';
 const csv = (columns: string[], rows: Record<string, unknown>[]) =>
   [columns, ...rows.map((r) => columns.map((k) => r[k] ?? ""))]
     .map((r) =>
@@ -15,11 +15,8 @@ export function nativeExport(s: State) {
   if (s.counts.some(count => count.awaitingRecount)) fail('NATIVE_RECOUNT', 'Native CSV cannot preserve bins awaiting recount. Complete the recounts in Counts or use the complete installation archive.');
   if(s.dropships?.some(drop=>drop.status!=='cancelled'))fail('NATIVE_DROPSHIP','Native CSV cannot preserve direct supplier commitments, shipments and credits without turning them into warehouse stock. Use the complete archive and owner business JSON export.');
   if(s.items.some(item=>item.tracePolicy&&item.tracePolicy.mode!=='lot'&&s.movements.filter(m=>m.itemId===item.id).reduce((n,m)=>n+BigInt(m.quantity),0n)>0n))fail('NATIVE_TRACE','The native CSV shape cannot retain stocked serial numbers. Use the complete archive and business JSON export rather than losing traceability.');
-  const lotted = new Set(s.items.filter(item => item.tracePolicy).map(item => item.id));
-  const stock = [
-    ...positions(s).filter(p => !lotted.has(p.itemId)),
-    ...tracePositions(s).filter(p => lotted.has(p.itemId) && decimal(p.quantity) > 0n),
-  ].filter(p => p.status !== "transit") as any[];
+  const lotted = s.items.some(item => item.tracePolicy);
+  const stock = stockByLot(s).filter(p => p.status !== "transit");
   if (s.orders.some(o=>o.lines.some((l:any)=>l.kit && decimal(l.quantity)>decimal(l.dispatched)+decimal(l.cancelled)))) fail('NATIVE_KITS', 'The native CSV shape cannot preserve open kit definitions and component allocations. Use the complete installation archive and business export; do not cut over these orders as single-SKU demand.');
   const exportedAt = new Date().toISOString();
   const unitCosts = positionUnitCosts(s, exportedAt);
@@ -52,7 +49,7 @@ export function nativeExport(s: State) {
       name: "positions.csv",
       kind: "positions",
       csv: csv(
-        ["key", "itemKey", "locationKey", "status", "quantity", "unit", "cost", ...(lotted.size ? ["lot", "expiry"] : [])],
+        ["key", "itemKey", "locationKey", "status", "quantity", "unit", "cost", ...(lotted ? ["lot", "expiry"] : [])],
         stock
           .map((p) => ({
             key: [p.itemId, p.locationId, p.status, ...(p.identityId ? [p.identityId] : [])].join(":"),

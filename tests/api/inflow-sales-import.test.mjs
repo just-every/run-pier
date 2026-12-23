@@ -225,6 +225,11 @@ async function verifyLotMoveIn(t) {
   // The way out carries each lot too, with its own cost and a recalled lot still held.
   await h.command('trace.quarantine', { identityId: state.traceIdentities.find(i => i.lot === 'S-1').id, reason: 'Supplier recall' });
   const snapshot = await (await h.request('/api/pier/native-export')).json();
+  const list = async (source, name) => (await (await source.request(`/api/pier/lists/${name}.csv`)).text()).trim().split('\r\n').slice(1).sort();
+  assert.deepEqual(await list(h, 'stock'), [
+    '"SEN","Sencha","ea","Main","A1","quarantine","7","2.35","S-1","","2027-06-30","yes"', '"SEN","Sencha","ea","Shop","F1","quarantine","4","2.35","S-1","","2027-06-30","yes"', '"TIN","Tin","ea","Main","A1","sellable","7","0.50","","","",""',
+  ]);
+  assert.deepEqual((await list(h, 'lots-shipped')).map(row => row.split(',').slice(4).join()), ['"SEN","Sencha","ea","S-1","","2027-06-30","3","0"', '"SEN","Sencha","ea","S-2","","2027-03-31","5","0"']);
   const elsewhere = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => elsewhere.close());
   await commit(elsewhere, await elsewhere.command('import.stage', snapshot));
   const moved = await elsewhere.invariant(), placed = s => s.tracePositions.filter(p => p.quantity !== '0').map(p => [p.lot, p.expiry, p.status, p.quantity]).sort();

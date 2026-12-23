@@ -135,7 +135,14 @@ async function verifyPlainLists(h, warehouse) {
   assert.match((await list('open-sales-orders'))[1], /,"NG-2198",.*"30 Dock Road, CA, 94107, US",.*"1\.75"/);
   assert.match((await list('payments'))[1], /"2026-11-06","[^"]+","INV-03029","352\.00","USD","bank-transfer","Transfer 8901"/);
   assert.doesNotMatch((await list('payments'))[1], /Transfer 8850/);
-  for (const name of ['products', 'stock', 'customers', 'customer-prices', 'suppliers', 'open-sales-orders', 'open-purchase-orders']) assert.equal((await list(name))[0], 200, name);
+  for (const name of ['products', 'stock', 'customers', 'customer-prices', 'suppliers', 'open-sales-orders', 'open-purchase-orders', 'lots-shipped']) assert.equal((await list(name))[0], 200, name);
+  // Invoice lines, tax included, add up to the invoice; an agreed credit names its invoice.
+  const cents = value => Math.round(Number(value) * 100), lines = (await list('invoice-lines'))[1].split('\r\n').filter(line => line.startsWith(`"${short.reference}"`));
+  assert.equal(lines.reduce((n, line) => n + cents(line.split(',').at(-2).replaceAll('"', '')), 0), cents(short.total));
+  let credit = await h.command('invoice.credit.draft', { invoiceId: short.id, kind: 'price', reason: '=Agreed, "short" measure', lines: [{ invoiceLineId: short.lines[0].id, amount: '1.00' }] });
+  credit = await h.command('invoice.credit.review', { creditId: credit.id, version: credit.version });
+  await h.command('invoice.credit.authorize', { creditId: credit.id, version: credit.version });
+  assert.match((await list('credit-notes'))[1], new RegExp(`"${short.reference}","${customer.name}","[^"]+","'=Agreed, ""short"" measure","USD","1\\.08","0\\.08"`));
 }
 
 async function verifyShipmentInvoiceReview(t) {

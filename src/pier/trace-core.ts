@@ -1,4 +1,4 @@
-import { decimal, fail, format, get, min, type Row, type State } from './model';
+import { decimal, fail, format, get, min, positions, type Row, type State } from './model';
 
 export const policyFor = (s: State,itemId:string) => s.items.find(i=>i.id===itemId)?.tracePolicy;
 export function traceBalance(s: State, identityId:string, locationId:string, status:string) {
@@ -31,6 +31,11 @@ export function selectParts(parts:any[],quantity:bigint,selection?:any[]) {
 export function tracePositions(s: State) {
   const keys=[...new Set(s.traceEvents.map(e=>JSON.stringify([e.identityId,e.locationId,e.status])))];
   return keys.map(key=>{const [identityId,locationId,status]=JSON.parse(key),identity=get(s,'traceIdentities',identityId);return {id:key,identityId,itemId:identity.itemId,locationId,status,quantity:format(traceBalance(s,identityId,locationId,status)),lot:identity.lot,serial:identity.serial,expiry:identity.expiry,blocked:identity.blocked,expired:!!identity.expiry&&identity.expiry<new Date().toISOString().slice(0,10)};});
+}
+/** Stock by bin and status, with one row for each lot or serial of an item that is kept that way. */
+export function stockByLot(s: State): any[] {
+  const tracked=new Set(s.items.filter(item=>item.tracePolicy).map(item=>item.id));
+  return [...positions(s).filter(p=>!tracked.has(p.itemId)),...tracePositions(s).filter(p=>tracked.has(p.itemId)&&decimal(p.quantity)>0n)];
 }
 export function shippableLayer(s: State,layer:any,today=new Date().toISOString().slice(0,10)):boolean {
   return (!layer.traceId||eligible(get(s,'traceIdentities',layer.traceId),today)) && (layer.parts??[]).every((part:any)=>shippableLayer(s,part,today));

@@ -47,4 +47,4 @@ Before taking new orders, look over balances, reservations, the remaining quanti
 
 ## A spreadsheet copy
 
-**Export records, costs and provenance** in Activity, and **Export complete business records** on Imports, download your records for reading elsewhere. They are not a backup: only `rer export` restores a complete installation.
+**Export records, costs and provenance** in Activity, and **Export complete business records** on Imports, download your records for reading elsewhere. They are not a backup: only `rer export` restores a complete installation. To carry on in another program, use the plain lists in [Lists for another program](../IMPORT.md#lists-for-another-program): stop work in Pier first, so that no record changes between two files.
