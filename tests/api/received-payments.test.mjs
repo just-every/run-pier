@@ -19,6 +19,37 @@ const wholesaler = async (t, options = {}) => {
   return { h, b, order };
 };
 
+test('PRINT-001: an owner without a payment connection emails invoices and statements that say where to pay', async t => {
+  const mail = [];
+  const { h, b, order } = await wholesaler(t, {
+    bindings: { MAIL_PROVIDER: 'resend', MAIL_FROM: 'sales@example.test', MAIL_API_KEY: 'synthetic-pier-1' },
+    outboundService: async request => { mail.push(await request.json()); return Response.json({ id: `synthetic-pier-${mail.length}` }); },
+  });
+  await h.command('business.save', { name: 'Harbor Wholesale', address: '30 Dock Road', shipTo: {} });
+  const invoice = await authorize(h, order, 'First', '2');
+  const make = (kind, sourceId) => h.command('print.generate', { kind, sourceId });
+  const send = (document, options) => h.command('print.send', { documentId: document.id, version: document.version, recipient: 'buyer@example.test' }, options);
+  await send(await make('invoice', invoice.id), { error: 'REMIT_TO' });
+  await send(await make('customer-statement', b.customer.id), { error: 'REMIT_TO' });
+  for (const kind of ['invoice', 'customer-statement']) {
+    const template = (await h.state()).businessTemplates.find(row => row.kind === kind);
+    await h.command('print.template.save', { ...template, remitTo: 'Harbor Bank, account ending 0042' });
+  }
+  const document = await make('invoice', invoice.id), statement = await make('customer-statement', b.customer.id);
+  assert.equal((await send(document)).pdf, document.pdf);
+  await send(statement);
+  assert.deepEqual(mail.map(message => message.to), [['buyer@example.test'], ['buyer@example.test']]);
+  assert.equal(document.rendered.company.remitTo, 'Harbor Bank, account ending 0042');
+  assert.ok((await h.state()).deliveries.filter(row => row.phase === 'sent').length === 2);
+  await h.command('payment.received', { invoiceId: invoice.id, version: invoice.version, amount: '5.00', receivedOn: '2026-11-06', method: 'check', reference: '1041' });
+  await send(document, { error: 'DOCUMENT_BALANCE' });
+  await send(statement, { error: 'DOCUMENT_BALANCE' });
+  await send(await make('customer-statement', b.customer.id));
+  await h.command('payment.configure', { consent: true, mode: 'test', secretKey: 'synthetic-pier-2', webhookSecret: 'synthetic-pier-3' });
+  await send(await make('invoice', invoice.id), { error: 'PAY_LINK' });
+  assert.equal(mail.length, 3);
+});
+
 test('PAY-001: a bank transfer an owner saw arrive settles its invoice, frees credit and can be taken back', async t => {
   const { h, b, order } = await wholesaler(t);
   const first = await authorize(h, order, 'First', '2'), second = await authorize(h, order, 'Second', '1');

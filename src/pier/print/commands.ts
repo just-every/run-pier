@@ -55,7 +55,7 @@ export async function generateDocument(c:Context,p:any,recipient?:string,purchas
   const filename=`${String(source.reference).replace(/[^a-zA-Z0-9_-]/g,'-')}-v${source.source.version}-${kind}.pdf`;
   return row(c,'salesDocuments',{kind,typedFieldCustody,recordId:source.source.id,recordVersion:source.source.version,sourceKind:source.sourceKind,
     templateId:template.id,templateVersion:template.version,snapshot:structuredClone(source.source),rendered:input,pdf:pdf!,filename,
-    recipient:recipient??null,subject:mergeText(template.emailSubject,merged),body:mergeText(template.emailBody,merged)+(kind==='customer-statement'?'\n'+source.lines.filter(l=>l.payNowUrl).map(l=>`${l.description}: ${l.payNowUrl}`).join('\n'):''),
+    recipient:recipient??null,subject:mergeText(template.emailSubject,merged),body:mergeText(template.emailBody,merged).trim()+(kind==='customer-statement'?'\n'+source.lines.filter(l=>l.payNowUrl).map(l=>`${l.description}: ${l.payNowUrl}`).join('\n'):''),
     createdBy:c.actor.id,...(recipient?{approvedBy:c.actor.id,approvedAt:c.now}:{})});
 }
 export async function printedDocuments(c:Context,type:string,p:any,env:Bindings):Promise<Row|undefined>{
@@ -82,10 +82,17 @@ export async function printedDocuments(c:Context,type:string,p:any,env:Bindings)
       return message;
     }
     if(document.kind==='quote'){const quote=get(c.s,'orders',document.recordId);if(quote.documentType!=='quote'||quote.acceptedAt||quote.version!==document.recordVersion)fail('QUOTE_STATE','Generate the current approved quote version before emailing it.');currentQuote(c,quote);requireQuoteApproval(c,quote);}
-    if(['invoice','proforma'].includes(document.kind)&&!document.rendered?.payNowUrl)fail('PAY_LINK','Create the invoice-specific payment link and regenerate this invoice before emailing it.');
-    if(document.kind==='customer-statement'&&document.rendered.lines.some((l:any)=>l.invoiceId&&l.total!=='0.000000000000'&&!l.payNowUrl))fail('PAY_LINK','Create each open invoice payment link and regenerate the statement before emailing it.');
-    const linkedInvoices=['invoice','proforma'].includes(document.kind)?[{invoiceId:document.recordId,payNowUrl:document.rendered.payNowUrl}]:document.kind==='customer-statement'?document.rendered.lines.filter((line:any)=>line.invoiceId):[];
-    for(const linked of linkedInvoices)if(amount(nativeBalance(c.s,linked.invoiceId))>0n&&!c.s.invoicePayLinks.some(link=>link.invoiceId===linked.invoiceId&&link.status==='active'&&link.url===linked.payNowUrl))fail('PAY_LINK','This retained PDF has an expired payment link. Create the current invoice link and generate a new PDF before emailing it.');
+    // Each invoice this PDF names, with the balance it shows and the link it carries.
+    const statement=document.kind==='customer-statement',linkedInvoices:{invoiceId:string;balance:string;payNowUrl?:string}[]=['invoice','proforma'].includes(document.kind)
+      ?[{invoiceId:document.recordId,balance:document.rendered.totals.find((total:any)=>total.label==='Open balance')?.value,payNowUrl:document.rendered.payNowUrl}]
+      :statement?document.rendered.lines.filter((line:any)=>line.invoiceId).map((line:any)=>({invoiceId:line.invoiceId,balance:line.total,payNowUrl:line.payNowUrl})):[];
+    const linkless=linkedInvoices.some(linked=>linked.balance!=='0.000000000000'&&!linked.payNowUrl);
+    if(linkless&&c.s.paymentConnections.some(connection=>connection.enabled))fail('PAY_LINK',statement?'Create each open invoice payment link and regenerate the statement before emailing it.':'Create the invoice-specific payment link and regenerate this invoice before emailing it.');
+    // Without a payment connection the customer pays the owner directly, so the PDF itself must say where.
+    if(linkless&&!document.rendered.company.remitTo?.trim())fail('REMIT_TO',`Say where customers pay you: add your bank or postal details as remit-to on the ${documentKinds[document.kind as DocumentKind].toLowerCase()} template, or connect invoice payments. Then generate this document again.`);
+    // An expired link reveals a changed balance; without a link the shown balance must still be the current one.
+    for(const linked of linkedInvoices)if(!linked.payNowUrl&&linked.balance!==nativeBalance(c.s,linked.invoiceId))fail('DOCUMENT_BALANCE','The open balance changed after this PDF was made. Generate a new PDF before emailing it.');
+    for(const linked of linkedInvoices)if(linked.payNowUrl&&amount(nativeBalance(c.s,linked.invoiceId))>0n&&!c.s.invoicePayLinks.some(link=>link.invoiceId===linked.invoiceId&&link.status==='active'&&link.url===linked.payNowUrl))fail('PAY_LINK','This retained PDF has an expired payment link. Create the current invoice link and generate a new PDF before emailing it.');
     const {id,version,createdAt,...copy}=document;
     return row(c,'salesDocuments',{...copy,copyOf:id,recipient,approvedBy:c.actor.id,approvedAt:c.now});
   }
