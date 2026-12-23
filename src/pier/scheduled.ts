@@ -6,6 +6,7 @@ import { syncBooks } from './books/sync';
 import { syncChannels } from './channels/sync';
 import { load, loadRecorded, activeAutomationActors } from './storage';
 import { execute } from './api';
+import { endElapsedHolds } from './checkout-hold-records';
 import { deliverCorrespondence } from './correspondence-delivery';
 import { forecast } from './replenishment';
 import { backorderDates } from './backorders';
@@ -14,7 +15,7 @@ import { backorderDates } from './backorders';
  * Reads and commands already treat it as ended from its stated time. */
 async function recordEndedHolds(env: Bindings, now: string) {
   const s = await loadRecorded(env.DB);
-  if (!s.checkoutHolds.some(hold => hold.status === 'held' && hold.expiresAt <= now)) return;
+  if (!endElapsedHolds(s, now)) return;
   const actors = await activeAutomationActors(env.DB), channel = s.channels.find(row => row.enabled && actors[row.approvedBy] === 'owner');
   const operator = channel && await env.DB.prepare('SELECT version,display_name FROM oa_operators WHERE id=?').bind(channel.approvedBy).first<any>();
   if (!channel || !operator) return;

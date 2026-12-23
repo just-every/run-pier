@@ -1,15 +1,18 @@
-import { decimal, fail, type Context, type Row, type State } from './model';
+import { balance, decimal, fail, held, reserved, type Context, type Row, type State } from './model';
 
 // A checkout hold sets stock aside while a buyer pays. It holds pieces only while
 // its status is 'held'; every other status keeps the record of how it ended.
 
 export const activeCheckoutHolds = (s: State) => s.checkoutHolds.filter(hold => hold.status === 'held');
 
-/** A hold ends at its stated time, whether or not anything runs then. */
+/** A hold ends at its stated time, whether or not anything runs then. It also ends when its pieces are gone: a version
+ * from before checkout holds, run in between, sells them. The latest hold gives way first. */
 export function endElapsedHolds(s: State, now: string) {
-  const elapsed = activeCheckoutHolds(s).filter(hold => hold.expiresAt <= now);
-  for (const hold of elapsed) { hold.status = 'expired'; hold.endedAt = hold.expiresAt; hold.version++; }
-  return elapsed.length > 0;
+  const active = activeCheckoutHolds(s), end = (hold: Row, endedAt: string) => { Object.assign(hold, { status: 'expired', endedAt }); hold.version++; };
+  for (const hold of active) if (hold.expiresAt <= now) end(hold, hold.expiresAt);
+  const gone = ({ itemId, locationId }: Row) => balance(s, itemId, locationId) < reserved(s, itemId, locationId) + held(s, itemId, locationId);
+  for (const hold of active.reverse()) if (hold.status === 'held' && hold.allocations.some(gone)) end(hold, now);
+  return active.some(hold => hold.status !== 'held');
 }
 
 export const holdView = ({ id, version, status, expiresAt, endedAt, orderId, lines }: Row) => ({ id, version, status, expiresAt, endedAt, orderId, lines });
