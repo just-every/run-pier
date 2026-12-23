@@ -77,6 +77,8 @@ async function verifyBusinessDocuments(t) {
     if(kind==='quote'){assert.match(text,/HH-FITTING/);assert.match(text,/Commercial quantity: 2 case/);assert.match(text,/Base quantity: 24 each/);assert.match(text,/2\s*case\s*24\.00\s*48\.00/);}
     if(kind==='invoice'){assert.match(text,/2\s*each\s*2\.00\s*4\.00/);assert.match(text,/Order: SO-0002/);assert.match(text,/Total USD: 7\.00\s/);}
     assert.doesNotMatch(text,/\.\d{12}/);
+    // A shop reads which invoice a credit belongs to, and no label stands without a value.
+    if(kind==='credit-note'){assert.match(text,new RegExp(`Credit for invoice: ${invoice.reference}`));assert.match(text,/Credit date: \d/);assert.doesNotMatch(text,/Due date|Terms: Not supplied|Not a quote|Remit to/);}
     if(kind==='packing-slip'){assert.match(text,/Carton 1/);assert.match(text,/Base quantity: 2 each/);assert.doesNotMatch(text,/Base quantity: 4 each/);}
     if(['packing-slip','shipment-manifest','bill-of-lading'].includes(kind))assert.equal(doc.rendered.lines[0].total,'4.000000000000');
     if(kind==='invoice'){assert.match(text,/Commercial quantity: 2 each/);assert.match(text,/Base quantity: 2 each/);assert.doesNotMatch(text,/Commercial quantity: 4/);}

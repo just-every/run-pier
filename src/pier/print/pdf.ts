@@ -90,7 +90,7 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
     text(input.recipient);
     gap();
   }
-  if (input.company.remitTo !== undefined) {
+  if (input.company.remitTo?.trim()) {
     text("Remit to", 8, width, MUTED);
     text(input.company.remitTo);
     gap();
