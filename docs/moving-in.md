@@ -35,7 +35,7 @@ Every batch keeps the files you staged, byte for byte, with their digests; **Dow
 
 Until anything uses the imported records, **Undo accepted batch** restores the state from before the commit. Once orders, dispatches or counts depend on it, correct with the normal linked operations instead.
 
-Undo removes what the import brought as it stands now, with edits made since. After a move from another system that includes its general prices. The form names the general prices you changed since, so you can note them before you undo.
+If you edited an imported item, bin, customer, supplier or order since, undo is refused and Pier names the record. General prices from a move from another system are the exception: undo takes them back even if you changed them since. The form names the changed ones, so you can note them before you undo.
 
 ## Your history from the old system
 

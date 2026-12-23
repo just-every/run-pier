@@ -240,10 +240,17 @@ async function verifyLotMoveIn(t) {
 
   const second = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => second.close());
   const again = await commit(second, await second.command('import.stage', teaMove()));
+  // A price edited since the move leaves with it; any other edited record stops the undo and is named.
+  const edited = (await second.state()).priceLists[0];
+  await second.command('priceList.save', { ...edited, price: '9.25' });
   await second.command('import.undo', { batchId: again.id, version: again.version, reason: 'Withdraw an untouched move' });
   state = await second.invariant();
   for (const kind of ['items', 'locations', 'orders', 'positions', 'traceIdentities', 'traceEvents', 'traceReservations', 'priceLists']) assert.deepEqual(state[kind] ?? [], [], kind);
-  await commit(second, await second.command('import.stage', teaMove()));
+  const third = await commit(second, await second.command('import.stage', teaMove()));
+  const tin = (await second.state()).items.find(i => i.sku === 'TIN');
+  await second.command('item.save', { ...tin, name: 'Tea tin' });
+  const stopped = await second.command('import.undo', { batchId: third.id, version: third.version, reason: 'After an edit' }, { error: 'IMPORT_DEPENDENCY' });
+  assert.match(stopped.error.message, /TIN/);
 }
 
 const shopOrders = `Order,Customer,Product,Open,Ship,Price,Discount,ProductSubtotal,PO,Street,City,State,Country

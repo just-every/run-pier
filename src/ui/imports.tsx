@@ -22,11 +22,15 @@ const nativeHeaders: Record<string, string> = {
 /** Undo takes general prices back with the import, also those edited since. The owner reads which before deciding. */
 function undoNote(state: PierState, batch: RecordData) {
   if (batch.moveIn?.historyOnly) return 'Remove this batch’s contribution to planning while keeping its source files. Linked credits in later batches can prevent undo.'
-  const brought = new Set((batch.created ?? []).filter((entry: any) => entry.kind === 'priceLists').map((entry: any) => entry.id))
-  const prices = records(state, 'priceLists').filter(price => brought.has(price.id)), edited = prices.filter(price => price.version > 1)
-  const named = edited.slice(0, 5).map(price => { const item = records(state, 'items').find(row => row.id === price.itemId); return `${item?.sku ?? 'Removed item'} (now ${money(price.price)})` }).join(', ')
-  return 'Before downstream use, restore the captured prior state. Later activity requires linked corrections; shipped goods cannot be undone by deleting data. Records this import brought are removed as they stand now, with any edit made since.'
-    + (prices.length ? ` That includes ${prices.length} general ${prices.length === 1 ? 'price' : 'prices'}.` : '')
+  // The version each price had when this import was approved: a new one starts at 1, a replaced one counts up.
+  const brought = new Map<string, number>([
+    ...(batch.created ?? []).filter((entry: any) => entry.kind === 'priceLists').map((entry: any) => [entry.id, 1] as const),
+    ...(batch.beforeRecords ?? []).filter((entry: any) => entry.kind === 'priceLists').map((entry: any) => [entry.data.id, entry.data.version + 1] as const),
+  ])
+  const prices = records(state, 'priceLists').filter(price => brought.has(price.id)), edited = prices.filter(price => price.version > brought.get(price.id)!)
+  const named = edited.slice(0, 5).map(price => { const item = records(state, 'items').find(row => row.id === price.itemId); return `${item?.sku ?? 'Removed item'} (now ${money(price.price)} USD)` }).join(', ')
+  return 'Before downstream use, restore the captured prior state. Later activity requires linked corrections; shipped goods cannot be undone by deleting data. Undo is refused once an item, bin, customer, supplier or order from this import was edited in Pier.'
+    + (prices.length ? ` Undo also takes back the ${prices.length === 1 ? 'general price' : `${prices.length} general prices`} this import brought or replaced.` : '')
     + (edited.length ? ` Changed since the import and lost by undoing it: ${named}${edited.length > 5 ? ` and ${edited.length - 5} more` : ''}. Note them first if you want to keep them.` : '')
 }
 type SourceFile = { name: string; kind: string; csv: string }

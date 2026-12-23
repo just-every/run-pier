@@ -126,7 +126,9 @@ export async function publishImport(
           dependencies: [],
         };
       for (const entry of descriptor.records) {
-        const data = state[entry.kind as (typeof collections)[number]].find(
+        // A general price is edited in daily work. It leaves as published, so an edit does not block undo.
+        const price = descriptor.prices?.find((published: Row) => entry.kind === "priceLists" && published.id === entry.id);
+        const data = price ?? state[entry.kind as (typeof collections)[number]].find(
           (r) => r.id === entry.id,
         );
         if (data) value.records.push({ kind: entry.kind, data });
@@ -174,7 +176,7 @@ export async function publishImport(
           key,
           r.revision,
         ),
-        ...graphMatches(value),
+        ...graphMatches({ ...value, records: value.records.filter((record) => record.kind !== "priceLists") }),
         sql(
           "(SELECT version FROM pier_meta WHERE id=1)=?+CASE WHEN EXISTS(SELECT 1 FROM pier_commands WHERE id=?) THEN 1 ELSE 0 END",
           before.version,
@@ -217,7 +219,8 @@ export async function publishImport(
       const out = writeGraph(value);
       const descriptor = {
         publication,
-        records: value.records.map((x) => ({ kind: x.kind, id: x.data.id })),
+        records: value.records.map((x) => ({ kind: x.kind, id: x.data.id, version: x.data.version })),
+        prices: value.records.filter((x) => x.kind === "priceLists").map((x) => x.data),
         movements: value.movements.map((m) => m.id),
         reservations: value.reservations.map((r) => r.id),
         frontier: movementFrontier(c.s),
@@ -309,7 +312,18 @@ export async function publishImport(
       .bind("pier:" + batch.id)
       .first<any>();
     if (!job) fail("IMPORT_JOB", "Import journal is missing.");
-    const undone = await undoD1Import(job.id, context);
+    const undone = await undoD1Import(job.id, context).catch((error) => {
+      if (error?.message !== "NATIVE_EDIT_CONFLICT") throw error;
+      const edited = JSON.parse(undoGraph?.descriptor ?? "{}").records?.flatMap((entry: any) => {
+        const now: any = entry.kind === "imports" || entry.kind === "priceLists" ? undefined : before[entry.kind as (typeof collections)[number]].find((r) => r.id === entry.id);
+        return now && entry.version && now.version !== entry.version ? [{ kind: entry.kind, id: entry.id, name: now.sku ?? now.name ?? now.reference ?? entry.id }] : [];
+      }) ?? [];
+      return fail(
+        "IMPORT_DEPENDENCY",
+        `${edited.length ? `Changed in Pier since this import: ${edited.slice(0, 5).map((r: any) => r.name).join(", ")}${edited.length > 5 ? ` and ${edited.length - 5} more` : ""}.` : "A record this import brought was changed in Pier since."} Undo would lose that work, so nothing was undone. If a later import changed them, undo that one first. Otherwise keep the import and correct its records in Pier.`,
+        { records: edited },
+      );
+    });
     if (undone.state !== "undone")
       fail(
         "IMPORT_PUBLICATION",
