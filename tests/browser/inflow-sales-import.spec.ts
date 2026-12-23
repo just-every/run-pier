@@ -27,9 +27,11 @@ test('an owner uploads the original inFlow Sales Orders CSV and opens a reviewed
   await sales.getByText('Review missing inFlow promise dates (1)').click()
   await sales.getByLabel('SO-62011 promise date').fill('2026-12-16')
   await sales.getByText(/Retain individual unsupported rows without importing them/).click()
+  await sales.getByRole('button', { name: 'Retain all 3 fulfilled, cancelled and quoted lines without importing' }).click()
+  for (const [row, reason] of [[11, 'Fulfilled in inFlow before the move.'], [13, 'Quote in inFlow.'], [14, 'Cancelled in inFlow.']] as const)
+    await expect(sales.getByText(`Row ${row}: ${reason}`)).toBeVisible()
   for (const [row, reason] of [
-    [10, 'Confirmed duplicate'], [11, 'Fulfilled'], [12, 'Partly fulfilled'], [13, 'Quote'],
-    [14, 'Cancelled'], [16, 'Unresolved sales unit'], [17, 'Unreviewed case conversion'],
+    [10, 'Confirmed duplicate'], [12, 'Partly fulfilled'], [16, 'Unresolved sales unit'], [17, 'Unreviewed case conversion'],
     [18, 'Unknown customer'], [19, 'Invalid timestamp'], [20, 'Serial-tracked'],
   ] as const) {
     await sales.getByLabel('sales-orders.csv row to retain only').selectOption(String(row))

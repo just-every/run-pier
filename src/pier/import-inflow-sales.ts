@@ -62,6 +62,19 @@ export function inflowSalesStatusProblem(values: Record<string, string>) {
     return 'Only Unfulfilled inFlow sales orders can use ProductQuantity as remaining demand. Retain started or fulfilled orders with a reason.';
 }
 
+/** Lines inFlow itself calls finished, cancelled or quoted, with the reason to keep. Started orders need a person. */
+export function inflowFinishedRows(rows: string[][]): Record<string, string> {
+  const [header = [], ...lines] = rows;
+  const at = (name: string) => header.indexOf(name);
+  if (at('OrderNumber') < 0 || at('InventoryStatus') < 0) return {};
+  const flagged = (cells: string[], name: string) => (cells[at(name)] ?? '').trim().toUpperCase() === 'TRUE';
+  return Object.fromEntries(lines.flatMap((cells, index) => {
+    const reason = flagged(cells, 'IsCancelled') ? 'Cancelled in inFlow.' : flagged(cells, 'IsQuote') ? 'Quote in inFlow.'
+      : cells[at('InventoryStatus')]?.trim() === 'Fulfilled' ? 'Fulfilled in inFlow before the move.' : '';
+    return reason ? [[String(index + 2), reason]] : [];
+  }));
+}
+
 export function inflowBlockedOrders(rows: ExportRow[]) {
   const blocked = new Map<string, { row: number; problem: string }>();
   for (const { values, row } of rows) {
