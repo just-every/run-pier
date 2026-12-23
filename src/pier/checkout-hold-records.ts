@@ -1,4 +1,4 @@
-import { fail, type Context, type Row, type State } from './model';
+import { decimal, fail, type Context, type Row, type State } from './model';
 
 // A checkout hold sets stock aside while a buyer pays. It holds pieces only while
 // its status is 'held'; every other status keeps the record of how it ended.
@@ -18,7 +18,7 @@ export const holdView = ({ id, version, status, expiresAt, endedAt, orderId, lin
 export function holdNow(s: State, first: Row) {
   const hold = s.checkoutHolds.find(row => row.id === first.id);
   if (hold || first.status !== 'held') return holdView(hold ?? first);
-  const order = s.orders.find(row => row.checkoutHold?.id === first.id && row.checkoutHold.kept);
+  const order = s.orders.find(row => row.checkoutHold?.id === first.id && row.checkoutHold.status === 'converted');
   return { ...holdView(first), status: order ? 'converted' : 'ended', endedAt: order?.checkoutHold.endedAt ?? null, orderId: order?.id ?? null };
 }
 
@@ -32,15 +32,20 @@ export function shopHold(c: Context, holdId: unknown): Row {
 export function convertHold(c: Context, order: Row, holdId: unknown): Row {
   const hold = shopHold(c, holdId);
   if (hold.status === 'converted') fail('HOLD_USED', `This hold already became ${c.s.orders.find(row => row.id === hold.orderId)?.reference ?? 'an order'}. Nothing was entered.`, { orderId: hold.orderId });
-  const kept = hold.status === 'held';
-  if (kept) { Object.assign(hold, { status: 'converted', endedAt: c.now, orderId: order.id }); hold.version++; }
-  order.checkoutHold = { id: hold.id, kept, endedAt: hold.endedAt };
+  if (hold.status === 'held') { Object.assign(hold, { status: 'converted', endedAt: c.now, orderId: order.id }); hold.version++; }
+  order.checkoutHold = { id: hold.id, status: hold.status, kept: false, endedAt: hold.endedAt };
   return hold;
+}
+
+/** The shop hears that its pieces were kept only when the order is for them and has every one. */
+export function confirmKept(order: Row, hold: Row, lines: Row[]) {
+  const pieces = (rows: Row[], itemId: string) => rows.filter(row => row.itemId === itemId).reduce((sum, row) => sum + decimal(row.quantity), 0n);
+  order.checkoutHold.kept = hold.orderId === order.id && lines.every(line => decimal(line.backorder) === 0n && pieces(lines, line.itemId) <= pieces(hold.lines, line.itemId));
 }
 
 /** The order ships from where its pieces were held, as long as the owner's routing allows that warehouse for it. */
 export function keepHeldWarehouses(order: Row, hold: Row) {
-  if (!order.checkoutHold.kept || !hold.warehouses.every((warehouse: string) => order.routing.eligible.includes(warehouse))) return;
+  if (hold.orderId !== order.id || !hold.warehouses.every((warehouse: string) => order.routing.eligible.includes(warehouse))) return;
   order.warehouse = hold.warehouses[0];
   Object.assign(order.routing, { selectedWarehouse: order.warehouse, reserveWarehouses: hold.warehouses });
 }

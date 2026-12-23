@@ -14,8 +14,8 @@ export function liveQuestion(full: State, actor: Actor, params: URLSearchParams)
     const rows = positions(full).filter(p => p.itemId === item.id && allowed.has(p.locationId));
     const sum = (key: string) => format(rows.reduce((n, p: any) => n + decimal(p[key]), 0n));
     return { kind, itemId: item.id, unit: item.unit, ...freshness,
-      answer: { onHand: sum('quantity'), reserved: sum('reserved'), available: sum('available') },
-      evidence: rows.map(p => ({ locationId: p.locationId, status: p.status, quantity: p.quantity, reserved: p.reserved, available: p.available })),
+      answer: { onHand: sum('quantity'), reserved: sum('reserved'), held: sum('held'), available: sum('available') },
+      evidence: rows.map(p => ({ locationId: p.locationId, status: p.status, quantity: p.quantity, reserved: p.reserved, held: p.held, available: p.available })),
       uncertainty: scoped(actor) ? 'Only granted bins are included. Order details, costs and customer data are unavailable to this stock question.' : 'Reserved stock is committed to open demand. Quarantined stock cannot fulfil orders. No physical count is inferred.' };
   }
   if (kind === 'orders') return { kind, ...freshness, orders: orderChoices(full, actor), uncertainty: 'Only order identity and warehouse are listed. Restricted grants require every bin in the assigned warehouse; split or outside allocations are excluded.' };

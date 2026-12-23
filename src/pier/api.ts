@@ -234,8 +234,8 @@ export async function execute(
   if (type.startsWith('import.') && type !== 'import.undo') await importsOpen(env);
   // A losing optimistic admission is recomputed from current stock. This is
   // database concurrency handling, not a retry of an external effect or model.
-  // The first attempt's clock decides whether a checkout hold has run out: a payment
-  // that arrives in time keeps its pieces however long its admission takes.
+  // The first attempt's clock decides whether a checkout hold has run out, so a payment that
+  // arrives in time does not lose its pieces to its own retries.
   let arrived: string | undefined;
   for (let attempt = 0; attempt < 8; attempt++) {
     const before = await (publicationOnly ? load : loadRecorded)(env.DB),

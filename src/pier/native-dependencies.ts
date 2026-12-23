@@ -70,6 +70,8 @@ export function importRecordDependencies(state: State, batch: Row) {
         if ((kind === "webhookEvents" && record.type === "stock.changed") ||
             (kind === "webhookDeliveries" && record.eventType === "stock.changed") ||
             (kind === "webhookSubscriptions" && record.events?.[0] === "stock.changed")) return [];
+        // A checkout that ended holds nothing; the order it became is a dependency of its own.
+        if (kind === "checkoutHolds" && record.status !== "held") return [];
         if (restored.has(`${kind}:${record.id}`)) return [];
         const ids = [...references(record)];
         const ownerType=kind==='items'?'item':kind==='orders'?'order':kind==='parties'?record.kind:null;

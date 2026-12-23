@@ -309,7 +309,7 @@ export function move(
   )
     fail(
       "DEPENDENCY",
-      "Movement would make stock negative or invalidate reservations. Reverse downstream work first.",
+      `Movement would make stock negative or invalidate reservations. Reverse downstream work first.${held(c.s, x.itemId, x.locationId) ? ' Some of these pieces are held for a buyer who is paying or for a transfer: release that hold or wait until it ends.' : ''}`,
       {
         itemId: x.itemId,
         locationId: x.locationId,

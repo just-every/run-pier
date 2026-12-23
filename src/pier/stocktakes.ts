@@ -10,6 +10,8 @@ const zoneOf = (location: Row) => location.zone || 'Unzoned';
 export function frozenBins(take: Row, ...states: State[]) {
   return new Set<string>([...take.bins.map((bin: any) => bin.locationId), ...states.flatMap(state => state.locations.filter(l => l.kind === 'bin' && l.warehouse === take.warehouse && (!take.scopeZones?.length || take.scopeZones.includes(zoneOf(l)))).map(l => l.id))]);
 }
+/** The open stocktake that keeps any of these bins still. */
+export const freezing = (s: State, locationIds: string[]) => s.stocktakes.find(take => take.frozen && take.status === 'open' && locationIds.some(id => frozenBins(take, s).has(id)));
 const key = (line: any) => `${line.itemId}:${line.status}:${line.identityId ?? ""}`;
 function capture(c: Context, locationId: string) {
   const valued = valuationLedger(c.s, '9999').positions;

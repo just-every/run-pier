@@ -105,6 +105,13 @@ async function shopHolds({ pier, b, key }) {
   assert.deepEqual([unkept.lines[0].reserved, unkept.lines[0].backorder, unkept.checkoutHold.kept], ['1', '9', false]);
   for (const _ of [1, 2]) assert.equal((await ask('checkout.release', { holdId: next.id }, { now: over })).result.status, 'released');
   await ask('order.cancel', { orderId: unkept.id, reason: 'The buyer cancelled' });
+  // An order for more than was held says so, and bins that a stocktake keeps still are never promised to a buyer.
+  const { result: small } = await ask('checkout.hold', basket('4')), { result: more } = await ask('order.create', paid('12', small.id));
+  assert.deepEqual([more.lines[0].reserved, more.lines[0].backorder, more.checkoutHold.kept], ['10', '2', false]);
+  await ask('order.cancel', { orderId: more.id, reason: 'The buyer cancelled' });
+  const { warehouse } = (await read()).channels[0], count = await pier.command('stocktake.start', { warehouse, quantityThreshold: '1', valueThreshold: '10', reason: 'Yearly count', frozen: true });
+  assert.equal((await ask('checkout.hold', basket('1'))).error.code, 'STOCKTAKE_FROZEN');
+  await pier.command('stocktake.cancel', { stocktakeId: count.id, version: count.version, reason: 'Counted another day' });
   // Nobody asks: the minute's round records the end. Only the shop that holds can hold or let go.
   const { result: forgotten } = await ask('checkout.hold', basket('10'));
   await (await pier.mf.getWorker()).scheduled({ scheduledTime: new Date(Date.parse(forgotten.expiresAt)), cron: '* * * * *' });

@@ -25,10 +25,10 @@ The shop sends commands to `POST /api/pier/commands`, each with its own `command
 | When | Command and payload | Answer |
 | --- | --- | --- |
 | Checkout starts | `checkout.hold` with `minutes` (1 to 1440), `lines` (each an `itemId` and a `quantity`), and `shipTo` or `channelLocation` when your routing rule needs them | The hold's `id`, `status` `held` and `expiresAt`. `HOLD_SHORT` lists the lines with too little stock, and nothing is held |
-| The buyer pays | `order.create` as before, plus `holdId` | The order reserves the held pieces in the same step, so nobody can buy them in between. `checkoutHold.kept` is `true` |
+| The buyer pays | `order.create` as before, plus `holdId` | The order reserves the held pieces in the same step, so nobody can buy them in between. `checkoutHold.kept` is `true` when the order has every piece it is for |
 | The buyer leaves | `checkout.release` with `holdId` | The pieces are for sale again at once. Safe to repeat |
 
-A payment that arrives after the hold ended is still entered as an order: `checkoutHold.kept` is `false`, and the order reserves what is free then and shows the rest as a backorder. A hold becomes one order only; a second one is refused with `HOLD_USED`. A changed basket needs a new hold: release the old one first. The hold respects the connection's stock buffer and never reaches another shop's holds. Pier keeps the record of an ended hold for at least seven days and stores no buyer details with it.
+A payment that arrives after the hold ended is still entered as an order: `checkoutHold.kept` is `false`, and the order reserves what is free then and shows the rest as a backorder. The same goes for an order whose goods differ from the hold, or whose address sends it to another warehouse; name `shipTo` in the hold when a routing rule looks at it. Hold a few minutes longer than your payment page stays open, so that no payment meets the end of its hold. While a stocktake keeps the bins still, Pier refuses the hold, so nobody pays for goods that cannot be set aside. A hold becomes one order only; a second one is refused with `HOLD_USED`. A changed basket needs a new hold: release the old one first. The hold respects the connection's stock buffer and never reaches another shop's holds. Pier keeps the record of an ended hold for at least seven days and stores no buyer details with it.
 
 Stall itself does not use these commands yet. It keeps its own checkout hold and reserves in Pier once a payment is confirmed.
 

@@ -3,10 +3,14 @@ import { available, decimal, format, id, type Row, type State } from '../model';
 import { kitAvailability, kitDefinition } from '../kits';
 import { canonicalJson, sha256 } from '../import-kit';
 
-export function publicationQuantity(s: State, channel: Row, itemId: string, warehouses: string[]) {
-  const kit = kitDefinition(s, itemId), buffer = decimal(channel.buffer ?? '0');
-  const free = kit ? warehouses.reduce((n, w) => n + kitAvailability(s, kit, w), 0n)
+/** What these warehouses have free of an item, or of a kit they can still make up. */
+export function freeIn(s: State, itemId: string, warehouses: string[]) {
+  const kit = kitDefinition(s, itemId);
+  return kit ? warehouses.reduce((n, w) => n + kitAvailability(s, kit, w), 0n)
     : s.locations.filter(l => l.kind === 'bin' && warehouses.includes(l.warehouse)).reduce((n, l) => n + available(s, itemId, l.id), 0n);
+}
+export function publicationQuantity(s: State, channel: Row, itemId: string, warehouses: string[]) {
+  const free = freeIn(s, itemId, warehouses), buffer = decimal(channel.buffer ?? '0');
   return format(free > buffer ? free - buffer : 0n);
 }
 

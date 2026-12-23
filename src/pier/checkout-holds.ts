@@ -1,8 +1,10 @@
+import { freeIn } from './channels/publications';
 import { shopHold } from './checkout-hold-records';
 import { kitDefinition, reservedKits } from './kits';
-import { available, decimal, fail, format, get, id, item, Problem, row, type Context, type Row } from './model';
+import { decimal, fail, format, get, id, item, Problem, row, type Context, type Row } from './model';
 import { reserve, routeOrder } from './orders';
 import { publishedWarehouses } from './routing';
+import { freezing } from './stocktakes';
 
 const LONGEST = 24 * 60, KEPT_DAYS = 7;
 const named = (value: any, known: string[], what: string) => {
@@ -38,7 +40,7 @@ export function checkoutHolds(c: Context, type: string, p: any): Row | undefined
     channelId: channel.id, lines: lines.map(({ itemId, quantity }: Row) => ({ itemId, quantity })), allocations, warehouses,
     status: 'held', expiresAt: new Date(Date.parse(c.now) + p.minutes * 60000).toISOString(), endedAt: null, orderId: null,
   });
-  keepBuffer(c, channel, hold, p.channelLocation);
+  keepBuffer(c, channel, lines, p.channelLocation);
   return hold;
 }
 
@@ -53,19 +55,21 @@ function setAside(c: Context, channel: Row, lines: Row[], p: any) {
   const mine = c.s.reservations.filter(reservation => reservation.orderId === order.id);
   const lacking = lines.map(line => ({ line, got: line.kit ? reservedKits(c.s, line) : mine.filter(reservation => reservation.orderLineId === line.id).reduce((sum, reservation) => sum + BigInt(reservation.quantity), 0n) }))
     .filter(({ line, got }) => got < decimal(line.quantity) && (!blocked || line.kit));
-  if (lacking.length) short(lacking.map(({ line, got }) => ({ itemId: line.itemId, sku: get(c.s, 'items', line.itemId).sku, wanted: line.quantity, available: format(got) })));
+  // Goods in a frozen bin cannot be set aside, so a buyer must not pay for them now.
+  const take = freezing(c.s, mine.map(reservation => reservation.locationId));
+  if (take) fail('STOCKTAKE_FROZEN', `Nothing is held. Stocktake ${take.reference} keeps these bins still until it is completed or cancelled.`, { stocktakeId: take.id });
+  if (lacking.length) short(lacking.map(({ line, got }) =>({ itemId: line.itemId, sku: get(c.s, 'items', line.itemId).sku, wanted: line.quantity, available: format(got) })));
   Object.assign(c.s, { reservations, traceReservations });
   return { warehouses: order.routing.reserveWarehouses, allocations: mine.map(({ itemId, locationId, quantity }) => ({ itemId, locationId, quantity })) };
 }
 
 /** What the owner keeps back from this shop is not the shop's to hold either. */
-function keepBuffer(c: Context, channel: Row, hold: Row, location?: string) {
+function keepBuffer(c: Context, channel: Row, lines: Row[], location?: string) {
   const buffer = decimal(channel.buffer ?? '0'), warehouses = publishedWarehouses(c.s, channel, location);
-  const bins = c.s.locations.filter(bin => bin.kind === 'bin' && warehouses.includes(bin.warehouse));
-  const lacking = [...new Set<string>(hold.allocations.map((part: Row) => part.itemId))].flatMap(itemId => {
-    const missing = buffer - bins.reduce((sum, bin) => sum + available(c.s, itemId, bin.id), 0n);
+  const lacking = [...new Set<string>(lines.map(line => line.itemId))].flatMap(itemId => {
+    const missing = buffer - freeIn(c.s, itemId, warehouses);
     if (missing <= 0n) return [];
-    const wanted = hold.allocations.filter((part: Row) => part.itemId === itemId).reduce((sum: bigint, part: Row) => sum + BigInt(part.quantity), 0n);
+    const wanted = lines.filter(line => line.itemId === itemId).reduce((sum, line) => sum + decimal(line.quantity), 0n);
     return [{ itemId, sku: get(c.s, 'items', itemId).sku, wanted: format(wanted), available: format(wanted > missing ? wanted - missing : 0n) }];
   });
   if (lacking.length) short(lacking);
