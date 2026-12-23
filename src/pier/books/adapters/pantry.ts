@@ -127,8 +127,8 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
         if(!r&&doc.enteredAs?.note){if(await fromExport(doc))throw takenFromExport();}
         else if(!r&&doc.enteredAs){
           const known=await invoice(doc.enteredAs.number);
-          if(known?.kind==='invoice'&&known.status!=='void'&&known.customer_name===doc.party?.name&&BigInt(known.total_cents)===cents(doc.total)){
-            const byHand=new PantryRefusal(`Pantry already has an invoice ${doc.enteredAs.number} for this customer and amount, so Pier did not enter it again.`,409,'If it is the same sale, choose Skip. If not, enter this invoice in Pantry by hand under another number, then choose Skip.');
+          if(known?.kind==='invoice'&&known.status!=='void'&&BigInt(known.total_cents)===cents(doc.total)){
+            const byHand=new PantryRefusal(`Pantry already has an invoice ${doc.enteredAs.number} for this amount, made out to ${known.customer_name}, so Pier did not enter it again.`,409,'If it is the same sale, choose Skip. If not, enter this invoice in Pantry by hand under another number, then choose Skip.');
             throw Object.assign(byHand,{safeCreationRefusal:true,withheld:true});
           }
         }
