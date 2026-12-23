@@ -1,6 +1,7 @@
 import { PDFDocument, rgb, type PDFPage } from "pdf-lib";
 import { assertBusinessText, businessFont, wrapText } from "./font";
 import { pierLogoPaths } from "./assets/logo";
+import { shownAmount } from "./shown-amount";
 import type { BusinessPDFInput } from "./pdf-types";
 
 // Form geography and field meanings: GS1 US Bill of Lading Guideline R4.0,
@@ -144,8 +145,8 @@ export async function billOfLadingPDF(input: BusinessPDFInput): Promise<string> 
     line.baseQuantity !== undefined ? `Base quantity: ${line.baseQuantity}` : "",
     line.lotSerial !== undefined ? `Lot / serial: ${line.lotSerial}` : "",
     line.customFields !== undefined ? `Custom fields: ${line.customFields}` : "",
-    line.price !== undefined ? `Unit price: ${line.price}` : "",
-    line.total !== undefined ? `Amount: ${line.total}` : "",
+    line.price !== undefined ? `Unit price: ${shownAmount(line.price)}` : "",
+    line.total !== undefined ? `Amount: ${shownAmount(line.total)}` : "",
     line.payNowUrl !== undefined ? `Payment link: ${line.payNowUrl}` : "",
   ].filter(Boolean).join("\n"))].join("\n\n");
   const carrierValues = [handling, handlingType, packages, field("Package type"), `${gross} lb`, field("Hazardous material"), commodity, field("NMFC number"), field("NMFC freight class")];
@@ -175,7 +176,7 @@ export async function billOfLadingPDF(input: BusinessPDFInput): Promise<string> 
     row(top, CARRIER_WIDTHS, values, count * lineHeight + 8);
     detailY = top - count * lineHeight - 20;
   }
-  for (const total of input.totals ?? []) extra.push({ title: total.label, value: total.value });
+  for (const total of input.totals ?? []) extra.push({ title: total.label, value: shownAmount(total.value) });
   for (const entry of input.fields ?? []) if (!used.has(entry.label)) extra.push({ title: entry.label, value: entry.value });
   if (input.payNowUrl !== undefined) extra.push({ title: "Payment link", value: input.payNowUrl });
   if (input.footer !== undefined && input.footer !== "") extra.push({ title: "Document footer", value: input.footer });

@@ -1,7 +1,7 @@
 import { PDFDocument, PDFString, rgb, type PDFPage } from "pdf-lib";
 import { businessFont, assertBusinessText, wrapText } from "./font";
 import { pierLogoPaths } from "./assets/logo";
-import { amountText } from "../money";
+import { shownAmount } from "./shown-amount";
 import type { BusinessPDFInput } from "./pdf-types";
 
 export type { BusinessPDFInput } from "./pdf-types";
@@ -13,9 +13,6 @@ const RULE = rgb(0.84, 0.87, 0.90);
 const BLUE = rgb(0.11, 0.31, 0.86);
 type Line = BusinessPDFInput["lines"][number];
 type Column = { label: string; key: keyof Line; width: number; right?: boolean };
-
-/** Records keep twelve places; a reader sees dollars and cents. Words such as "Pending" stay words. */
-const shownAmount = (value: string) => /^-?\d+(\.\d+)?$/.test(value) ? amountText(value) : value;
 
 /** Generate once; callers retain these exact bytes for immutable reprints. */
 export async function businessPDF(input: BusinessPDFInput): Promise<string> {
