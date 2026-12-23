@@ -20,4 +20,10 @@ Connect the matching Stripe test or live account under **Invoice payment connect
 
 Bank verification and processing are not paid. If Stripe requires microdeposit verification, the invoice page links to that invoice’s Stripe verification page and accepts no second checkout while verification is pending. Pier applies an amount only after readback confirms the exact Stripe invoice identity, currency, amount and successful payment. Replayed events/readbacks cannot duplicate it. The page then shows paid and accepts no further payment. A credit or void expires the old link. An open or uncertain checkout must be reconciled and explicitly expired before changing its invoice; processing bank payments must finish first. If a creation response is lost, find its existing Checkout Session using the retained idempotency key in Stripe, then **Check Stripe payment**. Pier does not recreate that uncertain request.
 
+## Payments by bank transfer, check or cash
+
+No payment connection is needed when customers pay you directly. Once the money is on your statement, open the invoice under **Customer invoices and credits** and use **Record a payment received**: the amount, the day it arrived, how it arrived and its reference. A part payment leaves the rest open. When one transfer pays several invoices, record each invoice's share with the same reference. Pier refuses more than the open balance, a day in the future, and the same reference and day twice on one invoice; an active Stripe checkout must be finished or expired first. Balances, aging, statements and credit holds use the payment at once.
+
+**Correct this payment** takes a wrong entry back with a reason. The entry stays in the record and the invoice is open again. Recording or reversing moves no money, and accounting still shows as pending. The commands are `payment.received` (`invoiceId`, `version`, `amount`, `receivedOn`, `method` of `bank`, `check`, `cash` or `other`, `reference`) and `payment.received.reverse` (`paymentId`, `version`, `reason`); both are for an owner.
+
 The full payment, ledger, refund, dispute and settlement obligations remain PAY-001, SALES-006 and ACCOUNT-001/002.

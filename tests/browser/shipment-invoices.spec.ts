@@ -74,5 +74,12 @@ test('SALES-006: owners enable shipment drafting, resolve a tax blocker and auth
     await press(invoice.getByRole('button', { name: 'Review exact invoice' }), 'invoice.review');
     await press(invoice.getByRole('button', { name: 'Authorize immutable invoice' }), 'invoice.authorize');
     await expect(invoice).toContainText('authorized');
+    await invoice.getByText('Record a payment received', { exact: true }).click();
+    await expect(invoice.getByLabel(/^Amount received for/)).toHaveValue('16.20');
+    await invoice.getByLabel(/^Date received for/).fill(new Date().toISOString().slice(0, 10));
+    await invoice.getByLabel(/^Payment reference for/).fill(`Transfer ${width}`);
+    await press(invoice.getByRole('button', { name: 'Record payment received' }), 'payment.received');
+    await expect(invoice).toContainText(`Bank transfer Transfer ${width}`);
+    await expect(invoice.getByText('Record a payment received', { exact: true })).toHaveCount(0);
   }
 });

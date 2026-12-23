@@ -3,6 +3,7 @@ import { records, type PierState, type RecordData, type RunCommand } from '../ap
 import { Field, Form, Select, Table, text, Amount } from '../controls';
 import { TaxEvidence } from './tax-evidence';
 import { PaymentSettings } from './payment-settings';
+import { ReceivedPayments } from './received-payments';
 import { InvoiceDraftForm } from './invoice-draft-form';
 export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunCommand;busy:boolean}){
   const [policyScope, setPolicyScope] = useState('customer');
@@ -44,7 +45,8 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
           </Form>
         </details>}
         {invoice.status==='authorized'&&<>{invoice.balance!=='0.000000000000'&&!String(invoice.balance).startsWith('-')&&<button disabled={busy} onClick={()=>run('invoice.payLink',{invoiceId:invoice.id,version:invoice.version})}>Create invoice payment link</button>}<button disabled={busy} onClick={()=>run('print.generate',{kind:invoice.policy==='prepay'?'proforma':'invoice',sourceId:invoice.id})}>Generate invoice PDF</button></>}
-        {invoice.status==='authorized'&&!records(state,'invoicePayments').some(p=>p.invoiceId===invoice.id)&&!credits.some(c=>c.invoiceId===invoice.id&&c.status==='authorized')&&<details><summary>Void unpaid invoice</summary>
+        <ReceivedPayments state={state} invoice={invoice} run={run} busy={busy}/>
+        {invoice.status==='authorized'&&!records(state,'invoicePayments').some(p=>p.invoiceId===invoice.id&&p.status==='succeeded')&&!credits.some(c=>c.invoiceId===invoice.id&&c.status==='authorized')&&<details><summary>Void unpaid invoice</summary>
           <Form title={`Void invoice ${invoice.reference}`} submit="Void unpaid invoice" busy={busy} secondary
             note="Expire any active checkout and reconcile its payment first. The original is retained; external ledger and tax reversals remain pending."
             onSubmit={d=>run('invoice.void',{invoiceId:invoice.id,version:invoice.version,reason:text(d,'reason')})}>
