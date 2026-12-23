@@ -63,9 +63,11 @@ async function checkCin7Reports(h, input) {
   // The order's own store fills it; free stock in another store stays there.
   const located = structuredClone(source), orderFile = located.files.find(f => f.kind === 'orders');
   orderFile.csv = orderFile.csv.replace('Order #,', 'Location,Order #,').replaceAll('\nSO-7', '\nWest,SO-7'); orderFile.columns.warehouse = 'Location';
+  located.files.find(f => f.kind === 'purchaseOrders').constants = { warehouse: 'West' };
   const west = await h.command('import.stage', located);
   assert.deepEqual(west.errors, []);
   assert.equal(west.reconciliation.remainingOrders[0].warehouse, 'West');
+  assert.equal(west.reconciliation.expectedReceipts[0].destinationWarehouse, 'West', 'the goods are expected where the order waits');
   assert.deepEqual(west.reconciliation.positions.map(p => p.reserved).sort(), ['0', '0', '0.5']);
   orderFile.csv = orderFile.csv.replace('kg,2026-11-04', 'kg,2026-12-01');
   assert.ok((await h.command('import.stage', located)).errors.some(e => e.code === 'DOCUMENT_CONFLICT' && /SO-7 differ in promise date \(2026-11-04 and 2026-12-01\)/.test(e.message)));

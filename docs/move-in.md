@@ -75,6 +75,8 @@ Pier independently sums mapped opening quantities and quantity × unit cost by b
 
 Open sales and purchase orders keep the number they had in the old system, and new ones continue after the highest. A number already used in Pier stays with its order, and the arriving one gets a new number. All lines of one order share one promise date and one warehouse. If yours differ, the preview names the order and both values: agree one date, or give the later lines their own order number in a copy of the export.
 
+Say which warehouse receives an open purchase order: map its warehouse column, or enter the warehouse name as the fixed value when the export has none, as in Cin7 Core's Purchase Order Details. If purchase orders go to different warehouses, add the column to a copy of the export. Without a warehouse the goods are still expected, but Pier can't use them to date a full shipment of the sales orders that wait for them.
+
 Review proceeds captured → mapped → reconciled → shadow → frozen. Material stock/document changes invalidate the preview. On approval, items, parties, bins, openings and open documents save together. A refusal leaves the business records unchanged. Resubmit the same source identities/content to get a no-op; changed rows require explicit replacement and fresh review. The original command identity resumes interrupted publication.
 
 **Undo accepted batch** checks dependencies and restores prior native rows in one command while retaining source custody. Later movements, counts, native edits or dependent reservations/documents prevent unsafe undo. Reconcile those differences through the corresponding operational correction.

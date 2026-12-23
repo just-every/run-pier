@@ -171,8 +171,8 @@ export function incumbentSource(p: any) {
             if (!payload.currency?.trim() || usDollars.includes(payload.currency.trim())) delete payload.currency;
             else payload.currency = currencyCode(payload.currency, `Row ${row.row} of ${name}`);
             if (file.lineIdentity === 'document-ordinal' && !payload.key) payload.key = `${document}:line:${ordinal}`;
+            if (!payload.warehouse?.trim()) delete payload.warehouse;
             if (file.kind === 'orders') {
-              if (!payload.warehouse?.trim()) delete payload.warehouse;
               const price = agreedPrice(p.provider === 'cin7-core' ? row.values : {}, payload.quantity, payload.price);
               if (price === undefined) delete payload.price;
               else payload.price = price;

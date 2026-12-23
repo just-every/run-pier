@@ -322,6 +322,11 @@ export function applyImport(c: Context, b: Row) {
         result.customerId = group.partyId;
         reserve(c, result);
       } else {
+        if (group.warehouse) {
+          if (!c.s.locations.some((l) => l.kind === "bin" && l.warehouse === group.warehouse))
+            fail("WAREHOUSE", "Choose a receiving warehouse.");
+          result.destinationWarehouse = group.warehouse;
+        }
         result.supplierId = group.partyId;
         result.supplierSnapshot = structuredClone(party);
         for (const line of result.lines) {
@@ -357,6 +362,8 @@ export function applyImport(c: Context, b: Row) {
         });
       else {
         result = purchasing(c, "po.draft", {
+          // Only goods on their way to an order's own store give that order a date.
+          ...(group.warehouse ? { destinationWarehouse: group.warehouse } : {}),
           supplierId: group.partyId,
           promiseDate: group.promiseDate,
           reason: "Reviewed open commitment at migration cutoff",
