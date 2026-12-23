@@ -26,6 +26,7 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
     const response = await fetch(pier.origin + '/api/pier/commands', { method: 'POST', headers: { origin: pier.origin, cookie: `pier_channel=${key.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ commandId, type, payload }) });
     const value = await response.json(); assert.equal(value.ok, true, JSON.stringify(value)); return value.result;
   }
+  await shopReleases({ pier, b, key });
   const order = await shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity: '2', price: '14.00' }] });
   const evidence = { provider: 'stripe', reference: 'pi_shop_transport', amount: '28.00', currency: 'USD', paidAt: new Date().toISOString(), orderReference: 'shop-123' };
   await pier.command('order.channelPayment', { orderId: order.id, payment: evidence }, { error: 'CHANNEL_PAYMENT' });
@@ -59,6 +60,23 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   await pier.db.prepare("DELETE FROM pier_channel_secrets WHERE channel_id='books:pantry'").run();
   state = await pier.state(); assert.equal(state.bookConnections[0].credentialPresent, false); assert.match(state.bookConnections[0].problem, /Restored backups/);
 });
+
+/** A sale called off before it leaves frees its stock at once, by the shop's own key and for its own orders alone. */
+async function shopReleases({ pier, b, key }) {
+  const ask = async (type, payload, commandId = crypto.randomUUID()) => (await pier.request('/api/pier/commands', { method: 'POST', as: `pier_channel=${key.key}`, body: { commandId, type, payload } })).json();
+  const sale = quantity => ask('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity, price: '14.00' }] });
+  const free = async () => (await pier.state()).companyStocks.find(row => row.itemId === b.item.id).available;
+  const { result: order } = await sale('3'), off = { orderId: order.id, reason: 'The buyer cancelled' }; assert.equal(await free(), '7');
+  const [first, again] = [await ask('order.cancel', off, 'shop-cancel-1'), await ask('order.cancel', off, 'shop-cancel-1')];
+  assert.deepEqual([first.result.lines[0].cancelled, first.result.lines[0].reserved, again.replayed, again.version], ['3', '0', true, first.version]); assert.equal(await free(), '10');
+  assert.equal((await ask('order.cancel', off)).error.code, 'NOTHING_TO_CANCEL');
+  // Entered in Pier for the same customer, for someone else, or already on its way: not the shop's to call off.
+  const manual = await pier.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '1' }] });
+  const other = await pier.command('order.create', { customerId: (await pier.command('party.save', { name: 'Neighbour', kind: 'customer' })).id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '1' }] });
+  for (const { id } of [manual, other, { id: 'unknown' }]) assert.equal((await ask('order.cancel', { ...off, orderId: id })).error.code, 'STALL_KEY');
+  assert.equal(await free(), '8');
+  for (const { id } of [manual, other]) await pier.command('order.cancel', { orderId: id, reason: 'Entered to try the shop key' });
+}
 
 async function record(pantry, connection, path, body) {
   const response = await fetch(`${pantry.origin}/api/pantry/integration/v1/${path}`, { method: 'POST', headers: { authorization: `Bearer ${connection.integrationToken}`, origin: pantry.origin, 'content-type': 'application/json', 'idempotency-key': `${path}-${body.name ?? body.number}` }, body: JSON.stringify(body) });

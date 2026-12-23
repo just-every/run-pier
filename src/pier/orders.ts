@@ -21,6 +21,7 @@ import {
   min,
   available,
   move,
+  Problem,
   type Context,
   type Row,
 } from "./model";
@@ -81,6 +82,12 @@ export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   }
   decision.reserveWarehouses=split?decision.eligible:o.warehouse?[o.warehouse]:[];
   decision.selectedWarehouse=o.warehouse;decision.split=split;
+}
+/** A connected shop releases only an order it entered itself, and only while nothing on it has left. */
+function shopMayCancel(c: Context, o: Row) {
+  if (o.routing?.source !== `channel:${c.backgroundPolicy!.id}`) throw new Problem('STALL_KEY', 'This order was not entered by this shop. Cancel it in Pier.', null, 403);
+  if (o.lines.some((l: any) => decimal(l.dispatched) > 0n)) fail('ALREADY_SENT', `Goods on ${o.reference} have already left. Nothing was cancelled. A person in Pier cancels what is still waiting and records what comes back.`);
+  if (o.cancelReason) fail('NOTHING_TO_CANCEL', `${o.reference} is already cancelled and holds no stock. Nothing was changed.`);
 }
 export function reserve(c: Context, o: Row) {
   if (isCreditHeld(o)) { o.version++; return o; }
@@ -356,6 +363,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
   if (type === "order.cancel") {
     const o = get(c.s, "orders", p.orderId);
     if(o.fulfilment==='dropship')fail('DROPSHIP','Cancel through the linked dropship with supplier confirmation.');
+    if (c.backgroundPolicy?.collection === 'channels') shopMayCancel(c, o);
     o.cancelReason = text(p.reason);
     o.cancelledAt ??= c.now;
     for (const l of o.lines)
