@@ -80,6 +80,9 @@ export function purchasing(c: Context, type: string, p: any): Row | undefined {
   if (type === "po.draft" || type === "po.revise") {
     if (get(c.s, "parties", p.supplierId).kind !== "supplier")
       fail("SUPPLIER", "Choose a supplier.");
+    for (const named of [p.currency, ...(Array.isArray(p.lines) ? p.lines.map((line: any) => line?.currency) : [])])
+      if (named !== undefined && named !== "USD")
+        fail("CURRENCY", "New purchase orders are priced in USD. Enter each unit price in USD at the rate you agreed, and leave the currency out; the receipt takes the supplier's own currency and the rate.");
     const d = {
       supplierId: p.supplierId,
       supplierSnapshot: structuredClone(get(c.s, "parties", p.supplierId)),

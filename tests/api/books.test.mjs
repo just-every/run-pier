@@ -237,6 +237,7 @@ test('an adjusted connected forecast follows its exact approved send through lan
   } };
   const pier = await installation(edge); t.after(() => pier.close()); const b = await basics(pier);
   await pier.command('business.save', { name: 'Harbor Wholesale', address: '40 Pier Road, Portland OR 97210' });
+  await pier.command('po.draft', { supplierId: b.supplier.id, promiseDate: '2026-09-26', reason: 'Priced in yuan', currency: 'CNY', lines: [{ itemId: b.item.id, quantity: '30', price: '14' }] }, { error: 'CURRENCY' });
   let opening = await pier.command('po.draft', { supplierId: b.supplier.id, destinationWarehouse: 'North', promiseDate: '2026-09-26', reason: 'Retained supplier history', lines: [{ itemId: b.item.id, quantity: '30', price: '2' }] });
   await pier.command('po.approve', { poId: opening.id, version: opening.version }); opening = await pier.command('po.commit', { poId: opening.id, version: opening.version });
   await pier.command('receipt.create', { poId: opening.id, supplierReference: 'synthetic-pier-closure-4', lines: [{ poLineId: opening.lines[0].id, locationId: b.source.id, quantity: '30', cost: '2' }] }, { headers: { 'x-pier-test-now': '2026-09-27T00:00:00.000Z' } });
