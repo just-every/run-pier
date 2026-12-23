@@ -51,6 +51,15 @@ export async function agentDay(t) {
   assert.equal((await stockOf(call, b.item.id)).onHand, '5');
   assert.equal(done(await call('pier.orders.read')).count, 0);
   assert.equal(done(await call('pier.orders.read', { show: 'sent' })).sent[0].trackingNumber, 'TRACK-1');
+  // A new product is entered once, and a correction keeps what the agent did not name.
+  const scarf = { sku: 'SCARF', name: 'Scraf', unit: 'each', barcode: '20002' }, { item: added } = done(await call('pier.catalog.update', scarf, { key: 'scarf-1' }));
+  assert.equal(done(await call('pier.catalog.update', scarf, { key: 'scarf-1' })).item.id, added.id);
+  const repeated = await call('pier.catalog.update', { ...scarf, sku: 'scarf' });
+  assert.deepEqual([repeated.code, repeated.details.id], ['already_entered', added.id]);
+  const { item: named } = done(await call('pier.catalog.update', { sku: 'SCARF', name: 'Scarf', unit: 'each', itemId: added.id, version: added.version }));
+  assert.deepEqual([named.id, named.name, named.barcode, named.packSize], [added.id, 'Scarf', '20002', '1']);
+  assert.equal((await call('pier.catalog.update', { ...scarf, itemId: added.id, version: added.version })).code, 'stale');
+  assert.deepEqual([(await stockOf(call, added.id)).onHand, (await h.state()).items.filter(item => item.sku === 'SCARF').length], ['0', 1]);
   // A refusal carries Pier's own reason.
   const refused = await call('pier.dispatch.post', { ...parcel, trackingNumber: 'TRACK-2' });
   assert.ok(refused.code && refused.reason, JSON.stringify(refused));

@@ -1135,7 +1135,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 | Tool | Does | Core clauses | Risk class | Today |
 | --- | --- | --- | --- | --- |
-| `pier.catalog.update` | Items, variants, units, barcodes, kits, custom fields and locations | PIER-001, CAT-001, CAT-002, KIT-001 | standard | none |
+| `pier.catalog.update` | Items, variants, units, barcodes, kits, custom fields and locations | PIER-001, CAT-001, CAT-002, KIT-001 | standard | `item.save` |
 | `pier.parties.read` | Find a customer or supplier | PIER-002 | standard | `GET /api/pier/state` |
 | `pier.parties.update` | Customers, suppliers, terms, representatives and split policy | PIER-002, SALES-002 | standard | `party.save` |
 | `pier.stock.read` | Stock positions, traces, availability-to-promise and reports | STOCK-001, TRACE-001, SALES-003, REPORT-001, REPORT-002, REPORT-003 | standard | `GET /api/pier/state` |

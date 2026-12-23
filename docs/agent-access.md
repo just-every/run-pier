@@ -15,6 +15,7 @@ Pause, approvals, the audit of every call and revoking an agent.
 | `pier.orders.reserve` | Set stock aside for an order that was still short | standard |
 | `pier.orders.cancel` | Cancel what has not left and free its stock. Moves no money | standard |
 | `pier.returns.manage` | Record goods that came back: sellable ones return to the shelf, damaged ones stay apart. Moves no money | standard |
+| `pier.catalog.update` | Add an item or correct one. It starts without stock | standard |
 | `pier.parties.read`, `pier.parties.update` | Find, add or correct a customer or supplier | standard |
 | `pier.purchasing.read` | Draft purchase orders, and committed ones still expecting goods | standard |
 | `pier.receiving.post` | Record a delivery, short ones included | standard |
@@ -56,8 +57,15 @@ an agent of the Business had waiting: once agents are resumed, it asks again.
 
 An agent prepares purchase orders; a person approves and commits them in
 Purchasing. Invoices, credits, writing off damaged returns, transfers,
-items, bins, roles, settings and messages to suppliers and customers stay in
-Pier's screens.
+archiving an item, bins, roles, settings and messages to suppliers and customers
+stay in Pier's screens.
+
+## A new item
+
+`pier.catalog.update` adds an item by its SKU, name and the unit it is counted
+in. With `itemId` and the `version` from `pier.stock.read` it corrects one, and
+a field the agent leaves out keeps what it says. A new item has no stock: it
+arrives with a delivery, or a count finds it, which the policy may hold.
 
 ## The books
 
@@ -97,10 +105,10 @@ The bin stays held while the write-off waits for a person.
 ## When an answer is lost
 
 An agent repeats the call with the same `idempotency_key` and gets the first
-answer. With a new key, Pier refuses what is already entered and names it: the
-same goods for the same customer within two days, a customer PO that customer
-already has an order for, a tracking number already on the order, the same
-returned goods from the same parcel within two days, a delivery note already on
+answer. With a new key, Pier refuses what is already entered and names it: a SKU
+that is already an item, the same goods for the same customer within two days, a
+customer PO that customer already has an order for, a tracking number already on
+the order, the same returned goods from the same parcel within two days, a delivery note already on
 the purchase order, a second draft purchase for the same goods, or a first count
 recorded again. `again` true enters a separate one that happens to be the same.
 

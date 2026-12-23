@@ -13,6 +13,10 @@ export function refuseRepeat(c: Context, type: string, p: Record<string, any>) {
   if (!c.actor.agent || c.actor.agent.again) return
   const { s } = c, refuse = (code: string, first: Row, said: string): never =>
     fail(code, `${said} Nothing was entered. Repeat with again true only when this is a separate one.`, { id: first.id, createdAt: first.createdAt })
+  if (type === 'item.save' && !p.id) {
+    const first = s.items.find(item => plain(item.sku) === plain(p.sku))
+    if (first) fail('ALREADY_ENTERED', `${first.sku} is already an item, ${first.name}. Nothing was entered. To correct it, repeat with its itemId and version.`, { id: first.id, version: first.version, createdAt: first.createdAt })
+  }
   if (type === 'order.create') {
     const first = s.orders.findLast(order => order.customerId === p.customerId && order.documentType !== 'quote' && !order.cancelReason && recent(c, order) && goods(order.lines) === goods(p.lines))
     if (first) refuse('ALREADY_ENTERED', first, `${first.reference} already has the same goods for this customer.`)
