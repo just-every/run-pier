@@ -10,7 +10,8 @@ export function openingInvoice(c: Context, p: any): Row {
   if (customer.kind !== 'customer') fail('CUSTOMER', 'Choose a customer.');
   const reference = text(p.number, 'Invoice number the customer has'), system = text(p.system, 'System that issued it');
   if (reference.length > 60) fail('INVOICE_NUMBER', 'Use the invoice number as it was issued, at most 60 characters.');
-  if (records(c.s, 'invoices').some(r => r.reference.toLowerCase() === reference.toLowerCase())) fail('INVOICE_NUMBER', `${reference} is already in Pier.`);
+  // A mistaken entry is voided and brought again under the number the customer has.
+  if (records(c.s, 'invoices').some(r => r.reference.toLowerCase() === reference.toLowerCase() && !(r.policy === 'opening' && r.status === 'voided'))) fail('INVOICE_NUMBER', `${reference} is already in Pier.`);
   const date = isoDay(p.invoiceDate, 'Invoice date'), dueDate = isoDay(p.dueDate, 'Due date');
   if (date > c.now.slice(0, 10)) fail('INVOICE_DATE', 'An invoice from an earlier system was issued today or before.');
   if (dueDate < date) fail('INVOICE_DATE', 'The due date is on or after the invoice date.');

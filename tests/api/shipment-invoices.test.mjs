@@ -101,6 +101,9 @@ async function verifyOpeningInvoice(h, customerId, warehouse) {
   await bring({}, { as: warehouse, error: 'SCOPE' });
   await bring({ invoiceDate: '2026-11-07', dueDate: '2026-12-07' }, { error: 'INVOICE_DATE' });
   await bring({ openAmount: '0.00' }, { error: 'INVOICE_AMOUNT' });
+  const typo = await bring({ openAmount: '3520.00' });
+  await bring({}, { error: 'INVOICE_NUMBER' });
+  await h.command('invoice.void', { invoiceId: typo.id, version: typo.version, reason: 'Wrong amount typed' });
   const old = await bring();
   await bring({}, { error: 'INVOICE_NUMBER' });
   const row = async () => (await h.state()).invoices.find(i => i.id === old.id);
@@ -121,7 +124,11 @@ async function verifyPlainLists(h, warehouse) {
   assert.equal((await list('constructor'))[0], 404);
   const state = await h.state(), order = state.orders[0], customer = state.parties.find(p => p.id === order.customerId);
   const invoices = (await list('invoices'))[1].split('\r\n');
-  assert.equal(invoices.find(line => line.startsWith('"INV-03029"')), `"INV-03029","${customer.name}","","","2026-09-20","2026-10-20","USD","352.00","","0.00","352.00","0.00","issued"`);
+  // The mistaken entry and the one that replaced it share the number and, on this clock, the second they were written.
+  assert.deepEqual(invoices.filter(line => line.startsWith('"INV-03029"')).sort(), [
+    `"INV-03029","${customer.name}","","","2026-09-20","2026-10-20","USD","352.00","","0.00","352.00","0.00","issued"`,
+    `"INV-03029","${customer.name}","","","2026-09-20","2026-10-20","USD","3520.00","","0.00","0.00","0.00","void"`,
+  ]);
   const short = state.invoices.find(i => i.balance === '1.600000000000');
   assert.match(invoices.find(line => line.startsWith(`"${short.reference}","${customer.name}","${order.reference}","NG-2198",`)), /"20\.00","1\.60","issued"$/);
   assert.match((await list('open-sales-orders'))[1], /,"NG-2198",.*"30 Dock Road, CA, 94107, US",.*"1\.75"/);

@@ -16,7 +16,7 @@ The straight bill of lading uses the VICS form structure with owner-entered ship
 
 ## Bring unpaid invoices from your old system
 
-Under **Customer invoices and credits**, use **Bring an unpaid invoice from your old system** for each invoice a customer still owes when you move (`invoice.opening`). Give its own number, date and due date, and what is still open in USD. The customer's balance, overdue days and credit limit count it from then on, and payments are recorded against it like any other. It moves no stock and adds no sale, because the sale is in the old books. New invoices continue after the highest number, so `INV-03029` is followed by `INV-03030`: bring the old ones first. **Void unpaid invoice** corrects a mistake; the number stays used.
+Under **Customer invoices and credits**, use **Bring an unpaid invoice from your old system** for each invoice a customer still owes when you move (`invoice.opening`). Give its own number, date and due date, and what is still open in USD. The customer's balance, overdue days and credit limit count it from then on, and payments are recorded against it like any other. It moves no stock and adds no sale, because the sale is in the old books. New invoices continue after the highest number, so `INV-03029` is followed by `INV-03030`: bring the old ones first. **Void unpaid invoice** corrects a mistake: the voided entry stays readable, and you bring the invoice again under the same number.
 
 ## Record a bank transfer, check or cash
 
