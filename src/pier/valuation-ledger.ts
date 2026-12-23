@@ -9,8 +9,10 @@ const sumValue = (layers: Layer[]) => layers.reduce((n, layer) => n + (layer.val
 const receiptValue = (line: any): bigint | null => line.currency === 'USD'
   ? toCents(line.landedTotal ? amount(line.landedTotal) : extended(line.quantity, line.cost))
   : null;
-// A non-USD opening is valued only through the USD rate its batch records.
+// A non-USD opening is valued only through the USD rate its batch records, and
+// an opening whose source had no cost stays unvalued.
 function openingValue(q: bigint, opening: any, batch: any): bigint | null {
+  if (opening.cost === null) return null;
   const rate = usdRate(batch, opening.currency);
   return rate === null ? null : toCents(q * decimal(opening.cost) * rate / SCALE);
 }

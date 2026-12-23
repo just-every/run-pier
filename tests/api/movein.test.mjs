@@ -63,6 +63,19 @@ async function checkCin7Reports(h, input) {
   assert.ok((await h.command('import.stage', discounted)).errors.some(e => e.code === 'PRICE' && e.location.row === 2));
 }
 
+/** Old stock whose cost the source never recorded comes across counted and named as unvalued, never at zero. */
+async function checkUnknownCost(h, input) {
+  const partial = structuredClone(input), file = kind => partial.files.find(f => f.kind === kind);
+  file('positions').csv = file('positions').csv.replace('OIL,East,A1,2.5,kg,4', 'OIL,East,A1,2.5,kg,');
+  const overstated = await h.command('import.stage', partial);
+  assert.ok(overstated.errors.some(e => e.code === 'CONTROL_MISMATCH' && /2\.5 units have no cost/.test(e.message)));
+  file('controls').csv = file('controls').csv.replace('kg,2.5,10', 'kg,2.5,0');
+  const batch = await h.command('import.stage', partial);
+  assert.deepEqual(batch.errors, []);
+  assert.deepEqual(batch.moveIn.controls.map(c => c.unvaluedQuantity), [undefined, undefined, '2.5']);
+  assert.deepEqual(batch.reconciliation.costEvidence.map(c => c.cost), ['1.5', '1.5', null]);
+}
+
 async function checkGuidedMoveIn(h, provider) {
   const input = await fixture(provider);
   if (provider === 'inflow') {
@@ -97,7 +110,7 @@ async function checkGuidedMoveIn(h, provider) {
     assert.equal(Buffer.from(retained.source.artifacts.find(a => a.name === purchase.name).original.base64, 'base64').toString('utf8'), completed.csv);
     assert.deepEqual((await h.state()).positions, []);
   }
-  if (provider === 'cin7-core') { await checkForeignPurchases(h, input); await checkCin7Reports(h, input); }
+  if (provider === 'cin7-core') { await checkForeignPurchases(h, input); await checkCin7Reports(h, input); await checkUnknownCost(h, input); }
   const bad = structuredClone(input);
   bad.files.find(f => f.kind === 'controls').csv = bad.files.find(f => f.kind === 'controls').csv.replace('15.75', '15.76');
   let batch = await h.command('import.stage', bad);

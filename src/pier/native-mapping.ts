@@ -199,7 +199,8 @@ export function applyImport(c: Context, b: Row) {
           itemId,
           locationId,
           quantity: p.quantity,
-          cost: format(decimal(p.cost)),
+          // A blank cost is unknown, never zero: the stock counts and stays unvalued.
+          cost: p.cost === "" ? null : format(decimal(p.cost)),
           ...(p.currency ? { currency: p.currency } : {}),
         });
       } else {
