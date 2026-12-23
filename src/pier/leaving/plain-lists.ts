@@ -16,7 +16,14 @@ const plain = (value: string | null | undefined) => {
 };
 const quantity = (value: string) => format(decimal(value));
 const day = (value: string | null | undefined) => value?.slice(0, 10) ?? '';
-const place = (value: any): string => typeof value === 'string' ? value : value ? Object.values(value).filter(v => v && typeof v !== 'object').join(', ') : '';
+// The way a label reads: name and street first, country last. Anything else the record holds stays with the street.
+const placeEnd = ['city', 'state', 'postalCode', 'country'];
+const placeStart = ['name', 'company', 'address1', 'line1', 'address2', 'line2'];
+const place = (value: any): string => {
+  if (typeof value === 'string' || !value) return value || '';
+  const others = Object.keys(value).filter(key => !placeStart.includes(key) && !placeEnd.includes(key)).sort();
+  return [...placeStart, ...others, ...placeEnd].map(key => value[key]).filter(v => v && typeof v !== 'object').join(', ');
+};
 
 function plainLists(s: State, at: string): Lists {
   const items = new Map(s.items.map(i => [i.id, i])), parties = new Map(s.parties.map(p => [p.id, p]));
