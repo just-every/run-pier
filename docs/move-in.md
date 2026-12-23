@@ -94,6 +94,25 @@ In Zoho Inventory, open **Items → Items → menu → Export Items** and downlo
 
 In Pier, open **Imports → Move from your inventory system → Zoho Inventory** and upload the Items CSV. Use a stable source namespace for your Zoho organization. Preview the mapped items, review and freeze the batch, then commit. Pier uses the Zoho Item ID for replay and sets one base unit per pack. The field coverage shows how Pier uses each column and why it keeps unmapped columns such as **Created Time** and **Purchase Price** in the downloadable original. Resolve missing SKUs or units in Zoho and export again, or retain the affected rows with a reason. Use the same row-retention controls for duplicates, services and inactive items. The Items CSV brings in catalogue definitions only. Stock balances, costs, lots, serials, orders and history need a separate cutover. The catalogue batch requires no stock check file.
 
+## Split a large move
+
+One batch holds its files, their mapped rows and the preview in a single record of at most 2,000,000 bytes. A few hundred products with their lots can exceed that, and Pier then answers `IMPORT_SIZE` and posts nothing. Split the move by product:
+
+1. Make one part for each group of products. Each part contains the product rows, all stock rows of those products and a stock check for exactly those rows.
+2. Make a last part with customers, suppliers, open sales orders and open purchase orders. Add the product rows named on those orders, and a stock check with one bin and unit at zero.
+3. Use the same source namespace for every part, and preview, review and commit one part before you preview the next. A part previewed earlier answers `STALE_IMPORT` once another part has posted stock.
+4. After the last part, compare total quantity and value in Pier with the old system.
+
+## Before the first invoice
+
+A move brings no tax rules or invoicing policy. To invoice each parcel as it leaves, an owner:
+
+1. Enters a tax table for each state you ship to under **Settings → Owner tax estimate table**, with a zero rate where your wholesale sales are not taxed. Without a table for the destination, no invoice is drafted.
+2. Saves an invoicing policy that invoices each shipment for every customer who pays after delivery.
+3. Adds the bank or postal details customers pay to as **Remit to** on the invoice template, unless invoice payments are connected.
+
+Unpaid invoices from the old system do not move. Collect them there. Pier does not count them against a credit limit or in overdue balances.
+
 ## Reproducible local evidence
 
 `tests/fixtures/movein/{cin7-core,inflow,fishbowl}/` contains synthetic source CSVs, independent controls and an explicit `mapping.json` for each format. The fixtures include SKU variants, two warehouses, fractional units, leading-zero barcodes, customers, suppliers and grouped open POs. The three signed-in API integration tests in `tests/api/movein.test.mjs` cover source custody/coverage, missing columns, duplicate/orphan rows, control-value refusal, review/apply, replay and safe undo. The Cin7 case also interrupts SQL publication and proves no partial business rows exist before resumption.
