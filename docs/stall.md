@@ -4,7 +4,7 @@ You need a running Stall shop and owner access to both Stall and Pier. No Stall 
 
 ## Let Pier read the shop
 
-In **Stall → Settings → Agent access**, enter a long life, such as 365, under **Personal credential lifetime in days** and choose **Create agent credential**. Copy that credential into Pier's **Access token**. Copy Stall's address from its browser tab into **Store API address**, for example `http://localhost:8791`. Name the connection, select the Pier warehouse and set its stock buffer to zero, then choose **Connect store**.
+In **Stall → Settings → Agent access**, enter a long life, such as 365, under **Personal credential lifetime in days** and choose **Create agent credential**. Copy that credential into Pier's **Access token**. Copy Stall's address from its browser tab into **Store API address**, for example `http://localhost:8791`. Name the connection, select the Pier warehouse and, if you want to hold some stock back from the shop, a **Stock buffer (base units)**, then choose **Connect store**.
 
 Stall's agent credential lasts seven days unless you enter another number of days before creating it. When it runs out, Pier says so on the shop's connection and to your agent. Stall keeps reserving stock in Pier for each paid order, but Pier stops linking those orders to the shop's own records and checking the stock the shop shows. Create a new credential in Stall and use **Pier → Channels → Connection setup → Manage → Replace credentials**; Pier then reads what it missed.
 
@@ -36,6 +36,6 @@ Stall itself does not use these commands yet. It keeps its own checkout hold and
 
 Stall takes payments through the owner's Stripe account. In **Stall → Settings → Provider connections → Connect Stripe**, enter your test key first. The form explains its online webhook setup. Publish a Stall product whose SKU exactly matches a Pier item, then check its available quantity and complete a Stripe test payment.
 
-A paid checkout reserves in Pier. The connector links the existing reservation; it does not reserve again. Find the order at **Pier → Channels → Orders**, open it and inspect its reservations. For a local Stall that cannot receive Stripe webhooks, open the order in Stall and choose **Reconcile** after the payment.
+A paid checkout reserves in Pier. The connector links the existing reservation; it does not reserve again. Find the order at **Pier → Channels → Channel orders**, open it and inspect its reservations. For a local Stall that cannot receive Stripe webhooks, open the order in Stall and choose **Reconcile** after the payment.
 
-Stall currently reads one company-wide pool, so this integration requires a single Pier warehouse and a zero channel buffer. A stock read-back that differs from Pier's published quantity remains a visible error. Payment, shipping approval and native sign-in requirements still apply. See [Sales channels](channels.md) for shared behavior and remaining integration limits.
+Stall reads the warehouses this connection may sell from, net of reservations, holds and its stock buffer. Without a routing rule, that is the warehouse you chose. A stock read-back that differs from Pier's published quantity remains a visible error. Payment, shipping approval and native sign-in requirements still apply. See [Sales channels](channels.md) for shared behavior and remaining integration limits.

@@ -31,8 +31,8 @@ Pier exchanges the refresh token with Login with Amazon for short-lived access a
 
 ## Check the connection
 
-Choose **Connect store**, then **Sync now**. Pier reads existing seller-SKU listings. Exact SKU matching links an existing Pier item; an unknown listing waits in **Listings** for an owner match. Pier does not create or relist an Amazon listing. FBA-only availability cannot be published here.
+Choose **Connect store**, then **Sync now**. Pier reads existing seller-SKU listings. Exact SKU matching links an existing Pier item; an unknown listing waits in **Unmatched listings** for an owner match. Pier does not create or relist an Amazon listing. FBA-only availability cannot be published here.
 
-Inspect a merchant-fulfilled open order under **Channels → Orders** and its native Pier reservations. Check the published quantity on Amazon. An Amazon stock response marked accepted means Amazon accepted the submission for processing; it does not prove processing has finished. Keep provider processing and read-back checks separate.
+Inspect a merchant-fulfilled open order under **Channels → Channel orders** and its native Pier reservations. Check the published quantity on Amazon. An Amazon stock response marked accepted means Amazon accepted the submission for processing; it does not prove processing has finished. Keep provider processing and read-back checks separate.
 
 The adapter uses real SP-API calls, exercised locally with synthetic network fixtures. Amazon developer approval, live account authorization, buyer-data access and actual listing/order acceptance still need your account. FBA transfers/reconciliation, refunds, fulfilment write-back, historical backfill and settlement accounting remain pending. See [Sales channels](channels.md).

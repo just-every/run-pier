@@ -20,7 +20,7 @@ Use HTTPS. In **WordPress → Settings → Permalinks**, choose any structure ex
 
 The optional webhook secret is a password you choose and enter identically in Pier and WooCommerce so Pier can verify the sender.
 
-Use the shop address rather than a WordPress admin URL. Pier calls its `wp-json/wc/v3` REST API. HTTP is allowed only for localhost development. Choose **Connect store**, then **Sync now**. Review unmatched SKUs under **Listings** before their orders reserve stock.
+Use the shop address rather than a WordPress admin URL. Pier calls its `wp-json/wc/v3` REST API. HTTP is allowed only for localhost development. Choose **Connect store**, then **Sync now**. Match unknown SKUs under **Unmatched listings** before their orders reserve stock.
 
 ## Receive faster order updates
 
@@ -30,7 +30,7 @@ The webhook notifies Pier to read current orders through the authenticated API. 
 
 ## Check and maintain
 
-Check an actual processing order in **Channels → Orders**, then inspect its native Pier reservations and backorders. Compare an existing simple product or variation's managed stock quantity in WooCommerce with the quantity Pier published. Pier updates managed stock on those existing listings; it creates no products.
+Check an actual processing order in **Channels → Channel orders**, then inspect its native Pier reservations and backorders. Compare an existing simple product or variation's managed stock quantity in WooCommerce with the quantity Pier published. Pier updates managed stock on those existing listings; it creates no products.
 
 If the API key is revoked or its user loses access, the connection shows an error. Create a new read/write key and use **Channels → Connection setup → Manage → Replace credentials**. Re-enter the webhook secret too if you are keeping webhooks; replacement replaces the entire credential set.
 

@@ -41,6 +41,6 @@ The location selector reads actual active locations with the selected app author
 
 ## Check the connection
 
-Choose **Connect store**, then **Sync now**. Review **Listings** and match every unknown SKU before its orders can reserve stock. In Shopify, inspect the selected location's available quantity and compare it with Pier after reservations, holds and the buffer. Check a real open order in **Channels → Orders** and open its Pier order to inspect reservations and backorders.
+Choose **Connect store**, then **Sync now**. Match every unknown SKU under **Unmatched listings** before its orders can reserve stock. In Shopify, inspect the selected location's available quantity and compare it with Pier after reservations, holds and the buffer. Check a real open order in **Channels → Channel orders** and open its Pier order to inspect reservations and backorders.
 
 The adapter uses Shopify Admin GraphQL. Local synthetic provider fixtures exercise the protocol; a live owner store, permissions and actual stock/order checks are still required. Only USD orders import today. Full refund/cancellation synchronization, shipment write-back, historical backfill and channel accounting remain pending. See [Sales channels](channels.md).

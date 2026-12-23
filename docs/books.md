@@ -17,7 +17,7 @@ Pier posts stock to an inventory account and the cost of what ships to a cost of
 ## Create Pier's credential in Pantry
 
 1. In Pantry, open **People & settings** and scroll to **Integration credentials**.
-2. Name it **Pier** and tick Contacts, Invoices, Bills, Journals, Documents, Payments readback, Record external payments, Reports and Post approved sibling records.
+2. Name it **Pier** and tick Contacts, Invoices, Bills, Journals, Documents, Payments readback, Record external payments, Vendor credits read and write, Reports and Post approved sibling records.
 3. Choose **Create integration credential** and copy the value. Pantry shows it once; it starts with `pantry_integration_`.
 
 The credential cannot sign in, manage people or move money. It keeps working until you revoke it in the same place in Pantry.

@@ -14,7 +14,7 @@ Enter the ship-to state and any freight or handling charges when taking a manual
 
 ## Dispatch in parts
 
-Open the order with **Open order**. **Reserved sources for physical picking** lists the bins to pick from. In **Pick and dispatch reserved lines**, enter a shipment reference and only the quantities you physically picked, then **Confirm partial dispatch**. Dispatch uses this order's own reservations; the rest stays reserved for the order.
+Open the order by choosing its number in the list. **Reserved sources for physical picking** lists the bins to pick from. In **Pick and dispatch reserved lines**, enter a shipment reference and only the quantities you physically picked, then **Confirm partial dispatch**. Dispatch uses this order's own reservations; the rest stays reserved for the order.
 
 To stop the rest of an order, **Cancel remaining demand** releases only its unshipped reservations. What was already dispatched stays on record.
 
@@ -26,7 +26,7 @@ To see where any of these numbers came from, see [Activity and proposals](activi
 
 ## Review quotes and customer files
 
-Choose **Quote** when entering a new sales order. Case quantities convert exactly to the SKU’s fixed base-unit pack size. Blank prices use the customer’s current quantity tier. A quote retains its price-list version, USD discount and tax estimate. The owner sets a state estimate table first; a missing table or unresolved exemption stops approval instead of inventing tax. Certificate references and expiry are retained, without claiming that Pier validated a certificate or contacted a tax provider.
+In **New sales order**, set **Document type** to **Versioned quote**. Case quantities convert exactly to the SKU’s fixed base-unit pack size. Blank prices use the customer’s current quantity tier. A quote retains its price-list version, USD discount and tax estimate. The owner sets a state estimate table first; a missing table or unresolved exemption stops approval instead of inventing tax. Certificate references and expiry are retained, without claiming that Pier validated a certificate or contacted a tax provider.
 
 Under **Settings**, **Owner tax estimate table** retains a state rate and optional detailed rules. Assign each item an explicit product tax code, then enter each code and its percentage in the state's product rates. A zero percentage must be explicit. Detailed rules independently specify whether freight and handling are taxable; the invoice's charge checkbox cannot override those rules. Detailed rules remain required once configured. Apply mixed-rate discounts to the product prices before review; an ambiguous taxable invoice discount enters review. The legacy state-only table remains an estimate until the owner configures detailed rules.
 

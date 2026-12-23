@@ -113,7 +113,7 @@ A move brings no tax rules or invoicing policy. To invoice each parcel as it lea
 
 1. Enters a tax table for each state you ship to under **Settings → Owner tax estimate table**, with a zero rate where your wholesale sales are not taxed. Without a table for the destination, no invoice is drafted.
 2. Saves an invoicing policy that invoices each shipment for every customer who pays after delivery.
-3. Adds the bank or postal details customers pay to as **Remit to** on the invoice template, unless invoice payments are connected.
+3. Adds the bank or postal details customers pay to as **Business document remit-to** on the invoice template, under **Sales orders → Business documents and templates → Edit this document and email template**, unless invoice payments are connected.
 
 Bring each invoice a customer still owes as described in [Bring unpaid invoices from your old system](business-documents.md#bring-unpaid-invoices-from-your-old-system), so balances, overdue amounts and credit limits count it.
 

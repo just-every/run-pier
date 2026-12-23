@@ -16,7 +16,7 @@ The company's agent can record returns too, as [Agent access](agent-access.md#ca
 
 ## Pantry connection and credit
 
-An owner connects Pantry in **Books**, mapping inventory asset, cost of goods and sales income accounts. To write off damaged stock, also map **Damaged stock expense account**. Until that mapping exists, keep the stock quarantined.
+An owner connects Pantry in **Books**, mapping inventory asset, cost of goods and sales income accounts. To write off damaged stock, also choose an expense account under **Damaged stock (optional)**. Until that mapping exists, keep the stock quarantined.
 
 If you run Pier without connected books, the owner approves each write-off with **Approve this write-off**. The units leave stock and the return keeps their cost, the reason and who approved. Credit the customer yourself, with a credit note on the invoice in Pier or in the program that holds your invoices.
 

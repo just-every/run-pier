@@ -95,7 +95,7 @@ Pier's screens.
 
 `pier.returns.manage` names the order, the item, the quantity, its condition and
 the bin. Sellable goods go back on the shelf; damaged ones stay in quarantine
-until a person decides on the **Returns** screen. When the agent acts for an
+until a person decides under **Floor → Returns**. When the agent acts for an
 operator who may not inspect returns, sellable goods wait in quarantine too.
 When the item left in more than one parcel, Pier names the parcels and the agent
 repeats the call with the right tracking number.

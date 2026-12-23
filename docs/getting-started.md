@@ -35,16 +35,16 @@ The stock list then shows each item by bin with **On hand** (sellable), **Reserv
 
 ## Invite your team
 
-Open **Activity** and use **Invite an operator** with their name and email. A new person starts as `viewer`; give them a role with **Set an invited operator’s role**:
+Open **Activity** and use **Invite an operator** with their name and email. A new person starts as **Viewer**; give them a role with **Set an invited operator’s role**:
 
-- **owner**: everything, including migration decisions.
-- **buyer**: approves exact purchase orders.
-- **operator**: sales orders and reservation decisions.
-- **warehouse**: receipts, dispatches, transfers and counts.
-- **viewer**: reads everything, changes nothing.
-- **agent**: prepares evidence-backed proposals for a person to approve.
+- **Owner**: everything, including migration decisions.
+- **Purchasing**: approves exact purchase orders.
+- **Sales operations** or **Sales**: sales orders and reservation decisions. **Sales** can also be limited to customers you name.
+- **Warehouse**: receipts, dispatches, transfers and counts.
+- **Viewer** or **Finance**: sees physical stock, changes nothing.
+- **Agent**: prepares evidence-backed proposals for a person to approve.
 
-Locally, invitation mail is not sent; try roles with the dev personas instead.
+[Staff authority](permissions.md) lists what each role sees. If mail from Pier cannot reach the person, the form shows an **Invitation link** once: send it to them yourself. Locally, invitation mail is not sent; try roles with the dev personas instead.
 
 ## Next
 

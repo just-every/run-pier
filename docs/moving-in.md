@@ -17,7 +17,7 @@ A few rules matter most:
 
 ## Stage and review
 
-Open **Imports** and use **Capture native CSV files**:
+Open **Imports**, then open **Import Pier native CSV instead** and use the form **Capture native CSV files**:
 
 1. Fill in where the files came from:
    - **Source namespace** is a name you choose for the company or system the files come from, for example `old-warehouse`. Pier recognises a row it already has by this name and the row's `key`. Use the same name every time you import from that source. Under another name Pier cannot tell that it already has a row, so it refuses a corrected file as a duplicate instead of comparing it.
@@ -25,17 +25,17 @@ Open **Imports** and use **Capture native CSV files**:
    - **Mapping revision** says which way of arranging the columns you used. Start with `1` and raise it when you decide that a column means something else. A corrected quantity or name is not a new revision.
    - **Exported at (ISO timestamp)** is when you saved the export, for example `2026-10-13T08:00:00Z`. **Export filters / scope** says what you left out, or `All active records`. **Cutoff timezone** is where that day counts, for example `America/Chicago`.
 2. Choose the files under **Original CSV files** and set each one's **Native record type**.
-3. **Stage files without changing live stock.** Nothing in your stock changes yet. Pier checks every header, key, unit and reference, and lists any error by file and row. Fix errors in your original CSV and stage it again.
+3. Choose **Stage files without changing live stock**. Nothing in your stock changes yet. Pier checks every header, key, unit and reference, and lists any error by file and row. Fix errors in your original CSV and stage it again.
 
-Then review the batch in four steps with **Review the next migration stage**: mapped (identities and units checked), reconciled (totals and references checked), shadow (the proposed result checked) and frozen (the exact cutover version approved). The owner then chooses **Commit frozen version …**, which posts the opening stock and open documents once.
+The batch then appears on the same page. Review it in four steps with **Review the next migration stage**. Each time, choose the next **Review stage**, fill in **Review reason / evidence** and choose **Record review**. The stages go in this order: **Mapped** (identities and units checked), **Reconciled** (totals and references checked), **Shadow** (the proposed result checked) and **Frozen** (the exact cutover version approved). The owner then chooses **Commit frozen version …**, which posts the opening stock and open documents once.
 
 ## Keep the originals
 
-Every batch keeps the files you staged, byte for byte, with their digests; **Download retained original CSV** gives each one back. Each imported record links to the file and row it came from, and its movements say which import posted them.
+Every batch keeps the files you staged, byte for byte, with their digests. Open **Inspect mappings, originals and source rows** on the batch; **Download retained original CSV** gives each one back. Each imported record links to the file and row it came from, and its movements say which import posted them.
 
 ## Undo a batch
 
-Until anything uses the imported records, **Undo accepted batch** restores the state from before the commit. Once orders, dispatches or counts depend on it, correct with the normal linked operations instead.
+Until anything uses the imported records, **Undo accepted batch** restores the state from before the commit: enter an **Undo reason** and choose **Check dependencies and undo**. Once orders, dispatches or counts depend on it, correct with the normal linked operations instead.
 
 If you edited an imported item, bin, customer, supplier or order since, undo is refused and Pier names the record. General prices from a move from another system are the exception: undo takes them back even if you changed them since. The form names the changed ones, so you can note them before you undo.
 

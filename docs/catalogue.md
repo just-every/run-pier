@@ -1,6 +1,6 @@
 # Wholesale catalogue
 
-Open **Stock** to create or edit an item. Each variant has its own SKU and stock history; a shared **Variant family** groups related products. **Category** is optional text, visible under the product name in the stock list. Enter it on **Add item** or **Edit item**, type any part of it into Stock search, or choose the exact value in **Category filter**. Search also matches every reference, supplier terms code and barcode. The category travels as `items[].category` in **Imports → Export complete business records** and in the `metadata` cell in `items.csv` in **Export native cutover snapshot**.
+Open **Stock** to create or edit an item. Each variant has its own SKU and stock history; a shared **Variant family** groups related products. **Category** is optional text, visible under the product name in the stock list. Enter it on **Add item** or **Edit item**, type any part of it into Stock search, or choose the exact value in the **All categories** list. Search also matches every reference, supplier terms code and barcode. The category travels as `items[].category` in **Imports → Export complete business records** and in the `metadata` cell in `items.csv` in **Export native cutover snapshot**.
 
 HTTPS images, weight in pounds and dimensions in inches or centimeters are also optional. Supplier and customer references point to existing counterparties. Use the family and active/archived filters to narrow the stock list.
 
