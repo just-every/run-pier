@@ -15,8 +15,8 @@
 .pier-app .stock-table th:nth-child(1) { width: 15%; }
 .pier-app .stock-table th:nth-child(2) { width: 10%; }
 .pier-app .stock-table th:nth-child(3) { width: 12%; }
-.pier-app .stock-table th:nth-child(9) { width: 13%; }
-.pier-app .stock-table th:nth-child(10) { width: 92px; }
+.pier-app .stock-table th:nth-child(10) { width: 13%; }
+.pier-app .stock-table th:nth-child(11) { width: 92px; }
 .pier-app .stock-table td { vertical-align: middle; }
 .pier-app .stock-table th + th, .pier-app .stock-table td + td { border-left: 0; }
 .pier-app .stock-table td.available { color: var(--cobalt-ink); font-weight: 700; }

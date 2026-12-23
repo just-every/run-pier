@@ -16,6 +16,22 @@ In Stall, open **Settings → Provider connections**, at the shop address follow
 
 The key permits shop stock reads and that customer's own order reservations and dispatches. It can also cancel an order the shop entered, as long as nothing on it has left, which frees its stock at once. It cannot touch any other order. Creating a new key stops the old one immediately; paste the replacement in Stall. **Remove Stall's key** stops its access.
 
+## Hold stock while a buyer pays
+
+With the same key, a shop can set a whole basket aside for the minutes a checkout may take. Pier holds every line or none. While the hold lasts, its pieces show as **Held** in **Stock**, the basket is listed under **Channels → Checkout holds** with its end time, and nobody else can buy, reserve, move or promise them. A hold ends by itself at its stated time; nobody has to release it.
+
+The shop sends commands to `POST /api/pier/commands`, each with its own `commandId`. The same `commandId` sent twice holds once, and the repeat answers how that hold stands now.
+
+| When | Command and payload | Answer |
+| --- | --- | --- |
+| Checkout starts | `checkout.hold` with `minutes` (1 to 1440), `lines` (each an `itemId` and a `quantity`), and `shipTo` or `channelLocation` when your routing rule needs them | The hold's `id`, `status` `held` and `expiresAt`. `HOLD_SHORT` lists the lines with too little stock, and nothing is held |
+| The buyer pays | `order.create` as before, plus `holdId` | The order reserves the held pieces in the same step, so nobody can buy them in between. `checkoutHold.kept` is `true` |
+| The buyer leaves | `checkout.release` with `holdId` | The pieces are for sale again at once. Safe to repeat |
+
+A payment that arrives after the hold ended is still entered as an order: `checkoutHold.kept` is `false`, and the order reserves what is free then and shows the rest as a backorder. A hold becomes one order only; a second one is refused with `HOLD_USED`. A changed basket needs a new hold: release the old one first. The hold respects the connection's stock buffer and never reaches another shop's holds. Pier keeps the record of an ended hold for at least seven days and stores no buyer details with it.
+
+Stall itself does not use these commands yet. It keeps its own checkout hold and reserves in Pier once a payment is confirmed.
+
 ## Check a paid order
 
 Stall takes payments through the owner's Stripe account. In **Stall → Settings → Provider connections → Connect Stripe**, enter your test key first. The form explains its online webhook setup. Publish a Stall product whose SKU exactly matches a Pier item, then check its available quantity and complete a Stripe test payment.

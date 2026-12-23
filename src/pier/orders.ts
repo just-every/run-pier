@@ -1,6 +1,7 @@
 import { repDefaults } from './customers';
 import { creditHold, isCreditHeld } from './customers/credit';
 import { canReviewReroute, customerAllowsSplit, route, sourceKey, routingFrontier, warehouses } from './routing';
+import { convertHold, keepHeldWarehouses } from './checkout-hold-records';
 import { quoteLines, quoteTerms, currentQuote, isoDay } from './sales-quotes';
 import { requireQuoteApproval } from './quote-approval';
 import { reserveTracked } from './trace';
@@ -325,7 +326,11 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     recordChannelPayment(c, o, p.channelPayment);
     if(p.fulfilment==='dropship'){o.fulfilment='dropship';o.routing={source:'dropship',mode:'supplier-direct',status:'direct',eligible:[],reserveWarehouses:[]};}
     else if(p.nativeCutover===true)o.allocationOrigin='reviewed-native-cutover';
-    else routeOrder(c,o,p);
+    else {
+      const hold = p.holdId === undefined ? null : convertHold(c, o, p.holdId);
+      routeOrder(c,o,p);
+      if (hold) keepHeldWarehouses(o, hold);
+    }
     if (o.routing?.source === 'manual' && source !== 'customer-file') {
       o.charges = salesCharges(p, 'ORDER_CHARGES');
       retainOrderTax(c, o);

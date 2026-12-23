@@ -1,5 +1,6 @@
 import { admitPreparationCommand } from './preparation-scope';
-import { collections, Problem, type Actor, type State, type Row } from './model';
+import { activeCheckoutHolds } from './checkout-hold-records';
+import { collections, format, Problem, type Actor, type State, type Row } from './model';
 import { physicalDocuments } from './physical-documents';
 import { admitPhysicalCommand } from './physical-admission';
 
@@ -50,6 +51,12 @@ export function physicalState(s: State, actor: Actor): State {
   result.movements = s.movements.filter(m => ids.has(m.locationId)).map(m => ({ ...m, reason: '', actorId: '', commandId: '', documentId: '', reversalId: null, importId: null }));
   result.reservations = s.reservations.filter(r => ids.has(r.locationId)).map(r => ({ ...r, orderId: '', orderLineId: '' }));
   result.counts = s.counts.filter(r => ids.has(r.locationId));
+  // Held pieces stand in the bin and are not free. Why, and for which shop, stays with the owner.
+  const here = (hold: Row) => hold.allocations.filter((part: Row) => ids.has(part.locationId));
+  const inBins = (holds: Row[], shown: (hold: Row, allocations: Row[]) => object) => holds.filter(hold => here(hold).length)
+    .map(hold => ({ id: hold.id, version: hold.version, createdAt: hold.createdAt, allocations: here(hold), ...shown(hold, here(hold)) }));
+  result.channelHolds = inBins(s.channelHolds.filter(hold => !hold.releasedAt), (hold, parts) => ({ itemId: hold.itemId, warehouse: hold.warehouse, reason: '', quantity: format(parts.reduce((sum, part) => sum + BigInt(part.quantity), 0n)) }));
+  result.checkoutHolds = inBins(activeCheckoutHolds(s), hold => ({ status: hold.status, expiresAt: hold.expiresAt }));
   const { receivingIds: _receivings, orderIds: _orders, waveIds: _waves, ...documents } = physicalDocuments(s, actor, locations);
   Object.assign(result, documents);
   result.reservations = s.reservations.filter(r => ids.has(r.locationId)).map(r => ({ ...r, orderId: _orders.has(r.orderId) ? r.orderId : '', orderLineId: _orders.has(r.orderId) ? r.orderLineId : '' }));

@@ -1,4 +1,5 @@
 import { backorderDates } from './backorders';
+import { activeCheckoutHolds } from './checkout-hold-records';
 import { canonicalJson, sha256 } from './import-kit';
 import { differences, digest, refuseChanged, type Input } from './proposal-inputs';
 import { route } from './routing';
@@ -56,7 +57,7 @@ function comparisonInputs(c: Context, poId: string, preparerId: string): Input[]
     ...s.items.filter(row => itemIds.has(row.id)).flatMap(item => [
       { name: `Item ${item.sku}`, digest: digest(item) },
       { name: `The stock of ${item.sku}`, digest: digest([s.movements, s.reservations, s.transfers].map(rows => (rows as Row[]).filter(row => row.itemId === item.id))
-        .concat([s.channelHolds.filter(hold => hold.itemId === item.id || hold.allocations?.some((part: Row) => part.itemId === item.id))])) },
+        .concat([[...s.channelHolds, ...activeCheckoutHolds(s)].filter(hold => hold.itemId === item.id || hold.allocations?.some((part: Row) => part.itemId === item.id))])) },
     ]),
     { name: 'The substitute mappings', digest: digest(mappings) },
     { name: 'The bins, kits or the rules for routing, priority and planning', digest: digest([s.locations, s.kitDefinitions, s.routingRules, s.backorderPolicies, s.replenishmentPolicies]) },
@@ -142,7 +143,7 @@ export function supplierSubstitutes(c: Context, type: string, p: any): Row | und
       }
     }
     if (!lines.length) fail('SUBSTITUTE_DEMAND', 'No delayed confirmed supply from this PO is linked to an affected customer shortage.');
-    for (const collection of ['movements', 'reservations', 'channelHolds', 'routingRules', 'backorderPolicies', 'parties', 'transfers', 'replenishmentPolicies', 'purchaseOrders'] as const)
+    for (const collection of ['movements', 'reservations', 'channelHolds', 'checkoutHolds', 'routingRules', 'backorderPolicies', 'parties', 'transfers', 'replenishmentPolicies', 'purchaseOrders'] as const)
       evidence.push(...c.s[collection].map(record => source(collection, record)));
     const inputs = comparisonInputs(c, po.id, c.actor.id);
     return row(c, 'proposals', { kind: 'supplier-substitutes', status: 'prepared', poId: po.id, poVersion: po.version,

@@ -1,7 +1,19 @@
-import { records } from '../api'
+import { records, type RecordData } from '../api'
 import { Empty, Field, Select, text } from '../controls'
-import { ItemName } from '../display'
+import { ItemName, when } from '../display'
+import { fromMillionths } from '../quantity'
 import { warehouses, type ChannelProps, type Hold } from './model'
+
+/** What buyers have in a checkout now. A hold ends by itself, so there is nothing here to release. */
+export function CheckoutHolds({ state }: Pick<ChannelProps, 'state'>) {
+  const rows = records(state, 'checkoutHolds').filter(row => row.status === 'held')
+  if (!rows.length) return null
+  const items = records(state, 'items'), bins = records(state, 'locations')
+  return <section className="panel channel-holds"><h2><span className="channel-diamond" aria-hidden="true" />Checkout holds</h2>
+    <p className="channel-hold-notice">{rows.length} {rows.length === 1 ? 'buyer is' : 'buyers are'} paying. Their goods are held and not for sale until they pay, leave the checkout or the time runs out.</p>
+    <ul className="channel-hold-list">{rows.map(row => <li key={row.id}><div>{row.allocations.map((part: RecordData, index: number) => <p key={index}><strong><ItemName state={state} id={part.itemId} /></strong> · {fromMillionths(part.quantity)} {items.find(item => item.id === part.itemId)?.unit ?? 'base units'} · {bins.find(bin => bin.id === part.locationId)?.warehouse}</p>)}<small>Held until {when(row.expiresAt)}</small></div></li>)}</ul>
+  </section>
+}
 
 export function TransferHolds({ state, run, busy }: ChannelProps) {
   const rows = (records(state, 'channelHolds') as Hold[]).filter(row => !row.releasedAt)

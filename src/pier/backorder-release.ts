@@ -1,4 +1,5 @@
 import { available, decimal, format, get, fresh, id, min, row, text, fail, requireRole, type Context, type Row, type State } from './model';
+import { activeCheckoutHolds } from './checkout-hold-records';
 import { canonicalJson, sha256 } from './import-kit';
 import { reserve } from './orders';
 import { isCreditHeld } from './customers/credit';
@@ -15,7 +16,7 @@ export function prioritizedOrders(c: Context) {
     return a.id.localeCompare(b.id);
   });
 }
-const evidence = (c: Context) => sha256(canonicalJson({ movements: c.s.movements, reservations: c.s.reservations, orders: c.s.orders, purchases: c.s.purchaseOrders, transfers: c.s.transfers, policies: c.s.backorderPolicies, parties: c.s.parties, locations: c.s.locations, traces: c.s.traceIdentities, traceReservations: c.s.traceReservations, traceEvents: c.s.traceEvents, holds: c.s.channelHolds, replenishmentPolicies: c.s.replenishmentPolicies, kitDefinitions: c.s.kitDefinitions }));
+const evidence = (c: Context) => sha256(canonicalJson({ movements: c.s.movements, reservations: c.s.reservations, orders: c.s.orders, purchases: c.s.purchaseOrders, transfers: c.s.transfers, policies: c.s.backorderPolicies, parties: c.s.parties, locations: c.s.locations, traces: c.s.traceIdentities, traceReservations: c.s.traceReservations, traceEvents: c.s.traceEvents, holds: [...c.s.channelHolds, ...activeCheckoutHolds(c.s)], replenishmentPolicies: c.s.replenishmentPolicies, kitDefinitions: c.s.kitDefinitions }));
 
 export function receiptWarehouses(s: State, receipt: Row) {
   const locations = new Set(receipt.lines.map((line: any) => line.locationId));
@@ -82,9 +83,9 @@ export function receiptAllocationPreview(c: Context, receipt: Row, warehouse: st
     orders.some(order => order.allocations.some(allocation => frozen.has(allocation.locationId))) ? 'A stocktake freezes the planned bins. Review after the count.' : null;
   const fingerprint = sha256(canonicalJson({ receipt, priority, priorityVersion: priorityVersion(c), warehouse, orders, problem, movements,
     reservations: c.s.reservations.filter(r => positions.has(positionKey(r.itemId, r.locationId))),
-    holds: c.s.channelHolds.filter(hold => !hold.releasedAt).flatMap(hold => hold.allocations
-      .filter((allocation: Row) => positions.has(positionKey(hold.itemId, allocation.locationId)))
-      .map((allocation: Row) => ({ holdId: hold.id, itemId: hold.itemId, locationId: allocation.locationId, quantity: allocation.quantity }))),
+    holds: [...c.s.channelHolds.filter(hold => !hold.releasedAt), ...activeCheckoutHolds(c.s)].flatMap(hold => hold.allocations
+      .map((allocation: Row) => ({ holdId: hold.id, itemId: allocation.itemId ?? hold.itemId, locationId: allocation.locationId, quantity: allocation.quantity }))
+      .filter((allocation: Row) => positions.has(positionKey(allocation.itemId, allocation.locationId)))),
   }));
   return { priority, orders, fingerprint, problem };
 }

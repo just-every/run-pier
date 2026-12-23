@@ -9,7 +9,7 @@ Pause, approvals, the audit of every call and revoking an agent.
 | Tool | What it does | Class |
 | --- | --- | --- |
 | `pier.orders.read` | What waits to be sent, oldest first: days waiting, late, and whether everything left is set aside and can go. Also the latest shipments with their tracking numbers, and any connected shop Pier cannot read, with what the owner must do | standard |
-| `pier.stock.read` | Items, bins and positions. For each item: on hand, reserved (set aside), available (free to promise), expected, and waiting (ordered but not yet set aside) | standard |
+| `pier.stock.read` | Items, bins and positions. For each item: on hand, reserved (set aside for orders), held (kept for a buyer who is paying or for a transfer), available (free to promise), expected, and waiting (ordered but not yet set aside) | standard |
 | `pier.dispatch.post` | Record a parcel with its tracking number | standard |
 | `pier.orders.create` | Enter an order and set aside what is free | standard |
 | `pier.orders.reserve` | Set stock aside for an order that was still short, or that had no warehouse yet | standard |

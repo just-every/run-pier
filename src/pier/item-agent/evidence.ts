@@ -1,4 +1,5 @@
 import { decimal, format, get, positions, type Context } from '../model';
+import { activeCheckoutHolds } from '../checkout-hold-records';
 import { forecast } from '../replenishment';
 import { canonicalJson, sha256 } from '../import-kit';
 
@@ -20,7 +21,7 @@ export function itemSources(c: Context, itemId: string) {
     receipts: documents(c.s.receipts), shipments: documents(c.s.shipments),
     transfers: c.s.transfers.filter(t => t.itemId === itemId),
     policies: c.s.replenishmentPolicies.filter(p => p.itemId === itemId),
-    holds: c.s.channelHolds.filter(h => h.itemId === itemId),
+    holds: [...c.s.channelHolds.filter(h => h.itemId === itemId), ...activeCheckoutHolds(c.s).filter(h => h.allocations.some((part: any) => part.itemId === itemId))],
   };
 }
 export const sourceDigest = (c: Context, itemId: string) => sha256(canonicalJson(JSON.parse(JSON.stringify(itemSources(c, itemId)))));

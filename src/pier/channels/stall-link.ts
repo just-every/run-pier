@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server';
+import { holdNow, holdView } from '../checkout-hold-records';
 import { sha256 } from '../import-kit';
 import { publishedWarehouses } from '../routing';
 import { decimal, format, positions, type Actor } from '../model';
@@ -9,12 +10,12 @@ import { execute } from '../api';
 // Stall reads Pier's stock and reserves paid orders through Pier itself. The
 // owner creates Stall's key in Pier (Channels → the Stall connection); Pier keeps
 // only its hash. Stall sends it as its Pier "session" cookie, and it admits only
-// what Stall does: read stock and the shop customer's orders, create that
-// customer's orders, dispatch them and cancel those it entered while nothing has
-// left, under the connection's owner approval.
+// what Stall does: read stock and the shop customer's orders, hold stock while a
+// buyer pays, create that customer's orders, dispatch them and cancel those it
+// entered while nothing has left, under the connection's owner approval.
 
 const KEY = /(?:^|;\s*)pier_channel=(pier_stall_[a-f0-9]{64})(?:;|$)/;
-const OWN_ORDER = ['order.channelPayment', 'dispatch.create', 'order.cancel'], ALLOWED = ['order.create', ...OWN_ORDER];
+const OWN_ORDER = ['order.channelPayment', 'dispatch.create', 'order.cancel'], HOLD = ['checkout.hold', 'checkout.release'], ALLOWED = ['order.create', ...OWN_ORDER, ...HOLD];
 export const newStallKey = () => 'pier_stall_' + Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, '0')).join('');
 export const stallKeyHash = (key: string) => sha256('pier-stall-link\u0000' + key);
 
@@ -42,6 +43,7 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
       items: s.items, locations: s.locations.filter(l=>eligible.includes(l.warehouse)), positions: visible,
       parties: s.parties.filter(p => p.id === customerId).map(({creditClearance,creditPolicy,resaleCertificates,...p})=>p),
       orders: own.map(o => orderView(c, o, false)), shipments: s.shipments.filter(sh => own.some(o => o.id === sh.orderId)),
+      checkoutHolds: s.checkoutHolds.filter(hold => hold.channelId === channel.id).map(holdView),
     }, { headers: { 'cache-control': 'no-store' } });
   }
   if (request.method !== 'POST' || url.pathname !== '/api/pier/commands') return refuse('A Stall key reads stock and reserves shop orders only.', 403);
@@ -50,13 +52,14 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
   try { body = JSON.parse(await request.text()); } catch { return refuse('Malformed JSON.', 400); }
   const { commandId, type, payload = {} } = body ?? {};
   if (typeof commandId !== 'string' || !/^[-a-zA-Z0-9_]{8,100}$/.test(commandId) || !ALLOWED.includes(type) || !payload || typeof payload !== 'object')
-    return refuse('A Stall key reserves, dispatches and cancels shop orders only.', 403);
+    return refuse('A Stall key holds stock for a checkout, and reserves, dispatches and cancels shop orders. It does nothing else.', 403);
   if (type === 'order.create' && payload.customerId !== customerId) return refuse('Stall orders belong to the shop customer chosen in Pier.', 403);
   if (OWN_ORDER.includes(type) && s.orders.find(o => o.id === payload.orderId)?.customerId !== customerId) return refuse('Stall dispatches and cancels only its own shop orders.', 403);
   const admitted={...payload};
   if(type==='order.create'){delete admitted.fulfilment;delete admitted.nativeCutover;Object.assign(admitted,{channelId:channel.id,warehouse:channel.warehouse,routingSource:`channel:${channel.id}`});}
   const outcome = await execute(env, actor, commandId, type, admitted, undefined, { collection: 'channels', id: channel.id, version: channel.version });
   if (!outcome) return Response.json({ ok: false, error: { code: 'BUSY', message: 'Retry the same command identity.' } }, { status: 409 });
+  if (HOLD.includes(type)) return Response.json({ ...outcome, result: holdNow(await load(env.DB), outcome.result) });
   if (['order.channelPayment', 'order.cancel'].includes(type)) {
     const { creditHold, creditOverride, quoteHistory, ...result } = outcome.result;
     return Response.json({ ...outcome, result });

@@ -1,5 +1,6 @@
 import { assuranceSql } from '../strong-auth/assurance';
 import { agentAuthority, type ActorAgent } from './agent-authority';
+import { endElapsedHolds } from './checkout-hold-records';
 import { stockEvents } from './stock-feed';
 import { auditStatement } from './audit';
 import { countDiscrepancy } from './operational-exceptions';
@@ -54,7 +55,14 @@ export function policyAuthority(c: Pick<Context, "actor" | "backgroundPolicy">) 
   return { sql: `EXISTS(SELECT 1 FROM oa_operators o LEFT JOIN pier_records r ON r.kind='roles' AND r.id=o.id WHERE o.id=? AND o.status='active' AND ${delegationScope} AND ${effectiveRole}=? AND ${effectiveRole} IN ('owner','buyer','operator')) AND EXISTS(SELECT 1 FROM pier_records WHERE kind=? AND id=? AND json_extract(data,?)=? AND json_extract(data,?)=? AND json_extract(data,?)=1)`,
     params: [c.actor.id, c.actor.role, p.collection, p.id, path, p.version, approver, c.actor.id, enabled] };
 }
+/** Pier's records as they stand now: a checkout hold past its time holds nothing, though no command has recorded its end yet. */
 export async function load(db: D1Database): Promise<State> {
+  const s = await loadRecorded(db);
+  endElapsedHolds(s, new Date().toISOString());
+  return s;
+}
+/** Pier's records exactly as stored, for the command that records what has ended since. */
+export async function loadRecorded(db: D1Database): Promise<State> {
   const statements = [
     db.prepare("SELECT version FROM pier_meta WHERE id=1"),
     db.prepare("SELECT kind,data FROM pier_records ORDER BY kind,json_extract(data,'$.createdAt'),id"),

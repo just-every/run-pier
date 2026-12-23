@@ -71,7 +71,9 @@ import {
   type Context,
 } from "./model";
 import { refuseRepeat } from "./agent-door/repeats";
-import { load, saved, commit, authority, policyAuthority, activeAutomationActors } from "./storage";
+import { checkoutHolds } from './checkout-holds';
+import { endElapsedHolds } from './checkout-hold-records';
+import { load, loadRecorded, saved, commit, authority, policyAuthority, activeAutomationActors } from "./storage";
 import { channelWebhook } from './channels/webhook';
 import { shipping, unavailable as shippingUnavailable } from './shipping/commands';
 import { business, companyCurrency } from './business';
@@ -232,10 +234,14 @@ export async function execute(
   if (type.startsWith('import.') && type !== 'import.undo') await importsOpen(env);
   // A losing optimistic admission is recomputed from current stock. This is
   // database concurrency handling, not a retry of an external effect or model.
+  // The first attempt's clock decides whether a checkout hold has run out: a payment
+  // that arrives in time keeps its pieces however long its admission takes.
+  let arrived: string | undefined;
   for (let attempt = 0; attempt < 8; attempt++) {
-    const before = await load(env.DB),
+    const before = await (publicationOnly ? load : loadRecorded)(env.DB),
       s = structuredClone(before),
       c: Context = { s, actor, commandId, now: now(), backgroundPolicy, installationScope:sha256('pier-recurring-authority\0'+env.SESSION_SECRET), automationActors: await activeAutomationActors(env.DB), booksCredentialPresent: (await bookConnectionViews(env, s)).some(connection => connection.credentialPresent) };
+    const holdsEnded = !publicationOnly && endElapsedHolds(s, arrived ??= c.now);
     if (type.startsWith('substitute.')) c.substituteActors = await substituteActors(env.DB);
     admitScopedCommand(before, actor, type, payload);
     refuseRepeat(c, type, payload);
@@ -276,6 +282,7 @@ export async function execute(
       pricing,
       costing,
       lateLandedCost,
+      checkoutHolds,
       orders,
       returns,
       purchasing,
@@ -350,6 +357,8 @@ export async function execute(
       refreshOperationalExceptions(c, backgroundPolicy?.collection === "operationalExceptionPolicies");
       invalidatePurchaseSends(c);
     }
+    // Pieces a hold let go of are for sale again on every channel, whatever command recorded its end.
+    if (holdsEnded) markChannelPending(c, before);
     for (const receipt of s.receipts.slice(before.receipts.length)) queueReceiptAllocations(c, receipt);
     if (type === 'workflow.finish' && result.releaseId && result.status === 'resolved') {
       refreshReorderExceptions(c);

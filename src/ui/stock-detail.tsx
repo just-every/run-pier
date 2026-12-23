@@ -14,6 +14,7 @@ export function StockDetail({ item, state, imported, expected, warehouse, histor
   const values = [
     ['On hand (sellable)', sum(sellable.map(position => position.quantity))],
     ['Reserved', sum(sellable.map(position => position.reserved))],
+    ['Held', sum(sellable.map(position => position.held))],
     ['Available', sum(sellable.map(position => position.available))],
     ['Quarantine', sum(positions.filter(position => position.status === 'quarantine').map(position => position.quantity))],
     ['In transit', sum(positions.filter(position => position.status === 'transit').map(position => position.quantity))],

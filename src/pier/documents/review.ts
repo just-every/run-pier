@@ -1,10 +1,11 @@
+import { activeCheckoutHolds } from '../checkout-hold-records';
 import { canonicalJson, sha256 } from '../import-kit';
 import { fail, fresh, get, text, type Context, type Row } from '../model';
 import { orders } from '../orders';
 import { isoDay, quoteLines } from '../sales-quotes';
 import { routingFrontier } from '../routing';
 
-const frontier = (c: Context) => sha256(canonicalJson({ day: c.now.slice(0, 10), routing: routingFrontier(c.s), items: c.s.items, prices: c.s.priceLists, rules: c.s.routingRules, holds: c.s.channelHolds, kits: c.s.kitDefinitions }));
+const frontier = (c: Context) => sha256(canonicalJson({ day: c.now.slice(0, 10), routing: routingFrontier(c.s), items: c.s.items, prices: c.s.priceLists, rules: c.s.routingRules, holds: [...c.s.channelHolds, ...activeCheckoutHolds(c.s)], kits: c.s.kitDefinitions }));
 function corrected(c: Context, value: any) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail('DOCUMENT_REVIEW', 'Enter the corrected customer, PO, item mappings, units and quantities.');
   const customerId = text(value.customerId, 'Reviewed customer'), customerPO = text(value.customerPO, 'Customer PO');

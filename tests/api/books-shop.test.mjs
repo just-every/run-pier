@@ -27,6 +27,7 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
     const value = await response.json(); assert.equal(value.ok, true, JSON.stringify(value)); return value.result;
   }
   await shopReleases({ pier, b, key });
+  await shopHolds({ pier, b, key });
   const order = await shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity: '2', price: '14.00' }] });
   const evidence = { provider: 'stripe', reference: 'pi_shop_transport', amount: '28.00', currency: 'USD', paidAt: new Date().toISOString(), orderReference: 'shop-123' };
   await pier.command('order.channelPayment', { orderId: order.id, payment: evidence }, { error: 'CHANNEL_PAYMENT' });
@@ -76,6 +77,42 @@ async function shopReleases({ pier, b, key }) {
   for (const { id } of [manual, other, { id: 'unknown' }]) assert.equal((await ask('order.cancel', { ...off, orderId: id })).error.code, 'STALL_KEY');
   assert.equal(await free(), '8');
   for (const { id } of [manual, other]) await pier.command('order.cancel', { orderId: id, reason: 'Entered to try the shop key' });
+}
+
+/** A basket is held whole while its buyer pays, becomes the paid order without a gap, and is for sale again once its time is over. */
+async function shopHolds({ pier, b, key }) {
+  const at = time => time ? { 'x-pier-test-now': new Date(time).toISOString() } : {};
+  const ask = async (type, payload, { commandId = crypto.randomUUID(), now } = {}) => (await pier.request('/api/pier/commands', { method: 'POST', as: `pier_channel=${key.key}`, headers: at(now), body: { commandId, type, payload } })).json();
+  const read = async (options = {}) => (await pier.request('/api/pier/state', options)).json();
+  const stock = async now => { const { reserved, held, available } = (await read({ headers: at(now) })).companyStocks.find(row => row.itemId === b.item.id); return [reserved, held, available]; };
+  const basket = (...quantities) => ({ minutes: 15, lines: quantities.map(quantity => ({ itemId: b.item.id, quantity })) });
+  const paid = (quantity, holdId) => ({ customerId: b.customer.id, channel: 'stall', currency: 'USD', holdId, lines: [{ itemId: b.item.id, quantity, price: '14.00' }] });
+  // All or nothing, and the same request twice holds once.
+  const short = await ask('checkout.hold', basket('4', '7')); assert.deepEqual([short.error.code, short.error.details.short[0].sku], ['HOLD_SHORT', b.item.sku]); assert.deepEqual(await stock(), ['0', '0', '10']);
+  const [{ result: hold }, again] = [await ask('checkout.hold', basket('4', '6'), { commandId: 'checkout-1' }), await ask('checkout.hold', basket('4', '6'), { commandId: 'checkout-1' })];
+  assert.deepEqual([again.replayed, again.result], [true, hold]); assert.deepEqual(await stock(), ['0', '10', '0']);
+  assert.equal((await ask('checkout.hold', basket('1'))).error.code, 'HOLD_SHORT', 'the second buyer hears it before paying');
+  // Paid in the last moment: held pieces turn into reserved ones, once.
+  const ends = Date.parse(hold.expiresAt), { result: order } = await ask('order.create', paid('10', hold.id), { now: ends - 1 });
+  assert.deepEqual([order.lines[0].reserved, order.checkoutHold.kept], ['10', true]); assert.deepEqual(await stock(ends), ['10', '0', '0']);
+  assert.equal((await ask('order.create', paid('10', hold.id))).error.code, 'HOLD_USED');
+  assert.equal((await ask('checkout.hold', basket('4', '6'), { commandId: 'checkout-1' })).result.status, 'converted', 'a late repeat hears how the hold stands now');
+  await ask('order.cancel', { orderId: order.id, reason: 'The buyer cancelled' });
+  // Run out: free at the stated moment, and a payment after it says that nothing was kept.
+  const { result: late } = await ask('checkout.hold', basket('10')), over = Date.parse(late.expiresAt);
+  assert.deepEqual([await stock(over - 1), await stock(over)], [['0', '10', '0'], ['0', '0', '10']]);
+  const { result: next } = await ask('checkout.hold', basket('9'), { now: over }), { result: unkept } = await ask('order.create', paid('10', late.id), { now: over });
+  assert.deepEqual([unkept.lines[0].reserved, unkept.lines[0].backorder, unkept.checkoutHold.kept], ['1', '9', false]);
+  for (const _ of [1, 2]) assert.equal((await ask('checkout.release', { holdId: next.id }, { now: over })).result.status, 'released');
+  await ask('order.cancel', { orderId: unkept.id, reason: 'The buyer cancelled' });
+  // Nobody asks: the minute's round records the end. Only the shop that holds can hold or let go.
+  const { result: forgotten } = await ask('checkout.hold', basket('10'));
+  await (await pier.mf.getWorker()).scheduled({ scheduledTime: new Date(Date.parse(forgotten.expiresAt)), cron: '* * * * *' });
+  assert.deepEqual((await read()).checkoutHolds.find(row => row.id === forgotten.id).status, 'expired'); assert.deepEqual(await stock(), ['0', '0', '10']);
+  await pier.command('checkout.hold', basket('1'), { error: 'FORBIDDEN' });
+  const keepBack = async buffer => { const { id, version, name, provider, baseUrl, warehouse, enabled } = (await read()).channels[0]; await pier.command('channel.save', { id, version, name, provider, baseUrl, warehouse, enabled, buffer }); };
+  await keepBack('3'); assert.equal((await ask('checkout.hold', basket('8'))).error.details.short[0].available, '7', 'what the owner keeps back is not held either');
+  await keepBack('0');
 }
 
 async function record(pantry, connection, path, body) {

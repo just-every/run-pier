@@ -2,7 +2,7 @@ import { IntegrationHealth } from './health'
 import { useState } from 'react'
 import { ConnectionForm } from './connection-form'
 import { ConnectionCards, ConnectionSetup } from './connections'
-import { TransferHolds } from './holds'
+import { CheckoutHolds, TransferHolds } from './holds'
 import { Listings, UnmatchedListings } from './listings'
 import { ChannelOrders } from './orders'
 import { connections, type ChannelProps, type Connection, type Provider } from './model'
@@ -24,7 +24,7 @@ export function Channels(props: ChannelProps) {
     {owner && <IntegrationHealth revision={state.version} run={run} busy={busy} />}
     <ConnectionCards {...props} {...actions} />
     <Listings {...props} search={search} setSearch={setSearch} />
-    <div className="channel-bottom"><UnmatchedListings {...props} /><div className="channel-side"><TransferHolds {...props} /><ConnectionSetup {...props} {...actions} /></div></div>
+    <div className="channel-bottom"><UnmatchedListings {...props} /><div className="channel-side"><CheckoutHolds state={state} /><TransferHolds {...props} /><ConnectionSetup {...props} {...actions} /></div></div>
     <ChannelOrders {...props} showListing={id => {
       setSearch('')
       requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'center' }))

@@ -126,6 +126,7 @@ export const collections = [
   "channelListings",
   "channelOrders",
   "channelHolds",
+  "checkoutHolds",
   "bookConnections",
   "bookJobs",
   "supplierBills",
@@ -268,7 +269,11 @@ export function reserved(s: State, itemId: string, locationId: string): bigint {
     .reduce((n, r) => n + BigInt(r.quantity), 0n);
 }
 export function held(s: State, itemId: string, locationId: string): bigint {
-  return (s.channelHolds ?? []).filter(h => !h.releasedAt && h.itemId === itemId).reduce((sum, h) => sum + h.allocations.filter((a: any) => a.locationId === locationId).reduce((n: bigint, a: any) => n + BigInt(a.quantity), 0n), 0n);
+  const parts = [
+    ...(s.channelHolds ?? []).filter(h => !h.releasedAt && h.itemId === itemId).flatMap(h => h.allocations),
+    ...(s.checkoutHolds ?? []).filter(h => h.status === 'held').flatMap(h => h.allocations.filter((a: any) => a.itemId === itemId)),
+  ];
+  return parts.filter(a => a.locationId === locationId).reduce((n: bigint, a: any) => n + BigInt(a.quantity), 0n);
 }
 export function available(
   s: State,

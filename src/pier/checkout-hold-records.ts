@@ -1,0 +1,46 @@
+import { fail, type Context, type Row, type State } from './model';
+
+// A checkout hold sets stock aside while a buyer pays. It holds pieces only while
+// its status is 'held'; every other status keeps the record of how it ended.
+
+export const activeCheckoutHolds = (s: State) => s.checkoutHolds.filter(hold => hold.status === 'held');
+
+/** A hold ends at its stated time, whether or not anything runs then. */
+export function endElapsedHolds(s: State, now: string) {
+  const elapsed = activeCheckoutHolds(s).filter(hold => hold.expiresAt <= now);
+  for (const hold of elapsed) { hold.status = 'expired'; hold.endedAt = hold.expiresAt; hold.version++; }
+  return elapsed.length > 0;
+}
+
+export const holdView = ({ id, version, status, expiresAt, endedAt, orderId, lines }: Row) => ({ id, version, status, expiresAt, endedAt, orderId, lines });
+
+/** How a hold stands now. A repeated request answers with its first result, which may be long over. */
+export function holdNow(s: State, first: Row) {
+  const hold = s.checkoutHolds.find(row => row.id === first.id);
+  if (hold || first.status !== 'held') return holdView(hold ?? first);
+  const order = s.orders.find(row => row.checkoutHold?.id === first.id && row.checkoutHold.kept);
+  return { ...holdView(first), status: order ? 'converted' : 'ended', endedAt: order?.checkoutHold.endedAt ?? null, orderId: order?.id ?? null };
+}
+
+/** A connected shop reaches its own holds and no other shop's. */
+export function shopHold(c: Context, holdId: unknown): Row {
+  const channelId = c.backgroundPolicy?.collection === 'channels' ? c.backgroundPolicy.id : null;
+  return c.s.checkoutHolds.find(hold => hold.id === holdId && hold.channelId === channelId) ?? fail('NOT_FOUND', 'This shop has no such checkout hold.', { holdId });
+}
+
+/** The paid order takes over the pieces its hold kept, in the same change, so nobody can take them in between. */
+export function convertHold(c: Context, order: Row, holdId: unknown): Row {
+  const hold = shopHold(c, holdId);
+  if (hold.status === 'converted') fail('HOLD_USED', `This hold already became ${c.s.orders.find(row => row.id === hold.orderId)?.reference ?? 'an order'}. Nothing was entered.`, { orderId: hold.orderId });
+  const kept = hold.status === 'held';
+  if (kept) { Object.assign(hold, { status: 'converted', endedAt: c.now, orderId: order.id }); hold.version++; }
+  order.checkoutHold = { id: hold.id, kept, endedAt: hold.endedAt };
+  return hold;
+}
+
+/** The order ships from where its pieces were held, as long as the owner's routing allows that warehouse for it. */
+export function keepHeldWarehouses(order: Row, hold: Row) {
+  if (!order.checkoutHold.kept || !hold.warehouses.every((warehouse: string) => order.routing.eligible.includes(warehouse))) return;
+  order.warehouse = hold.warehouses[0];
+  Object.assign(order.routing, { selectedWarehouse: order.warehouse, reserveWarehouses: hold.warehouses });
+}

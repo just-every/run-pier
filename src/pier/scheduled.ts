@@ -4,17 +4,29 @@ import { runRecurringSchedule } from './recurring-schedule';
 import type { Bindings } from '../auth.server';
 import { syncBooks } from './books/sync';
 import { syncChannels } from './channels/sync';
-import { load, activeAutomationActors } from './storage';
+import { load, loadRecorded, activeAutomationActors } from './storage';
 import { execute } from './api';
 import { deliverCorrespondence } from './correspondence-delivery';
 import { forecast } from './replenishment';
 import { backorderDates } from './backorders';
 
+/** A checkout hold that ran out is recorded within the minute, so channels and stock events hear that its pieces are free.
+ * Reads and commands already treat it as ended from its stated time. */
+async function recordEndedHolds(env: Bindings, now: string) {
+  const s = await loadRecorded(env.DB);
+  if (!s.checkoutHolds.some(hold => hold.status === 'held' && hold.expiresAt <= now)) return;
+  const actors = await activeAutomationActors(env.DB), channel = s.channels.find(row => row.enabled && actors[row.approvedBy] === 'owner');
+  const operator = channel && await env.DB.prepare('SELECT version,display_name FROM oa_operators WHERE id=?').bind(channel.approvedBy).first<any>();
+  if (!channel || !operator) return;
+  await execute(env, { id: channel.approvedBy, role: 'owner', name: operator.display_name, sessionId: 'scheduled-policy', operatorVersion: operator.version }, `schedule-holds-${channel.id}-${channel.version}-${Math.floor(Date.parse(now) / 60000)}`, 'automation.tick', {}, () => now, { collection: 'channels', id: channel.id, version: channel.version });
+}
+
 /** Bounded cron work, always tied to a still-active human's exact policy. */
 export async function runReplenishmentSchedule(env: Bindings, scheduledTime = Date.now()) {
+  const now = new Date(scheduledTime).toISOString(), slot = Math.floor(Date.parse(now) / 900000);
+  await Promise.allSettled([recordEndedHolds(env, now)]);
   await Promise.allSettled([syncChannels(env),syncBooks(env)]);
   const actors = await activeAutomationActors(env.DB), s = await load(env.DB);
-  const now = new Date(scheduledTime).toISOString(), slot = Math.floor(Date.parse(now) / 900000);
   const context = { s, now, commandId: '', actor: { id: '', role: 'viewer', name: 'Scheduled planning', sessionId: '', operatorVersion: 0 } };
   const low = forecast(context);
   const pending = [

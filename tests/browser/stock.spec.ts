@@ -35,18 +35,19 @@ test('STOCK-001: stock totals, empty items and warehouse filters with connector 
     for (const row of [...state.warehouseStocks, ...state.companyStocks.map((r: any) => ({ ...r, warehouse: 'Company total' }))]) {
       const shown = totals.getByRole('row').filter({ hasText: state.items.find((item: any) => item.id === row.itemId).name }).filter({ has: page.getByRole('cell').filter({ hasText: new RegExp(`^${row.warehouse}$`) }) })
       const cells = shown.getByRole('cell')
-      for (const [offset, field] of ['onHand', 'reserved', 'available', 'quarantine', 'transit', 'expected'].entries()) await expect(cells.nth(offset + 2)).toHaveText(`${row[field]} each`)
+      for (const [offset, field] of ['onHand', 'reserved', 'held', 'available', 'quarantine', 'transit', 'expected'].entries()) await expect(cells.nth(offset + 2)).toHaveText(`${row[field]} each`)
     }
-    await expect(totals).toContainText(/Reserved includes protected channel holds/)
+    await expect(totals).toContainText(/Held is kept for a buyer who is paying or for a transfer/)
     const unassigned = totals.getByRole('row').filter({ hasText: 'Unassigned receiving warehouse' })
     await expect(unassigned).toHaveCount(1)
-    await expect(unassigned.getByRole('cell').nth(7)).toHaveText('7.25 each')
+    await expect(unassigned.getByRole('cell').nth(8)).toHaveText('7.25 each')
     const protectedStock = totals.getByRole('row').filter({ hasText: 'Protected brass pins' })
     await expect(protectedStock).toHaveCount(2)
     for (const row of await protectedStock.all()) {
       await expect(row.getByRole('cell').nth(2)).toHaveText('3.5 each')
-      await expect(row.getByRole('cell').nth(3)).toHaveText('3.5 each')
-      await expect(row.getByRole('cell').nth(4)).toHaveText('0 each')
+      await expect(row.getByRole('cell').nth(3)).toHaveText('0 each')
+      await expect(row.getByRole('cell').nth(4)).toHaveText('3.5 each')
+      await expect(row.getByRole('cell').nth(5)).toHaveText('0 each')
     }
     await capture('stock-holds-unassigned')
     await expect(page.locator('.stock-table').getByRole('row').filter({ hasText: 'Unstocked steel washer' })).toContainText('No positions')
