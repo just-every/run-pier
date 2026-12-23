@@ -1,4 +1,5 @@
 import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem, type InflowSalesFile } from './import-inflow-sales';
+import { customerTerms } from './import-customer-terms';
 import { inflowNetPrice, openOrderTerms } from './import-order-terms';
 import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
@@ -208,6 +209,7 @@ export function incumbentSource(p: any) {
               if (price !== undefined) payload.price = price;
             }
           }
+          if (file.kind === 'customers') customerTerms(payload);
           mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location, inflowSale });
         } catch (error) {
           if (history) excluded.push({ kind: file.kind, location, reason: (error as Error).message, original: row.values });

@@ -231,13 +231,17 @@ SO-1,Maple Pantry,Sencha,8,2027-01-04,5.25,,,PO 881,100 Main St,Salem,or,USA
 SO-1,Maple Pantry,Tin,4,2027-01-04,2,10%,7.2,,,,,
 SO-2,Copper Pantry,Tin,2,2027-01-04,,,,,,,,
 `;
-const shopMove = csv => ({
+const shopContacts = `Name,Email,ContactName,Phone,BillingAddress1,BillingCity,BillingState,DefaultPaymentTerms,Custom1
+Maple Pantry,accounts@maple.example.com,A. Birch,(503) 555-0110,100 Main St,Salem,OR,NET 30,60.00
+Copper Pantry,,,,,,,,
+`;
+const shopMove = (csv, customers = shopContacts) => ({
   provider: 'inflow', namespace: 'inflow:synthetic-shops', sourceVersion: 'open orders', mappingRevision: '1', exportedAt: '2026-12-23T00:00:00Z', cutoffTimezone: 'America/Los_Angeles', currency: 'USD',
   files: [
     { name: 'products.csv', kind: 'items', csv: 'ProductName,SKU,Uom,Cost\nSencha,SEN,ea,2.35\nTin,TIN,ea,0.5\n', columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost' }, constants: { packSize: '1' } },
     { name: 'stock.csv', kind: 'positions', csv: 'Product,Warehouse,Bin,Quantity\nSencha,Main,A1,20\nTin,Main,A1,20\n', columns: { itemKey: 'Product', warehouse: 'Warehouse', bin: 'Bin', quantity: 'Quantity' }, constants: { status: 'sellable' } },
     { name: 'check.csv', kind: 'controls', csv: 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,40,57\n', columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
-    { name: 'customers.csv', kind: 'customers', csv: 'Name\nMaple Pantry\nCopper Pantry\n', columns: { key: 'Name', name: 'Name' } },
+    { name: 'customers.csv', kind: 'customers', csv: customers, columns: { key: 'Name', name: 'Name', email: 'Email', contact: 'ContactName', phone: 'Phone', address1: 'BillingAddress1', city: 'BillingCity', state: 'BillingState', paymentTerms: 'DefaultPaymentTerms', creditLimit: 'Custom1' } },
     { name: 'orders.csv', kind: 'orders', csv, layout: '', columns: { orderKey: 'Order', customerKey: 'Customer', itemKey: 'Product', quantity: 'Open', promiseDate: 'Ship', price: 'Price', customerPO: 'PO', shipAddress1: 'Street', shipCity: 'City', shipState: 'State', shipCountry: 'Country' }, archivedColumns: { Discount: 'Included in the price', ProductSubtotal: 'Line total' }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining' },
   ],
 });
@@ -267,4 +271,42 @@ async function verifyOpenOrderTerms(t) {
   const shipment = await h.command('dispatch.create', { orderId: first.id, shipmentReference: 'First', lines: first.lines.map(line => ({ orderLineId: line.id, quantity: line.quantity })) });
   const invoice = await h.command('invoice.draft', { orderId: first.id, shipmentId: shipment.id });
   assert.equal(invoice.total, '50.000000000000');
+  assert.equal(invoice.dueDate, '2027-01-22');
+  await verifyCustomerTerms(t);
+}
+
+/** Customers keep their email, address, payment terms and credit limit; a corrected export replaces them once reviewed. */
+async function verifyCustomerTerms(t) {
+  const h = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => h.close());
+  for (const [from, to, code] of [['NET 30', 'NET 45', 'INVOICE_TERMS'], ['60.00', 'sixty', 'CREDIT_POLICY'], ['accounts@maple.example.com', 'accounts at maple', 'EMAIL']]) {
+    const batch = await h.command('import.stage', shopMove(shopOrders, shopContacts.replace(from, to)));
+    assert.ok(batch.errors.some(e => e.code === code && e.location?.row === 2), JSON.stringify(batch.errors));
+  }
+  await commit(h, await h.command('import.stage', shopMove(shopOrders)));
+  let state = await h.invariant();
+  const party = name => state.parties.find(p => p.name === name);
+  const maple = party('Maple Pantry'), copper = party('Copper Pantry');
+  assert.deepEqual([maple.email, maple.contacts, maple.addresses, maple.paymentTerms.kind, maple.creditPolicy.creditLimit, maple.creditPolicy.holdOverdue],
+    ['accounts@maple.example.com', ['A. Birch, (503) 555-0110'], ['100 Main St, Salem, OR'], 'net30', '60', false]);
+  assert.deepEqual([copper.email, copper.paymentTerms, copper.creditPolicy], [null, undefined, undefined]);
+  const item = state.items.find(i => i.sku === 'TIN');
+  const held = await h.command('order.create', { customerId: maple.id, lines: [{ itemId: item.id, quantity: '31', price: '2' }] });
+  assert.equal(held.creditHeld, true);
+  await h.command('order.cancel', { orderId: held.id, reason: 'Only a limit check' });
+
+  // A corrected export replaces the price and limit only after each changed row is reviewed.
+  let revised = await h.command('import.stage', shopMove(shopOrders.replace(',5.25,', ',5.5,'), shopContacts.replace('60.00', '80.00')));
+  const changed = [];
+  while (revised.errors.length) {
+    const [{ code, details }] = revised.errors;
+    assert.equal(code, 'REVISION_REVIEW');
+    changed.push(details.key);
+    revised = await h.command('import.revise', { batchId: revised.id, version: revised.version, reason: 'Corrected in the source', decisions: [{ kind: details.kind, key: details.key, action: 'replace' }] });
+  }
+  assert.deepEqual(changed, ['customers:Maple Pantry', 'SO-1:line:1']);
+  await commit(h, revised);
+  state = await h.invariant();
+  assert.equal(party('Maple Pantry').creditPolicy.creditLimit, '80');
+  const order = state.orders.find(o => o.reference === 'SO-1');
+  assert.deepEqual([order.lines[0].price, order.total], ['5.5', '52.000000000000']);
 }
