@@ -13,6 +13,7 @@ import type { BookDocument } from './adapters/types';
 import { valuationLedger } from '../valuation-ledger';
 import { amount, money } from '../money';
 import { withShopPayment, reconciliationDate } from './shop-payment';
+import { withPartyEmail } from './party-email';
 import { providerOperation, type ProviderAudit } from '../provider-audit';
 import type { Row, State } from '../model';
 import { movementFrontier } from '../model';
@@ -87,7 +88,7 @@ export async function syncBooks(env:Bindings){
       if(job.sourceKind==='supplierBill')doc=withReceiptState(state,job.sourceId,doc);
       let creating=false;
       try{
-        doc=withShopPayment(state,job.sourceId,current,doc);
+        doc=withPartyEmail(state,withShopPayment(state,job.sourceId,current,doc));
         const config={baseUrl:connection.baseUrl,credentials:secret,fetch:transport(state,job)};
         const remote=createPantryAdapter(config,()=>journalReadback??=pantryClient(config).journals(()=>Date.now()-start<BUDGET));
         let result=await providerOperation(env.DB,audit(state,job,'book.read','inbound'),()=>remote.read(doc),value=>({externalIds:[value?.id]}));

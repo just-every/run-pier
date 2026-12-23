@@ -4,7 +4,9 @@ export type BookDocument = {
   date: string;
   dueDate?: string;
   reference: string;
-  party?: { id: string; name: string; kind: 'customer' | 'supplier' };
+  party?: { id: string; name: string; kind: 'customer' | 'supplier'; email?: string };
+  /** Printed on the customer's invoice. */
+  note?: string;
   lines: {
     itemId?: string;
     description: string;

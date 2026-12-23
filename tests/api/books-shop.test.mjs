@@ -50,11 +50,34 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   assert.equal(Number(state.orders.find(o => o.id === order.id).books.open), 14);
   assert.ok(state.bookJobs.some(j => j.kind === 'invoice' && j.status === 'review' && /reversed in Pantry/.test(j.reason)));
   assert.equal((await pantry.view('sales')).payments.length, 2, 'a reversal never creates another payment');
+  await tradeInvoices({ pantry, pier, b, connection });
   await shopSalesOnce({ pantry, pier, shop, b, connection });
   // Restoring public business state without its secret must be visible before syncing.
   await pier.db.prepare("DELETE FROM pier_channel_secrets WHERE channel_id='books:pantry'").run();
   state = await pier.state(); assert.equal(state.bookConnections[0].credentialPresent, false); assert.match(state.bookConnections[0].problem, /Restored backups/);
 });
+
+async function record(pantry, connection, path, body) {
+  const response = await fetch(`${pantry.origin}/api/pantry/integration/v1/${path}`, { method: 'POST', headers: { authorization: `Bearer ${connection.integrationToken}`, origin: pantry.origin, 'content-type': 'application/json', 'idempotency-key': `${path}-${body.name ?? body.number}` }, body: JSON.stringify(body) });
+  const value = await response.json(); assert.ok(response.ok, JSON.stringify(value)); return value;
+}
+
+/** A trade invoice carries the customer's own order number and reaches a customer Pantry can write to. */
+async function tradeInvoices({ pantry, pier, b, connection }) {
+  await record(pantry, connection, 'contacts', { externalId: 'harbor', kind: 'customer', name: 'Harbor Trade', email: 'accounts@harbor.example.test', termsDays: 45 });
+  for (const [name, email, customerPO] of [['Harbor Trade', 'buyer@harbor.example.test'], ['Tamarack Trade', 'office@tamarack.example.test', 'PO-TRADE-1']]) {
+    const customer = await pier.command('party.save', { kind: 'customer', name, email });
+    const order = await pier.command('order.create', { customerId: customer.id, warehouse: 'North', ...(customerPO ? { customerPO } : {}), lines: [{ itemId: b.item.id, quantity: '1', price: '9.00' }] });
+    await pier.command('dispatch.create', { orderId: order.id, shipmentReference: `TRADE-${name}`, lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+  }
+  await pier.command('book.sync', {}); await pier.command('book.sync', {});
+  const { invoices } = await pantry.view('sales');
+  const { contacts } = await (await fetch(`${pantry.origin}/api/pantry/integration/v1/contacts`, { headers: { authorization: `Bearer ${connection.integrationToken}`, origin: pantry.origin } })).json();
+  const [harbor, tamarack] = ['Harbor Trade', 'Tamarack Trade'].map(name => contacts.find(c => c.name === name));
+  assert.deepEqual([harbor.email, harbor.terms_days, tamarack.email], ['accounts@harbor.example.test', 45, 'office@tamarack.example.test']);
+  assert.equal(invoices.find(i => i.customer_id === tamarack.id).memo, 'Your order PO-TRADE-1');
+  assert.ok(!JSON.stringify((await pier.state()).bookJobs).includes('example.test'), 'no accounting job keeps the address');
+}
 
 /** The company also records the shop's own export in Pantry: each sale still stands there once. */
 async function shopSalesOnce({ pantry, pier, shop, b, connection }) {
@@ -73,12 +96,8 @@ async function shopSalesOnce({ pantry, pier, shop, b, connection }) {
     return pier.command('return.restock', { returnId: returned.id, version: approved.version });
   };
   // Pantry holds the first sale from the export already, so Pier finds it and leaves the sale and its refund out.
-  const record = async (path, body) => {
-    const response = await fetch(`${pantry.origin}/api/pantry/integration/v1/${path}`, { method: 'POST', headers: { authorization: `Bearer ${connection.integrationToken}`, origin: pantry.origin, 'content-type': 'application/json', 'idempotency-key': `export-${path}` }, body: JSON.stringify(body) });
-    const value = await response.json(); assert.ok(response.ok, JSON.stringify(value)); return value;
-  };
-  const entered = 'order-9c1d-4e2a-77aa', customer = await record('contacts', { externalId: 'shop-buyers', kind: 'customer', name: 'Shop buyers' });
-  await record('invoices', { kind: 'invoice', post: true, number: entered.slice(0, 18), customerId: customer.id, issueDate: day(0), dueDate: day(0), memo: `stall sale ${entered} · payment pi_${entered}`, lines: [{ description: 'Cup', quantity: '1', rate: '35.00', accountId: connection.revenueAccountId, taxCode: 'exempt' }] });
+  const entered = 'order-9c1d-4e2a-77aa', customer = await record(pantry, connection, 'contacts', { externalId: 'shop-buyers', kind: 'customer', name: 'Shop buyers' });
+  await record(pantry, connection, 'invoices', { kind: 'invoice', post: true, number: entered.slice(0, 18), customerId: customer.id, issueDate: day(0), dueDate: day(0), memo: `stall sale ${entered} · payment pi_${entered}`, lines: [{ description: 'Cup', quantity: '1', rate: '35.00', accountId: connection.revenueAccountId, taxCode: 'exempt' }] });
   const before = await invoices(), first = await sold(entered, day(0)), parcel = await first.parcel('1', 'A');
   await sync(); const returned = await back(parcel); await sync();
   assert.deepEqual([(await job(`invoice:${parcel.id}`)).status, (await job(`invoice:${parcel.id}`)).enteredBy, (await job(`credit:${returned.id}`)).status], ['skipped', 'stall', 'skipped']);

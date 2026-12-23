@@ -46,8 +46,11 @@ export function pantryClient(config: BooksAdapterConfig) {
     return post('documents',{name:doc.attachment!.name,mediaType:'text/plain',base64:btoa(String.fromCharCode(...bytes)),linkedKind:linkedId?'bill':'none',...(linkedId?{linkedId}:{}),note:`Pier source ${doc.key}. Goods receipt evidence; payment remains separate.`},doc,'evidence:'+sha256(doc.attachment!.name).slice(0,16));
   };
   const contact=async(doc:BookDocument) => {
-    const kind=doc.party!.kind==='supplier'?'vendor':'customer';
-    return post('contacts',{externalId:doc.party!.id,kind,name:doc.party!.name},doc,'contact');
+    const {id,name,email}=doc.party!,kind=doc.party!.kind==='supplier'?'vendor':'customer';
+    // Pantry keeps its own terms and any billing email it already has; Pier only fills in a missing address.
+    const known=email&&matching((await request('contacts?'+new URLSearchParams({kind,name}))).contacts,r=>r.kind===kind&&r.name===name);
+    const body={externalId:id,kind,name,...(email&&!known?.email?{email}:{})};
+    return post('contacts',body,doc,'contact:'+sha256(JSON.stringify(body)).slice(0,24));
   };
   const payments=async(kind:'bill'|'invoice',id:string) => {
     const rows:any[]=[],seen=new Set<string>();
