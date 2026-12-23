@@ -18,6 +18,7 @@ import { purchasing } from "./purchasing";
 import { isoDay } from "./sales-quotes";
 import { applyReservationImport } from "./native-reservations";
 import { inUsd, usdRate } from "./import-currency";
+import { keepSourceNumber } from "./import-source-number";
 import { salesHistoryKind } from "./import-layouts";
 import { applySalesHistory, postedSalesHistory } from "./import-sales-history";
 const kinds = [
@@ -224,14 +225,20 @@ export function applyImport(c: Context, b: Row) {
             key: documentKey,
             partyId,
             promiseDate: p.promiseDate,
+            warehouse: p.warehouse,
             rows: [],
           };
           groups.set(groupKey, group);
         }
-        if (group.partyId !== partyId || group.promiseDate !== p.promiseDate)
+        const differing = [
+          ...(group.partyId !== partyId ? [r.kind === "orders" ? "customer" : "supplier"] : []),
+          ...(group.promiseDate !== p.promiseDate ? [`promise date (${group.promiseDate || "none"} and ${p.promiseDate || "none"})`] : []),
+          ...(group.warehouse !== p.warehouse ? [`warehouse (${group.warehouse ?? "none"} and ${p.warehouse ?? "none"})`] : []),
+        ];
+        if (differing.length)
           fail(
             "DOCUMENT_CONFLICT",
-            "Grouped document lines must agree on counterparty and promise date.",
+            `The lines of ${documentKey} differ in ${differing.join(" and ")}. Give all its lines one value, or give the later lines their own document number in a copy of the export.`,
           );
         group.rows.push({ r, p, prev, itemId, unchanged });
         continue;
@@ -342,6 +349,8 @@ export function applyImport(c: Context, b: Row) {
       if (group.kind === "orders")
         result = orders(c, "order.create", {
           nativeCutover:true,
+          // The old system already chose the store; another store's stock is not free for it.
+          ...(group.warehouse ? { warehouse: group.warehouse } : {}),
           customerId: group.partyId,
           promiseDate: group.promiseDate,
           lines,
@@ -362,6 +371,7 @@ export function applyImport(c: Context, b: Row) {
         };
       }
       created.push({ kind: group.kind, id: result.id });
+      if (b.provider) keepSourceNumber(c.s, group, result);
       group.rows.forEach((x: any, n: number) => {
         x.lineId = result.lines[n].id;
         if ((lines[n] as any).source) result.lines[n].source = (lines[n] as any).source;

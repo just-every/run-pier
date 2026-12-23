@@ -349,10 +349,10 @@ export function positions(s: State) {
 }
 // A document's human reference, set once when it is created: SO-0001, PO-0001.
 export function nextReference(rows: Row[], prefix: string) {
-  const used = rows.map((r) =>
-    Number(new RegExp(`^${prefix}-(\\d+)$`).exec(r.reference ?? "")?.[1] ?? 0),
-  );
-  return `${prefix}-${String(Math.max(0, ...used) + 1).padStart(4, "0")}`;
+  // Numbering continues after documents moved in from an older system, in their width.
+  const used = rows.map((r) => new RegExp(`^${prefix}-(\\d{1,12})$`).exec(r.reference ?? "")?.[1] ?? "0");
+  const width = Math.max(4, ...used.map((n) => n.length));
+  return `${prefix}-${String(Math.max(0, ...used.map(Number)) + 1).padStart(width, "0")}`;
 }
 export function row(
   c: Context,

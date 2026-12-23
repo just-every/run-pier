@@ -8,13 +8,12 @@ export const cin7SalesPreset = {
   columns: {
     orderKey: ['Order #', 'Order Number', 'OrderNumber'], customerKey: ['Customer'], itemKey: ['SKU', 'ProductCode'],
     quantity: ['Quantity'], fulfilled: ['Shipped Quantity', 'Quantity Shipped', 'ShippedQuantity'], unit: ['Unit', 'UOM'],
-    price: ['Price', 'Unit Price'], promiseDate: ['Required By', 'RequiredBy', 'Ship By'],
+    price: ['Price', 'Unit Price'], promiseDate: ['Required By', 'RequiredBy', 'Ship By'], warehouse: ['Location'],
   },
   lineIdentity: 'document-ordinal', quantityMeaning: 'ordered-less-fulfilled',
   reasons: {
     Currency: 'Checked as USD on every row; any other currency is refused.',
     Total: 'Checked against ordered quantity × price on every row, so a discount is never lost.',
-    Location: 'Pier ships from the bins it reserves; set the order’s warehouse after the move.',
   },
 };
 

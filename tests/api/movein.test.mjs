@@ -58,6 +58,17 @@ async function checkCin7Reports(h, input) {
   assert.deepEqual(batch.errors, []);
   assert.deepEqual(batch.reconciliation.expectedReceipts[0].lines.map(l => l.quantity), ['100']);
   assert.deepEqual(batch.reconciliation.remainingOrders[0].lines.map(l => [l.quantity, l.price]), [['9', '2.25'], ['1', null]]);
+  assert.equal(batch.reconciliation.remainingOrders[0].reference, 'SO-7', 'the customer keeps quoting the number they were given');
+  assert.equal(batch.reconciliation.expectedReceipts[0].reference, 'PO-101');
+  // The order's own store fills it; free stock in another store stays there.
+  const located = structuredClone(source), orderFile = located.files.find(f => f.kind === 'orders');
+  orderFile.csv = orderFile.csv.replace('Order #,', 'Location,Order #,').replaceAll('\nSO-7', '\nWest,SO-7'); orderFile.columns.warehouse = 'Location';
+  const west = await h.command('import.stage', located);
+  assert.deepEqual(west.errors, []);
+  assert.equal(west.reconciliation.remainingOrders[0].warehouse, 'West');
+  assert.deepEqual(west.reconciliation.positions.map(p => p.reserved).sort(), ['0', '0', '0.5']);
+  orderFile.csv = orderFile.csv.replace('kg,2026-11-04', 'kg,2026-12-01');
+  assert.ok((await h.command('import.stage', located)).errors.some(e => e.code === 'DOCUMENT_CONFLICT' && /SO-7 differ in promise date \(2026-11-04 and 2026-12-01\)/.test(e.message)));
   const discounted = structuredClone(source);
   const sales = discounted.files.find(f => f.kind === 'orders'); sales.csv = sales.csv.replace('27.00', '24.30');
   assert.ok((await h.command('import.stage', discounted)).errors.some(e => e.code === 'PRICE' && e.location.row === 2));
