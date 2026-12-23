@@ -1,4 +1,5 @@
 import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem, type InflowSalesFile } from './import-inflow-sales';
+import { customerTerms } from './import-customer-terms';
 import { inflowNetPrice, openOrderTerms } from './import-order-terms';
 import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
@@ -191,6 +192,7 @@ export function incumbentSource(p: any) {
               ? inflowSalesPromiseDate(file, row.values, payload.promiseDate ?? '')
               : sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
           }
+          if (file.kind === 'customers') customerTerms(payload);
           if (file.kind === 'orders') {
             openOrderTerms(payload);
             if (inflowSale) inflowNetPrice(payload, row.values);

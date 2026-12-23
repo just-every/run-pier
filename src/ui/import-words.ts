@@ -7,6 +7,7 @@ const names: Record<string, string> = {
   warehouse: 'Warehouse', kind: 'Bin or transit', bin: 'Bin', itemKey: 'Item', locationKey: 'Bin', status: 'Stock status',
   quantity: 'Quantity', cost: 'Unit cost', orderKey: 'Sales order number', customerKey: 'Customer', fulfilled: 'Already fulfilled',
   promiseDate: 'Promise date', poKey: 'Purchase order number', supplierKey: 'Supplier', price: 'Unit price', value: 'Stock value',
+  email: 'Email', contact: 'Contact name', phone: 'Phone', address1: 'Billing address', address2: 'Billing address line 2', city: 'City', state: 'State', postalCode: 'Postal code', country: 'Country', paymentTerms: 'Payment terms', creditLimit: 'Credit limit (USD)',
   customerPO: 'Customer PO', shipAddress1: 'Ship-to address', shipAddress2: 'Ship-to address line 2', shipCity: 'Ship-to city', shipState: 'Ship-to state', shipPostalCode: 'Ship-to postal code', shipCountry: 'Ship-to country',
   saleKey:'Linked shipped line ID', invoiceNumber: 'Invoice number', creditNumber: 'Credit note number', channel: 'Channel', channelOrderId: 'Channel order ID', currency: 'Source currency', salesRep: 'Sales representative',
 }

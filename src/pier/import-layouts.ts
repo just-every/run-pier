@@ -5,7 +5,7 @@ export const moveInFields: Record<string, string[]> = {
   items: ['key', 'sku', 'name', 'barcode', 'unit', 'packSize', 'openingCost', 'lotTracking'],
   locations: ['key', 'name', 'warehouse', 'kind'],
   suppliers: ['key', 'name'],
-  customers: ['key', 'name'],
+  customers: ['key', 'name', 'email', 'contact', 'phone', 'address1', 'address2', 'city', 'state', 'postalCode', 'country', 'paymentTerms', 'creditLimit'],
   positions: ['key', 'itemKey', 'locationKey', 'status', 'quantity', 'unit', 'cost', 'warehouse', 'bin', 'lot', 'expiry'],
   orders: ['key', 'orderKey', 'customerKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'promiseDate', 'price', 'customerPO', 'shipAddress1', 'shipAddress2', 'shipCity', 'shipState', 'shipPostalCode', 'shipCountry'],
   purchaseOrders: ['key', 'poKey', 'supplierKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'price', 'promiseDate'],

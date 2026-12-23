@@ -17,6 +17,7 @@ import { orders, reserve } from "./orders";
 import { purchasing } from "./purchasing";
 import { isoDay } from "./sales-quotes";
 import { applyReservationImport } from "./native-reservations";
+import { applyCustomerTerms } from "./import-customer-terms";
 import { openOrderHeader } from "./import-order-terms";
 import { orderPrice, retainUsdTotal } from "./pricing";
 import { amount, money } from "./money";
@@ -142,6 +143,7 @@ export function applyImport(c: Context, b: Row) {
         throw error;
       }
       if (p.lotTracking) openingLots(c, result.id);
+      if (b.provider && p.kind === "customer") applyCustomerTerms(c, result, p);
     } else {
       const itemId = lookup("items", p.itemKey);
       if (get(c.s, "items", itemId).unit !== p.unit)
