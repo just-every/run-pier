@@ -23,7 +23,10 @@ export function lateLandedCost(c: Context, type: string, p: any): Row | undefine
   if (c.s.receipts.some(r => r.lateBills?.some((b: Row) => b.supplierId === supplier.id && b.reference.toLowerCase() === reference.toLowerCase()))) fail('DUPLICATE', 'This late bill reference is already retained.');
   const reason = text(p.reason, 'Late bill approval reason');
   const before = valuationLedger(c.s, c.now);
-  if (before.incomplete.size) fail('COST_UNVALUED', 'Resolve unvalued stock before approving a late cost adjustment.');
+  // Stock of unknown cost elsewhere is no reason to refuse a known bill for these goods.
+  const landed = new Set(receipt.lines.map((line: Row) => line.itemId));
+  const unvalued = [...before.positions.filter(p => landed.has(p.itemId)).flatMap(p => p.layers), ...[...before.consumed].filter(([key]) => landed.has(key.split(':')[1])).flatMap(([, layers]) => layers)].some(layer => layer.quantity > 0n && layer.value === null);
+  if (unvalued) fail('COST_UNVALUED', 'This receipt’s items include stock of unknown cost, so a late cost cannot be spread exactly.');
   const allocated = landReceipt(structuredClone(receipt), p.landedCost);
   const shares = allocated.lines.map((line: Row) => ({ receiptLineId: line.id, amount: money(amount(line.freight) + amount(line.duty) + amount(line.insurance) + amount(line.otherLandedCost)) }));
   const total = shares.reduce((n: bigint, line: Row) => n + amount(line.amount), 0n);

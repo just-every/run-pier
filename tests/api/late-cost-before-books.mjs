@@ -24,7 +24,16 @@ export async function lateCostBeforeBooks() {
     const order = await pier.command('order.create', { customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '4', price: '10' }] });
     await pier.command('dispatch.create', { orderId: order.id, shipmentReference: 'OUT-1', lines: [{ orderLineId: order.lines[0].id, quantity: '4' }] });
     const late = { receiptId: receipt.id, version: receipt.version, supplierId: broker.id, reference: 'DUTY-1', reason: 'Customs bill came three days later', landedCost: { duty: '5', allocation: 'value' } };
+    // Older stock nobody has a cost for sits on another shelf; it does not hold up this bill.
+    let old = await pier.command('import.stage', { namespace: 'old-stock', sourceVersion: '1', exportedAt: new Date().toISOString(), filters: 'all', cutoffTimezone: 'UTC', mappingRevision: '1', files: [
+      { name: 'items.csv', kind: 'items', csv: 'key,sku,name,barcode,unit,packSize\nold,OLD-LAMP,Old lamp,,each,1\n' },
+      { name: 'locations.csv', kind: 'locations', csv: 'key,name,warehouse,kind\nshelf,Attic,North,bin\n' },
+      { name: 'positions.csv', kind: 'positions', csv: 'key,itemKey,locationKey,status,quantity,unit,cost\np,old,shelf,sellable,5,each,\n' },
+    ] });
+    for (const stage of ['mapped', 'reconciled', 'shadow', 'frozen']) old = await pier.command('import.review', { batchId: old.id, version: old.version, stage, reason: 'Counted, cost unknown' });
+    old = await pier.command('import.commit', { batchId: old.id, version: old.version });
     const bill = await pier.command('receipt.landed', late);
+    await pier.command('import.undo', { batchId: old.id, version: old.version, reason: 'Old stock belongs to another company' });
     assert.deepEqual(bill.impacts, { inventory: '3.000000000000', cogs: '2.000000000000', expense: '0.000000000000' });
     await pier.command('receipt.landed', { ...late, version: receipt.version + 1 }, { error: 'DUPLICATE' });
     let costs = await report();
