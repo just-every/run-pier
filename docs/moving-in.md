@@ -17,7 +17,11 @@ A few rules matter most:
 
 Open **Imports** and use **Capture native CSV files**:
 
-1. Fill in where the files came from: **Source namespace**, **Source version**, **Exported at (ISO timestamp)**, **Export filters / scope**, **Cutoff timezone** and **Mapping revision**.
+1. Fill in where the files came from:
+   - **Source namespace** is a name you choose for the company or system the files come from, for example `old-warehouse`. Pier recognises a row it already has by this name and the row's `key`. Use the same name every time you import from that source. Under another name Pier cannot tell that it already has a row, so it refuses a corrected file as a duplicate instead of comparing it.
+   - **Source version** says which export this is, in your own words, for example `Stock export 1` or the version of the old program. Pier only keeps it with the files, so you can tell your exports apart later.
+   - **Mapping revision** says which way of arranging the columns you used. Start with `1` and raise it when you decide that a column means something else. A corrected quantity or name is not a new revision.
+   - **Exported at (ISO timestamp)** is when you saved the export, for example `2026-10-13T08:00:00Z`. **Export filters / scope** says what you left out, or `All active records`. **Cutoff timezone** is where that day counts, for example `America/Chicago`.
 2. Choose the files under **Original CSV files** and set each one's **Native record type**.
 3. **Stage files without changing live stock.** Nothing in your stock changes yet. Pier checks every header, key, unit and reference, and lists any error by file and row. Fix errors in your original CSV and stage it again.
 
@@ -30,6 +34,8 @@ Every batch keeps the files you staged, byte for byte, with their digests; **Dow
 ## Undo a batch
 
 Until anything uses the imported records, **Undo accepted batch** restores the state from before the commit. Once orders, dispatches or counts depend on it, correct with the normal linked operations instead.
+
+Undo removes what the import brought as it stands now, with edits made since. After a move from another system that includes its general prices. The form names the general prices you changed since, so you can note them before you undo.
 
 ## Your history from the old system
 
