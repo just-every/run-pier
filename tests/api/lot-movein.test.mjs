@@ -53,6 +53,18 @@ test('MIGRATE-001: stock kept in lots opens with each lot, expiry date and cost,
   assert.deepEqual(lots(state, sencha.id), [['S-1', '2027-06-30', 'A1', '7'], ['S-1', '2027-06-30', 'F1', '4']]);
   await h.command('import.undo', { batchId: posted.id, version: posted.version, reason: 'Already shipped from it' }, { error: 'IMPORT_DEPENDENCY' });
 
+  // A tea without a cost in the source still opens; its value is unknown, not zero.
+  const unpriced = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => unpriced.close());
+  const blank = input();
+  blank.files[0].csv = products.replace('TIN,ea,0.5', 'TIN,ea,');
+  blank.files[2].csv = controls.replace('38.75', '35.25');
+  const opened = await approve(unpriced, await unpriced.command('import.stage', blank));
+  assert.deepEqual(opened.moveIn.controls.map(c => [c.matched, c.unvaluedQuantity]), [[true, '7'], [true, undefined]]);
+  const valuation = (await (await unpriced.request('/api/pier/reports')).json()).valuation;
+  assert.deepEqual([valuation.total, valuation.unvaluedQuantity], [null, '7']);
+  const named = input(); named.files[0].csv = products.replace('TIN,ea,0.5', 'TIN,ea,free');
+  assert.ok((await unpriced.command('import.stage', named)).errors.some(e => e.code === 'COST'));
+
   const second = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => second.close());
   const again = await approve(second, await second.command('import.stage', input()));
   await second.command('import.undo', { batchId: again.id, version: again.version, reason: 'Withdraw an untouched move' });

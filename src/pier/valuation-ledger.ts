@@ -12,7 +12,7 @@ const receiptValue = (line: any): bigint | null => line.currency === 'USD'
 // A non-USD opening is valued only through the USD rate its batch records.
 function openingValue(q: bigint, opening: any, batch: any): bigint | null {
   const rate = usdRate(batch, opening.currency);
-  return rate === null ? null : toCents(q * decimal(opening.cost) * rate / SCALE);
+  return rate === null || opening.cost === null ? null : toCents(q * decimal(opening.cost) * rate / SCALE);
 }
 function revalueLayer(layer: Layer, value: bigint | null) {
   const prior = layer.value;

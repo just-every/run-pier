@@ -235,8 +235,11 @@ export function incumbentSource(p: any) {
         if (item && payload.unit !== item.unit) fail('UNIT', `Source unit “${payload.unit}” for ${payload.itemKey} does not match its base unit “${item.unit}”. Provide reviewed quantities and per-base-unit prices in that base unit, or retain this row without importing it. Pier does not infer purchase-pack conversions.`);
         if (kind === 'positions' && !('cost' in payload) && item?.openingCost !== undefined) payload.cost = item.openingCost;
       }
+      // A mapped cost cell can be blank in the source: that stock opens with an unknown value.
+      const blankCost = kind === 'positions' && payload.cost?.trim() === '';
+      if (blankCost) payload.cost = '';
       // Name the field and its source column instead of a bare number-format refusal.
-      if (kind === 'positions' && (items.has(payload.itemKey) || 'cost' in row.payload) && !/^\d{1,10}(\.\d{1,6})?$/.test(payload.cost ?? '')) fail('COST', payload.cost?.trim() ? `Unit cost “${payload.cost}” for ${payload.itemKey} is not a plain number with at most 6 decimal places.` : `${payload.itemKey} has no unit cost. Map the cost column: Unit Cost on the stock file, or the product file's average cost (AverageCost in Cin7 Core).`);
+      if (kind === 'positions' && !blankCost && (items.has(payload.itemKey) || 'cost' in row.payload) && !/^\d{1,10}(\.\d{1,6})?$/.test(payload.cost ?? '')) fail('COST', payload.cost?.trim() ? `Unit cost “${payload.cost}” for ${payload.itemKey} is not a plain number with at most 6 decimal places.` : `${payload.itemKey} has no unit cost. Map the cost column: Unit Cost on the stock file, or the product file's average cost (AverageCost in Cin7 Core).`);
       if (kind === 'positions' && lotted.has(payload.itemKey) && !payload.lot && decimal(payload.quantity) > 0n) fail('TRACE_LOT', `${payload.itemKey} is kept in lots. Give this row the lot printed on the stock.`);
       if (kind === 'positions' && payload.lot) {
         const identity = JSON.stringify([payload.itemKey, payload.lot]), expiry = payload.expiry ?? '';

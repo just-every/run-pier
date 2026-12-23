@@ -210,7 +210,8 @@ export function applyImport(c: Context, b: Row) {
           itemId,
           locationId,
           quantity: p.quantity,
-          cost: format(decimal(p.cost)),
+          // A source without a cost leaves the value unknown; it never becomes zero.
+          cost: p.cost?.trim() ? format(decimal(p.cost)) : null,
           ...(p.currency ? { currency: p.currency } : {}),
           ...(p.lot ? { lot: p.lot, expiry: p.expiry ?? null } : {}),
         });
