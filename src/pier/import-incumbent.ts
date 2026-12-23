@@ -1,4 +1,5 @@
 import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem, type InflowSalesFile } from './import-inflow-sales';
+import { inflowNetPrice, openOrderTerms } from './import-order-terms';
 import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
@@ -189,6 +190,10 @@ export function incumbentSource(p: any) {
             payload.promiseDate = inflowSale
               ? inflowSalesPromiseDate(file, row.values, payload.promiseDate ?? '')
               : sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
+          }
+          if (file.kind === 'orders') {
+            openOrderTerms(payload);
+            if (inflowSale) inflowNetPrice(payload, row.values);
           }
           mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location, inflowSale });
         } catch (error) {

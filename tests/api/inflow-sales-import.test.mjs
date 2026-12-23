@@ -63,7 +63,7 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   t.after(() => h.close());
   const payload = await input();
   const sale = payload.files.find(f => f.name === salesName);
-  sale.csv = '\uFEFF' + sale.csv;
+  sale.csv = '\uFEFF' + sale.csv.replace('Blue cap for line B,3,ea,4.50,,', 'Blue cap for line B,3,ea,4.50,10%,12.15');
   assert.equal(sale.kind, 'orders');
   assert.equal(sale.columns.promiseDate, 'RequestedShipDate');
   const blocked = await h.command('import.stage', payload);
@@ -139,6 +139,7 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   assert.ok(repeatedSku);
   assert.equal(repeatedSku.promiseDate, '2026-12-08');
   assert.deepEqual(repeatedSku.lines.map(line => line.quantity), ['3', '3']);
+  assert.deepEqual(repeatedSku.lines.map(line => line.price), ['4.5', '4.05']);
   const baseUnitOrder = committed.postedRows.find(row => row.key === 'SO-62003:line:1');
   assert.equal(baseUnitOrder.payload.unit, 'ea');
   assert.equal(baseUnitOrder.payload.quantity, '4.5');
