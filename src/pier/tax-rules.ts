@@ -60,9 +60,11 @@ export function estimateTax(c: Context, customerId: string, destination: any, wa
   const review = (source: string) => ({ ...base, status: 'review', source });
   if (country === 'US' && certificates.length && !certificate) return review('Missing exemption certificate for this destination');
   if (certificate && certificate.expires < c.now.slice(0, 10)) return review('Expired exemption certificate');
-  if (!table) return { ...base, status: 'pending', source: 'No owner tax table for this destination' };
-  let rateTable = table;
-  if (table.rules?.basis === 'origin') {
+  // A current certificate settles the tax by itself. Without one, a missing rate stays unknown.
+  if (!table && !certificate) return { ...base, status: 'pending', source: 'No owner tax table for this destination' };
+  if (!table) base.source = 'Resale certificate for this destination';
+  let rateTable = table ?? null;
+  if (table?.rules?.basis === 'origin') {
     if (warehouse !== table.rules.originWarehouse) return review('Review the origin warehouse before estimating tax');
     const origin = c.s.salesPolicies.find(r => r.kind === 'tax-table' && r.state === table.rules.originState && r.country === 'US');
     if (!origin?.rules) return review('Configure explicit product rates for the reviewed origin state');
@@ -72,18 +74,18 @@ export function estimateTax(c: Context, customerId: string, destination: any, wa
   for (const line of lines) {
     if (line.price === null || line.amount === null) return review('Price every line before estimating tax');
     const product = c.s.salesPolicies.find(r => r.kind === 'product-tax-code' && r.itemId === line.itemId);
-    const rule = rateTable.rules?.products.find((r: any) => r.code === product?.taxCode);
-    if (table.rules && (!product || !rule)) return review('Review the product tax code and its jurisdiction rate');
-    const basis = amount(line.amount), rate = certificate ? '0' : rule?.rate ?? rateTable.rate;
+    const rule = rateTable?.rules?.products.find((r: any) => r.code === product?.taxCode);
+    if (table?.rules && (!product || !rule)) return review('Review the product tax code and its jurisdiction rate');
+    const basis = amount(line.amount), rate = certificate ? '0' : rule?.rate ?? rateTable!.rate;
     evidence.push({ lineId: line.id, itemId: line.itemId, description: line.sku ?? get(c.s, 'items', line.itemId).sku, kind: 'product', taxCode: product?.taxCode ?? null, product: structuredClone(product ?? null), taxableAmount: money(basis), rate, amount: money(toCents(basis * decimal(rate) / (100n * SCALE))), exempt: Boolean(certificate) });
   }
-  if (table.rules && charges.some(charge => charge.kind === 'discount' && charge.taxable) && new Set(evidence.map(line => line.rate)).size > 1) return review('Apply discounts to product prices before tax when their rates differ');
+  if (table?.rules && charges.some(charge => charge.kind === 'discount' && charge.taxable) && new Set(evidence.map(line => line.rate)).size > 1) return review('Apply discounts to product prices before tax when their rates differ');
   for (const charge of charges) {
-    const taxable = table.rules && ['freight', 'handling'].includes(charge.kind) ? table.rules[charge.kind + 'Taxable'] : charge.taxable;
-    const basis = taxable ? amount(charge.amount) : 0n, rate = certificate ? '0' : rateTable.rate;
+    const taxable = table?.rules && ['freight', 'handling'].includes(charge.kind) ? table.rules[charge.kind + 'Taxable'] : charge.taxable;
+    const basis = taxable ? amount(charge.amount) : 0n, rate = certificate ? '0' : rateTable!.rate;
     evidence.push({ lineId: charge.id, kind: charge.kind, taxable, taxableAmount: money(basis), rate, amount: money(toCents(basis * decimal(rate) / (100n * SCALE))), exempt: Boolean(certificate) });
   }
-  return { ...base, status: 'estimate', basis: table.rules?.basis ?? 'destination', originState: table.rules?.originState ?? null, originWarehouse: table.rules?.originWarehouse ?? null, rateTable: structuredClone(rateTable), rate: certificate ? '0' : rateTable.rate, lines: evidence, taxableAmount: money(evidence.reduce((n, l) => n + amount(l.taxableAmount), 0n)), amount: money(evidence.reduce((n, l) => n + amount(l.amount), 0n)) };
+  return { ...base, status: 'estimate', basis: table?.rules?.basis ?? 'destination', originState: table?.rules?.originState ?? null, originWarehouse: table?.rules?.originWarehouse ?? null, rateTable: structuredClone(rateTable), rate: certificate ? '0' : rateTable!.rate, lines: evidence, taxableAmount: money(evidence.reduce((n, l) => n + amount(l.taxableAmount), 0n)), amount: money(evidence.reduce((n, l) => n + amount(l.amount), 0n)) };
 }
 
 export function currentTax(c: Context, tax: any, customerId: string, code: string, warehouse?: string | null) {

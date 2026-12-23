@@ -744,6 +744,15 @@ async function verifyManualOrderTaxReview(t) {
   assert.equal(operatorOrder.tax.certificate, undefined);
   assert.equal(operatorOrder.tax.lines[0].product, undefined);
 
+  // No rate is entered for Nevada: the certificate alone settles the tax there.
+  await h.command('customer.resaleCertificate', {
+    customerId: b.customer.id, version: b.customer.version + 1, state: 'NV', number: 'NV-RESALE',
+    expires: '2026-12-31', reason: 'Reviewed resale reference', document: 'Owner-held reference',
+  });
+  const certified = await create('NV');
+  assert.deepEqual([certified.tax.status, certified.tax.amount, certified.tax.table, certified.tax.certificate.number], ['estimate', '0.000000000000', null, 'NV-RESALE']);
+  assert.ok((await (await h.request('/api/pier/state', { as })).json()).orders.some(saved => saved.id === certified.id));
+
   let expired;
   for (const [state, reason] of [['TX', /Missing exemption certificate/], ['CA', /Expired exemption certificate/]]) {
     const order = await create(state, { headers: { 'x-pier-test-now': '2026-10-31T12:00:00.000Z' } });
@@ -768,7 +777,7 @@ async function verifyManualOrderTaxReview(t) {
   await h.command('order.refreshTax', refresh, { as, error: 'VISIBILITY' });
   await h.command('role.set', { operatorId: operator.id, role: 'sales' });
   await h.command('customer.resaleCertificate', {
-    customerId: b.customer.id, version: b.customer.version + 1, state: 'CA', number: 'CA-RENEWED',
+    customerId: b.customer.id, version: b.customer.version + 2, state: 'CA', number: 'CA-RENEWED',
     expires: '2026-11-30', reason: 'Reviewed renewed resale reference', document: 'Owner-held reference',
   });
   const beforeRefresh = await h.state();
