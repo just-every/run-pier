@@ -17,6 +17,9 @@ import { orders, reserve } from "./orders";
 import { purchasing } from "./purchasing";
 import { isoDay } from "./sales-quotes";
 import { applyReservationImport } from "./native-reservations";
+import { openOrderHeader } from "./import-order-terms";
+import { orderPrice, retainUsdTotal } from "./pricing";
+import { amount, money } from "./money";
 import { openingLots, traceOpening } from "./trace";
 import { policyFor } from "./trace-core";
 import { inUsd, usdRate } from "./import-currency";
@@ -312,7 +315,7 @@ export function applyImport(c: Context, b: Row) {
           itemId: x.itemId,
           quantity: format(decimal(x.p.quantity, true)),
           ...(group.kind === "orders"
-            ? { dispatched: "0", cancelled: "0" }
+            ? { dispatched: "0", cancelled: "0", ...orderPrice(c, group.partyId, x.itemId, decimal(x.p.quantity, true), x.p.price ?? old?.price ?? undefined, result.currency) }
             : {
                 ...linePrice(b, x.p),
                 received: "0",
@@ -327,6 +330,10 @@ export function applyImport(c: Context, b: Row) {
       result.version++;
       if (group.kind === "orders") {
         result.customerId = group.partyId;
+        const priced = result.lines.every((line: any) => line.lineTotal != null);
+        result.pricingStatus = priced ? "priced" : "unpriced";
+        result.total = priced ? money(result.lines.reduce((sum: bigint, line: any) => sum + amount(line.lineTotal), 0n)) : null;
+        retainUsdTotal(result);
         reserve(c, result);
       } else {
         if (group.warehouse) {
@@ -390,6 +397,11 @@ export function applyImport(c: Context, b: Row) {
         x.lineId = result.lines[n].id;
         if ((lines[n] as any).source) result.lines[n].source = (lines[n] as any).source;
       });
+    }
+    if (b.provider && group.kind === 'orders') {
+      const terms = openOrderHeader(group.rows);
+      Object.assign(result, terms);
+      Object.assign(get(c.s, 'orders', result.id), terms);
     }
     if (group.kind === 'orders') {
       const metadata=group.rows.map((x:any)=>nativeMetadata('orders',x.p.metadata));

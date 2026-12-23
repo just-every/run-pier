@@ -1,4 +1,5 @@
 import { inflowBlockedOrders, inflowOrdersMissingDates, inflowSalesBaseUnit, inflowSalesHeaders, inflowSalesPromiseDate, inflowSalesStatusProblem, type InflowSalesFile } from './import-inflow-sales';
+import { inflowNetPrice, openOrderTerms } from './import-order-terms';
 import { validateZohoItem, zohoInventory, zohoItemFields } from './import-zoho';
 import { decimal, format, fail, text } from './model';
 import { canonicalJson, sha256, type SourceBundle } from './import-kit';
@@ -187,11 +188,7 @@ export function incumbentSource(p: any) {
             else payload.currency = currencyCode(payload.currency, `Row ${row.row} of ${name}`);
             if (file.lineIdentity === 'document-ordinal' && !payload.key) payload.key = `${document}:line:${ordinal}`;
             if (!payload.warehouse?.trim()) delete payload.warehouse;
-            if (file.kind === 'orders') {
-              const price = agreedPrice(p.provider === 'cin7-core' ? row.values : {}, payload.quantity, payload.price);
-              if (price === undefined) delete payload.price;
-              else payload.price = price;
-            }
+            const ordered = payload.quantity;
             if (!['remaining', 'ordered-less-fulfilled'].includes(file.quantityMeaning ?? '')) fail('OPEN_QUANTITY', 'State whether the source quantity is remaining, or ordered less fulfilled.');
             if (file.quantityMeaning === 'ordered-less-fulfilled' && payload.fulfilled === undefined) fail('OPEN_QUANTITY', 'Map the fulfilled quantity before computing remaining demand.');
             if (file.quantityMeaning === 'ordered-less-fulfilled') {
@@ -203,6 +200,13 @@ export function incumbentSource(p: any) {
             payload.promiseDate = inflowSale
               ? inflowSalesPromiseDate(file, row.values, payload.promiseDate ?? '')
               : sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
+            if (file.kind === 'orders') {
+              openOrderTerms(payload);
+              // A line amount in the source is for the ordered quantity, also when part of it has shipped.
+              if (inflowSale) inflowNetPrice(payload, row.values, ordered);
+              const price = agreedPrice(p.provider === 'cin7-core' ? row.values : {}, ordered, payload.price);
+              if (price !== undefined) payload.price = price;
+            }
           }
           mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location, inflowSale });
         } catch (error) {

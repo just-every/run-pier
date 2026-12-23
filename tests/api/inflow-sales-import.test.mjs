@@ -63,7 +63,7 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   t.after(() => h.close());
   const payload = await input();
   const sale = payload.files.find(f => f.name === salesName);
-  sale.csv = '\uFEFF' + sale.csv;
+  sale.csv = '\uFEFF' + sale.csv.replace('Blue cap for line B,3,ea,4.50,,', 'Blue cap for line B,3,ea,4.50,10%,12.15');
   assert.equal(sale.kind, 'orders');
   assert.equal(sale.columns.promiseDate, 'RequestedShipDate');
   const blocked = await h.command('import.stage', payload);
@@ -139,6 +139,7 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   assert.ok(repeatedSku);
   assert.equal(repeatedSku.promiseDate, '2026-12-08');
   assert.deepEqual(repeatedSku.lines.map(line => line.quantity), ['3', '3']);
+  assert.deepEqual(repeatedSku.lines.map(line => line.price), ['4.5', '4.05']);
   const baseUnitOrder = committed.postedRows.find(row => row.key === 'SO-62003:line:1');
   assert.equal(baseUnitOrder.payload.unit, 'ea');
   assert.equal(baseUnitOrder.payload.quantity, '4.5');
@@ -163,6 +164,7 @@ test('native inFlow Sales Orders preserve open demand, report exceptions and rep
   const empty = await other.state();
   for (const kind of ['items', 'orders', 'reservations', 'movements', 'imports']) assert.deepEqual(empty[kind], []);
   await verifyLotMoveIn(t);
+  await verifyOpenOrderTerms(t);
 });
 
 const commit = async (h, batch) => {
@@ -222,4 +224,47 @@ async function verifyLotMoveIn(t) {
   state = await second.invariant();
   for (const kind of ['items', 'locations', 'orders', 'positions', 'traceIdentities', 'traceEvents', 'traceReservations']) assert.deepEqual(state[kind] ?? [], [], kind);
   await commit(second, await second.command('import.stage', teaMove()));
+}
+
+const shopOrders = `Order,Customer,Product,Open,Ship,Price,Discount,ProductSubtotal,PO,Street,City,State,Country
+SO-1,Maple Pantry,Sencha,8,2027-01-04,5.25,,,PO 881,100 Main St,Salem,or,USA
+SO-1,Maple Pantry,Tin,4,2027-01-04,2,10%,7.2,,,,,
+SO-2,Copper Pantry,Tin,2,2027-01-04,,,,,,,,
+`;
+const shopMove = csv => ({
+  provider: 'inflow', namespace: 'inflow:synthetic-shops', sourceVersion: 'open orders', mappingRevision: '1', exportedAt: '2026-12-23T00:00:00Z', cutoffTimezone: 'America/Los_Angeles', currency: 'USD',
+  files: [
+    { name: 'products.csv', kind: 'items', csv: 'ProductName,SKU,Uom,Cost\nSencha,SEN,ea,2.35\nTin,TIN,ea,0.5\n', columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost' }, constants: { packSize: '1' } },
+    { name: 'stock.csv', kind: 'positions', csv: 'Product,Warehouse,Bin,Quantity\nSencha,Main,A1,20\nTin,Main,A1,20\n', columns: { itemKey: 'Product', warehouse: 'Warehouse', bin: 'Bin', quantity: 'Quantity' }, constants: { status: 'sellable' } },
+    { name: 'check.csv', kind: 'controls', csv: 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,40,57\n', columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
+    { name: 'customers.csv', kind: 'customers', csv: 'Name\nMaple Pantry\nCopper Pantry\n', columns: { key: 'Name', name: 'Name' } },
+    { name: 'orders.csv', kind: 'orders', csv, layout: '', columns: { orderKey: 'Order', customerKey: 'Customer', itemKey: 'Product', quantity: 'Open', promiseDate: 'Ship', price: 'Price', customerPO: 'PO', shipAddress1: 'Street', shipCity: 'City', shipState: 'State', shipCountry: 'Country' }, archivedColumns: { Discount: 'Included in the price', ProductSubtotal: 'Line total' }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining' },
+  ],
+});
+
+/** Open orders keep their number, agreed prices, PO and ship-to, so their shipments can be invoiced. */
+async function verifyOpenOrderTerms(t) {
+  const h = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => h.close());
+  const refused = async (csv, code, row) => {
+    const batch = await h.command('import.stage', shopMove(csv));
+    assert.ok(batch.errors.some(e => e.code === code && (!row || e.location?.row === row)), JSON.stringify(batch.errors));
+  };
+  await refused(shopOrders.replace(',5.25,', ',5.25 USD,'), 'PRICE', 2);
+  await refused(shopOrders.replace('10%,7.2,,,,,', '10%,7.2,,9 Other St,,,'), 'DOCUMENT_CONFLICT');
+
+  await commit(h, await h.command('import.stage', shopMove(shopOrders)));
+  const state = await h.invariant();
+  const open = reference => state.orders.find(o => o.reference === reference);
+  const first = open('SO-1');
+  assert.deepEqual(first.lines.map(line => line.price), ['5.25', '2']);
+  assert.equal(first.total, '50.000000000000');
+  assert.equal(first.customerPO, 'PO 881');
+  assert.deepEqual(first.shipTo, { address1: '100 Main St', city: 'Salem', state: 'OR', country: 'US' });
+  // A price the source does not state stays unknown.
+  assert.deepEqual([open('SO-2').total, open('SO-2').pricingStatus, open('SO-2').lines[0].price], [null, 'unpriced', null]);
+
+  await h.command('sales.taxTable', { state: 'OR', rate: '0', reason: 'No sales tax in Oregon' });
+  const shipment = await h.command('dispatch.create', { orderId: first.id, shipmentReference: 'First', lines: first.lines.map(line => ({ orderLineId: line.id, quantity: line.quantity })) });
+  const invoice = await h.command('invoice.draft', { orderId: first.id, shipmentId: shipment.id });
+  assert.equal(invoice.total, '50.000000000000');
 }
