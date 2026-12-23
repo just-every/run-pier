@@ -4,8 +4,10 @@ export class PantryRefusal extends Error {
   safeCreationRefusal=false;
   /** Set when Pantry already holds this sale from another record, so Pier sent nothing. */
   enteredBy?: string;
+  /** Set when somebody has to decide first. The job then keeps no document, so an earlier Pier cannot send it either. */
+  withheld=false;
   readback?: { paid?: string; open?: string };
-  constructor(message:string,public status:number){super(message);}
+  constructor(message:string,public status:number,readonly fix?:string){super(message);}
 }
 export const PANTRY_CREDENTIAL=/^pantry_integration_[A-Za-z0-9_-]+$/;
 /** Pantry's scoped integration API: a revocable bearer credential, never a person's session. */
@@ -26,6 +28,7 @@ export function pantryClient(config: BooksAdapterConfig) {
     // keeps the same identity after response loss, reconnect or restore.
     const key=`pier:${sha256(doc.key)}:${operation}`;
     try{return await request(path,body,key);}catch(error){
+      if(error instanceof PantryRefusal&&error.status===409)error.message=`Pantry refused this entry dated ${doc.date} (HTTP 409). Its month may be locked there, or the entry conflicts with one Pantry already has.`;
       if(error instanceof PantryRefusal&&error.status!==429&&['contacts','invoices','bills','journals','documents','vendor-credits'].includes(path))error.safeCreationRefusal=true;
       throw error;
     }

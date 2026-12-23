@@ -120,6 +120,10 @@ async function shopSalesOnce({ pantry, pier, shop, b, connection }) {
   assert.equal((await pier.command('book.connect', { ...connection, stallSales: 'pier' })).stallPeriods.length, 1);
   const last = await theirs.parcel('1', 'B'); await sync();
   assert.equal((await job(`invoice:${last.id}`)).status, 'skipped');
+  // The export was recorded over a sale Pier had sent: the owner is told that it stands there twice.
+  await record(pantry, connection, 'invoices', { kind: 'invoice', post: true, number: 'order-paid-today', customerId: customer.id, issueDate: day(0), dueDate: day(0), memo: 'stall sale order-paid-today · payment pi_orderpaidtoday', lines: [{ description: 'Cup', quantity: '1', rate: '35.00', accountId: connection.revenueAccountId, taxCode: 'exempt' }] });
+  await sync(); const twice = await job(`invoice:${sent.id}`);
+  assert.equal(twice.status, 'review'); assert.match(twice.reason, /stands in Pantry twice: as PIER-INV-\S+ from Pier and as order-paid-today/);
 }
 
 /** The owner writes the invoices: each reaches Pantry once, with its cost, payment and credit, and an old one only on the owner's word. */
@@ -162,12 +166,17 @@ async function writtenInPierOnce({ pantry, pier, b, connection, loseReply }) {
   assert.equal((await job(`return-cogs:${returned.id}`)).status, 'posted');
   // An invoice from before Pier entered its own waits for the owner's word, and then goes in once.
   await pier.command('book.disconnect', {});
-  const older = await written('1', 'WRITTEN-0'), old = await authorize(older.invoice);
-  await pier.db.prepare("UPDATE pier_records SET data=json_remove(data,'$.ledger.entry') WHERE id=?").bind(old.id).run();
+  const older = await written('1', 'WRITTEN-0'), old = await authorize(older.invoice), typed = await authorize((await written('1', 'WRITTEN-00')).invoice);
+  await pier.db.prepare("UPDATE pier_records SET data=json_remove(data,'$.ledger.entry') WHERE id IN (?,?)").bind(old.id, typed.id).run();
   await pier.command('book.connect', connection); await sync();
   assert.deepEqual([(await job(`native-invoice:${old.id}`)).wait, (await held()).length], ['owner', 2]);
-  assert.deepEqual(await pier.command('book.older', { action: 'enter' }), { decided: 1 });
+  // The bookkeeper typed one of them in under its own number: Pier finds it and keeps nothing to send.
+  const { customer_id: customerId } = (await pantry.view('sales')).invoices.find(i => i.customer_name === customer.name);
+  await record(pantry, connection, 'invoices', { kind: 'invoice', post: true, number: typed.reference, customerId, issueDate: today, dueDate: today, memo: 'By hand', lines: [{ description: 'Cup', quantity: '1', rate: '9.00', accountId: connection.revenueAccountId, taxCode: 'exempt' }] });
+  assert.deepEqual(await pier.command('book.older', { action: 'enter' }), { decided: 2 });
   await sync(); await sync();
-  assert.deepEqual([(await job(`native-invoice:${old.id}`)).status, (await held()).length], ['posted', 3]);
+  assert.deepEqual([(await job(`native-invoice:${old.id}`)).status, (await held()).length], ['posted', 4]);
+  const known = await job(`native-invoice:${typed.id}`);
+  assert.deepEqual([known.status, known.document, known.attempted], ['review', null, false]); assert.match(known.reason, /already has an invoice/);
   assert.equal((await pantry.view('reports/trial-balance')).balanced, true);
 }

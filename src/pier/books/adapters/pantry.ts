@@ -16,6 +16,14 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
     return client.matching(rows,r=>r[field]===value);
   };
   const invoice=(number:string)=>lookup('invoices','invoices','number',number);
+  const paidOn=async(kind:'invoice'|'bill',id:string):Promise<bigint> => (await client.payments(kind,id)).filter(p=>!p.reversal_id).flatMap(p=>p.allocations)
+    .filter(a=>a.target_id===id&&a.target_kind===kind).reduce((n:bigint,a:any)=>n+BigInt(a.amount_cents),0n);
+  /** The sale of this shop order, when Stall's own export already stands in Pantry. */
+  const fromExport=async(doc:BookDocument) => {
+    const known=await invoice(doc.enteredAs!.number),memo=String(known?.memo??''),note=doc.enteredAs!.note!;
+    return known?.status!=='void'&&(memo===note||memo.startsWith(note+' '));
+  };
+  const takenFromExport=() => Object.assign(new PantryRefusal('Pantry already holds this sale from Stall’s sales export.',409),{enteredBy:'stall'});
   const raw=async(doc:BookDocument) => {
     if(doc.vendorCreditForReference)return lookup('vendor-credits','vendorCredits',doc.remoteId?'id':'reference',doc.remoteId??doc.reference);
     if(doc.kind==='item')return client.attachment(doc);
@@ -58,7 +66,7 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
       if(!target||target.kind!=='invoice'||r.credit_for!==target.id)throw new PantryRefusal('The return credit is linked to a different invoice. Review its dispatch reference in Pantry.',409);
     }
     const balance=doc.kind==='invoice'||doc.kind==='bill'?{
-      paid:dollars((await client.payments(doc.kind,r.id)).filter(p=>!p.reversal_id).flatMap(p=>p.allocations).filter(a=>a.target_id===r.id&&a.target_kind===doc.kind).reduce((n:bigint,a:any)=>n+BigInt(a.amount_cents),0n)),
+      paid:dollars(await paidOn(doc.kind,r.id)),
       open:dollars(BigInt(r.open_cents)),
     }:{};
     let paymentCurrent: boolean | undefined;
@@ -74,7 +82,18 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
     return {evidenceCurrent:evidence&&received===want.received&&readyToPay===want.readyToPay,received,readyToPay};
   };
   return {
-    async read(doc){if(doc.kind==='payment')return readReceived(client,doc);const r=await raw(doc);return r?result(doc,r):null;},
+    async read(doc){
+      if(doc.kind==='payment')return readReceived(client,doc);
+      const r=await raw(doc);
+      if(!r)return null;
+      if(doc.enteredAs?.note&&await fromExport(doc)){
+        // Void, or credited in full with no payment left on it: Pier's copy no longer counts.
+        if(r.status==='void'||BigInt(r.open_cents)===0n&&await paidOn('invoice',r.id)===0n)throw takenFromExport();
+        throw new PantryRefusal(`This shop sale stands in Pantry twice: as ${doc.reference} from Pier and as ${doc.enteredAs.number} from Stall’s sales export.`,409,
+          `Keep one. To drop Pier’s, reverse its payment in Pantry and void ${doc.reference} there; if a return was already credited on it, apply that credit and credit the rest instead. Then choose Sync now. If Stall’s export enters your sales, also choose that under Paid Stall sales in Books settings.`);
+      }
+      return result(doc,r);
+    },
     async post(doc){
       if(doc.kind==='payment')return postReceived(client,doc);
       if(doc.kind==='receipt')throw new PantryRefusal('Attach the goods receipt to its posted supplier bill. A receipt never records a payment.',400);
@@ -105,15 +124,12 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
           }
           if(r&&r.credit_for!==target.id)throw new PantryRefusal('The return credit is linked to a different invoice. Review it in Pantry.',409);
         }
-        if(!r&&doc.enteredAs){
-          const known=await invoice(doc.enteredAs.number),memo=String(known?.memo??''),{note}=doc.enteredAs;
-          if(!note&&known?.kind==='invoice'&&known.status!=='void'&&known.customer_name===doc.party?.name&&BigInt(known.total_cents)===cents(doc.total)){
-            const byHand=new PantryRefusal(`Pantry already has an invoice ${doc.enteredAs.number} for this customer and amount, so Pier did not enter it again. If it is the same sale, choose Skip.`,409);
-            byHand.safeCreationRefusal=true;throw byHand;
-          }
-          if(note&&(memo===note||memo.startsWith(note+' '))){
-            const entered=new PantryRefusal('Pantry already holds this sale from Stall’s sales export.',409);
-            entered.enteredBy='stall';throw entered;
+        if(!r&&doc.enteredAs?.note){if(await fromExport(doc))throw takenFromExport();}
+        else if(!r&&doc.enteredAs){
+          const known=await invoice(doc.enteredAs.number);
+          if(known?.kind==='invoice'&&known.status!=='void'&&known.customer_name===doc.party?.name&&BigInt(known.total_cents)===cents(doc.total)){
+            const byHand=new PantryRefusal(`Pantry already has an invoice ${doc.enteredAs.number} for this customer and amount, so Pier did not enter it again.`,409,'If it is the same sale, choose Skip. If not, enter this invoice in Pantry by hand under another number, then choose Skip.');
+            throw Object.assign(byHand,{safeCreationRefusal:true,withheld:true});
           }
         }
         if(!r){const party=await client.contact(doc);r=await client.post('invoices',{kind:doc.kind,...(target?{creditFor:target.id}:{}),customerId:party.id,number:doc.reference,issueDate:doc.date,...(doc.dueDate?{dueDate:doc.dueDate}:{}),memo:doc.note??doc.key,post:true,lines:doc.lines.map(l=>({description:l.description,quantity:l.quantity,rate:l.unitPrice,accountId:l.account,taxCode:config.credentials.taxCode}))},doc,'invoice');}

@@ -6,6 +6,7 @@ import { credentials } from '../channels/secrets';
 import { createPantryAdapter } from './adapters/pantry';
 import { withdrawnOutcome } from './adapters/pantry-received';
 import { bookDocument } from './jobs';
+import { stallSaleInBooks } from './stall-sales';
 import { pantryClient, PantryRefusal, PANTRY_CREDENTIAL } from './adapters/pantry-client';
 
 const BROKEN='Pantry no longer accepts Pier\'s credential: it was revoked or replaced in Pantry. Nothing more is sent until you reconnect. In Pantry open People & settings → Integration credentials, create a new credential for Pier, then choose Reconnect Pantry here and paste it.';
@@ -87,8 +88,9 @@ export async function syncBooks(env:Bindings){
     const jobs=(await load(env.DB)).bookJobs.filter(j=>j.status!=='skipped'&&bookDocument(j));
     // Pantry answers a limited number of requests a minute. What it does not hold yet goes first. Settled documents
     // are read again afterwards, the longest unread first: a reversal invalidates closure.
-    const waiting=jobs.filter(j=>!settled(j)).sort((a,b)=>rank(a)-rank(b)||checked(a,b));
-    const known=jobs.filter(j=>settled(j)&&['invoice','bill','journal'].includes(j.kind)).sort(checked);
+    const inReview=(job:Row)=>job.status==='review'&&job.attempted&&job.remoteId;
+    const waiting=jobs.filter(j=>!settled(j)&&!inReview(j)).sort((a,b)=>rank(a)-rank(b)||checked(a,b));
+    const known=jobs.filter(j=>inReview(j)||settled(j)&&['invoice','bill','journal'].includes(j.kind)).sort(checked);
     let full=false;
     // Share a complete, current journal readback across jobs. One request per
     // posted journal on every command would exhaust Pantry's integration budget.
@@ -99,6 +101,9 @@ export async function syncBooks(env:Bindings){
       if(!current?.enabled||current.version!==connection.version)break;
       let doc={...bookDocument(job),...(job.remoteId?{remoteId:job.remoteId}:{})} as BookDocument;
       if(job.sourceKind==='supplierBill')doc=withReceiptState(state,job.sourceId,doc);
+      // Also for a sale sent before Pier kept this name: a double from that time is found too.
+      const shopOrder=job.kind==='invoice'&&job.sourceKind==='order'&&state.orders.find(o=>o.id===job.sourceId);
+      if(shopOrder)Object.assign(doc,stallSaleInBooks(state,shopOrder));
       let creating=false;
       try{
         doc=withPartyEmail(state,withShopPayment(state,job.sourceId,current,doc));
@@ -137,7 +142,7 @@ export async function syncBooks(env:Bindings){
         if(error instanceof PantryRefusal&&error.status===401)connectionProblem=BROKEN;
         if(error instanceof PantryRefusal&&error.status===403)connectionProblem=`Pantry refused part of Pier's work: ${error.message}. In Pantry, create a new integration credential for Pier with every permission listed in Books settings, then reconnect here.`;
         const refused=error instanceof PantryRefusal&&error.status>=400&&error.status<500;
-        await record('book.record',{jobId:job.id,result:{...(error instanceof PantryRefusal?error.readback:{}),status:refused||(!creating&&!job.attempted)?'review':'uncertain',...(refused&&error.safeCreationRefusal&&creating&&!doc.remoteId&&!job.attempted?{attempted:false}:{}),reason:refused?error.message:'Pantry did not confirm the request. The connection may have stopped after it saved. Pier will check for the source reference before any further write.',fix:refused?'Resolve this in Pantry or reconnect with a new integration credential, then retry.':'Check Pantry for the source reference, then check again. An uncertain create will never be repeated automatically.'}});
+        await record('book.record',{jobId:job.id,result:{...(error instanceof PantryRefusal?error.readback:{}),status:refused||(!creating&&!job.attempted)?'review':'uncertain',...(refused&&error.safeCreationRefusal&&creating&&!doc.remoteId&&!job.attempted?{attempted:false,...(error.withheld?{document:null}:{})}:{}),reason:refused?error.message:'Pantry did not confirm the request. The connection may have stopped after it saved. Pier will check for the source reference before any further write.',fix:refused?error.fix??'Resolve this in Pantry or reconnect with a new integration credential, then retry.':'Check Pantry for the source reference, then check again. An uncertain create will never be repeated automatically.'}});
       }
       // A revoked or under-permitted credential refuses every job alike; the next turn stops rather than marking each one.
     }};
