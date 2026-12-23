@@ -34,7 +34,7 @@ Select draft purchases, enter a proposed date and reason, then preview exact bef
 
 **Review customer promises** selects the exact backordered lines, their calculated dates and each recipient. Explicitly approve the recipients and dates before preview. Edit recipients or selected lines and update the plan before approving each order. Applying a row queues its exact reviewed customer message; reserved units keep their original promise. Customer promise approval follows the ordinary buyer, operator or owner authority.
 
-Any intervening business change makes a plan stale; prepare a fresh preview. An applied row advances the plan's frontier so another unchanged row can be reviewed. Applied rows retain their command identity and Activity link. Preview and edit never change stock, purchase records or outgoing work.
+A row stays good while other work goes on. When its order, items, supplier, terms or the promises it affects changed since the preview, Pier refuses that row and names what changed; update the plan or prepare a fresh preview. Applying one row leaves the other unchanged rows ready to review. Applied rows retain their command identity and Activity link. Preview and edit never change stock, purchase records or outgoing work.
 
 ## Inspect retention and erasure
 

@@ -169,8 +169,9 @@ test('bulk purchase reviews preview exact rows, edit, apply once with human auth
   const cookie = entered.headers.getSetCookie().map(v => v.split(';')[0]).join('; ');
   const session = await (await h.request('/auth/session', { as: cookie })).json();
   await h.command('role.set', { operatorId: session.operator.id, role: 'agent' });
-  // Role changes also invalidate the review; prepare again against that frontier.
   plan = await h.command('itemAgent.bulkPreview', { rows }, { as: cookie });
+  // Other work between the preview and the yes leaves the reviewed rows good.
+  await h.command('item.save', { sku: 'OTHER', name: 'Another item', unit: 'each', packSize: '1' });
   await h.command('itemAgent.bulkApply', { proposalId: plan.id, version: plan.version, rowId: plan.rows[0].id, reason: 'Cannot self approve' }, { as: cookie, error: 'FORBIDDEN' });
   const applyId = randomUUID(), payload = { proposalId: plan.id, version: plan.version, rowId: plan.rows[0].id, reason: 'Human accepts exact date and unchanged cash' };
   plan = await h.command('itemAgent.bulkApply', payload, { commandId: applyId });
@@ -181,7 +182,8 @@ test('bulk purchase reviews preview exact rows, edit, apply once with human auth
   assert.equal((await h.state()).purchaseOrders.find(po => po.id === second.id).promiseDate, '2026-11-03');
   await h.command('item.save', { ...b.item, name: 'Changed evidence' });
   const changed = await h.state();
-  await h.command('itemAgent.bulkApply', { proposalId: plan.id, version: plan.version, rowId: plan.rows[2].id, reason: 'Must refuse changed evidence' }, { error: 'STALE' });
+  const { error: refusal } = await h.command('itemAgent.bulkApply', { proposalId: plan.id, version: plan.version, rowId: plan.rows[2].id, reason: 'Must refuse changed evidence' }, { error: 'STALE' });
+  assert.deepEqual(refusal.details.changed, ['Item BOLT']);
   assert.deepEqual((await h.state()).purchaseOrders, changed.purchaseOrders);
   await h.restartWithFreshSigningKey();
   const events = await (await h.request('/api/pier/audit?documentId=' + first.id)).json();

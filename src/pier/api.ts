@@ -17,7 +17,7 @@ import { savedReports, filteredReports, reportCsv } from './saved-reports';
 import { queueReceiptAllocations, receiptReleaseView, workflowRules } from './workflow-rules';
 import { privacy, privacyPreview, privacySubjectPreview } from './privacy';
 import { providerOperation } from './provider-audit';
-import { bulkInputDigest } from './item-agent/bulk';
+import { advanceBulk } from './item-agent/bulk';
 import { liveQuestion } from './item-agent/questions';
 import { auditEvent, auditRows, refusedScan } from './audit';
 import { admitScopedCommand, allowedLocations, customerScoped, denyCustomerScope, physicalState, scoped } from './permissions';
@@ -350,7 +350,7 @@ export async function execute(
       refreshReorderExceptions(c);
       markChannelPending(c, before);
     }
-    if (type === 'itemAgent.bulkApply') result.sourceDigest = bulkInputDigest(c);
+    if (type === 'itemAgent.bulkApply') advanceBulk(c, result);
     if (type === 'dispatch.create' || type === 'pack.dispatch') {
       const shipment = type === 'dispatch.create' ? result : get(s, 'shipments', result.shipmentId);
       prepareShipmentInvoice(c, shipment);

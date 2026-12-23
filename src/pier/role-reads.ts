@@ -102,7 +102,7 @@ export function commandProjection(value: any, actor: Actor): any {
   }
   if (value.kind === 'supplier-substitutes') return pickFields(value, ['kind', 'status', 'preparation']);
   if (Array.isArray(value)) return value.map(entry => commandProjection(entry, actor));
-  if (value.snapshotVersion !== undefined && value.inputs) value = { ...value, inputs: undefined };
+  if (value.preparation && value.inputs) value = { ...value, inputs: undefined };
   if (value.kind === 'supplier-short-ship') {
     const { originalX12: _original, ...review } = value;
     value = review;

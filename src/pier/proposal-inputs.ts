@@ -5,9 +5,9 @@ import { reorder } from './proposals';
 // A proposal rests on the records it was prepared from. A person's yes stays good while those stand,
 // whatever other work goes on, and is refused by name once one of them changes.
 
-type Input = { name: string; digest: string };
+export type Input = { name: string; digest: string };
 const kinds = ['replenishment', 'reallocation', 'count-drift', 'migration'];
-const digest = (value: unknown) => sha256(canonicalJson(JSON.parse(JSON.stringify(value ?? null))));
+export const digest = (value: unknown) => sha256(canonicalJson(JSON.parse(JSON.stringify(value ?? null))));
 const binName = (s: State, id: unknown) => s.locations.find(row => row.id === id)?.name ?? 'a removed bin';
 const sku = (s: State, id: unknown) => s.items.find(row => row.id === id)?.sku ?? 'a removed item';
 
@@ -72,20 +72,24 @@ export function proposalInputs(c: Context, { kind, plan, evidence, preparation, 
 
 /** The names of what changed since this proposal was prepared; none while a person's yes still counts. */
 export function changedInputs(c: Context, proposal: Row): string[] {
-  if (!proposal.inputs) return ['the Pier version it was prepared with'];
-  const before: Input[] = proposal.inputs, now = proposalInputs(c, proposal);
-  const under = (list: Input[], name: string) => list.filter(input => input.name === name).map(input => input.digest).join();
+  return differences(proposal.inputs, () => proposalInputs(c, proposal));
+}
+
+/** Two readings of the same records, compared by name. One made before Pier kept them cannot be compared. */
+export function differences(before: Input[] | undefined, read: () => Input[]): string[] {
+  if (!before) return ['the Pier version it was prepared with'];
+  const now = read(), under = (list: Input[], name: string) => list.filter(input => input.name === name).map(input => input.digest).join();
   return [...new Set([...before, ...now].map(input => input.name))].filter(name => under(before, name) !== under(now, name));
 }
 
-export function requireUnchanged(c: Context, proposal: Row) {
-  const changed = changedInputs(c, proposal);
+export function refuseChanged(changed: string[]) {
   if (changed.length) fail('STALE', `Changed since this was prepared: ${changed.join('; ')}. Nothing was applied. Prepare it again, review it and approve the new one.`, { changed });
 }
 
+export const requireUnchanged = (c: Context, proposal: Row) => refuseChanged(changedInputs(c, proposal));
+
 /** A waiting proposal tells its reader what changed under it. */
 export function proposalView(c: Context, proposal: Row): Row {
-  if (!kinds.includes(proposal.kind)) return proposal;
   const { inputs: _inputs, ...view } = proposal;
-  return (['prepared', 'approved'].includes(proposal.status) ? { ...view, changed: changedInputs(c, proposal) } : view) as Row;
+  return (kinds.includes(proposal.kind) && ['prepared', 'approved'].includes(proposal.status) ? { ...view, changed: changedInputs(c, proposal) } : view) as Row;
 }

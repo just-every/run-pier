@@ -1418,9 +1418,9 @@ test('live answers and editable bulk purchase reviews retain exact human command
     item.version = changed.version
     await review.getByLabel('Bulk review reason', { exact: true }).fill('Review remaining purchase against changed evidence')
     await submit(page, review, 'Approve ' + drafts[1].reference, false)
-    await expect(page.getByRole('alert')).toContainText('Business inputs changed')
+    await expect(page.getByRole('alert')).toContainText('Changed since this was prepared')
     await submit(page, promises, 'Approve ' + orders[1].reference, false)
-    await expect(page.getByRole('alert')).toContainText('Business inputs changed')
+    await expect(page.getByRole('alert')).toContainText('Changed since this was prepared')
     // The touched Activity surface and shared shell have visible text labels.
     expect(await page.locator('button,a').evaluateAll(nodes => nodes.filter(node => !node.textContent?.trim() && node.querySelector('svg')).length)).toBe(0)
     await assertNativeWidth(page)

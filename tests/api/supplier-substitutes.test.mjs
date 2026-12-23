@@ -91,6 +91,8 @@ test('native agents retain source-validated substitute comparisons and owners de
   assert.deepEqual(await asAgent('substitute.prepare', preparationPayload, { commandId: preparationId }), acknowledgment);
   assert.equal((await h.state()).proposals.find(row => row.id === proposal.id).status, 'accepted');
   const decline = await h.command('substitute.prepare', preparationPayload);
+  // Other work between the comparison and the owner's decision leaves it good.
+  await h.command('party.save', { name: 'Another customer', kind: 'customer' });
   const declined = await h.command('substitute.review', { ...review, proposalId: decline.id, version: decline.version, decision: 'declined', reason: 'Leave the existing order untouched.' });
   assert.equal(declined.status, 'declined');
   assert.deepEqual(business(await exported(h)), business(beforePreparation));

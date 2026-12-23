@@ -1,5 +1,6 @@
 import { backorderDates } from './backorders';
 import { canonicalJson, sha256 } from './import-kit';
+import { differences, digest, refuseChanged, type Input } from './proposal-inputs';
 import { route } from './routing';
 import { kitDefinition } from './kits';
 import { policyFor } from './trace-core';
@@ -41,15 +42,28 @@ export function substituteSource(s: State, query: URLSearchParams) {
   return { format: 'pier-source-v1', ...evidence, record };
 }
 
-/** The digest is conservative: a new input requires a fresh comparison, never a
- * guessed continuation. Proposals themselves are inert and are not inputs. */
-function frontier(c: Context) {
-  return sha256(canonicalJson({ items: c.s.items, locations: c.s.locations, mappings: c.s.substituteMappings,
-    purchaseOrders: c.s.purchaseOrders, orders: c.s.orders, movements: c.s.movements, reservations: c.s.reservations,
-    holds: c.s.channelHolds, routingRules: c.s.routingRules, policies: c.s.replenishmentPolicies,
-    priorities: c.s.backorderPolicies, parties: c.s.parties, transfers: c.s.transfers,
-    kits: c.s.kitDefinitions, roles: c.s.roles, actors: c.substituteActors, authority: c.automationActors }));
+/** Everything a comparison reads: the purchase, the items on it and their exact alternatives with their stock and
+ * demand, the customers waiting, the rules that choose bins and order, and the people behind it. */
+function comparisonInputs(c: Context, poId: string, preparerId: string): Input[] {
+  const { s } = c, po = get(s, 'purchaseOrders', poId), bought = new Set(po.lines.map((line: Row) => line.itemId));
+  const mappings = s.substituteMappings.filter(mapping => bought.has(mapping.itemId)), itemIds = new Set([...bought, ...mappings.map(mapping => mapping.alternativeItemId)]);
+  const demand = s.orders.filter(order => order.lines.some((line: Row) => itemIds.has(line.itemId))), customers = new Set(demand.map(order => order.customerId));
+  const people = new Set([preparerId, po.approval?.actorId, ...mappings.filter(mapping => mapping.enabled).map(mapping => mapping.authority.actorId)]);
+  return [
+    ...s.purchaseOrders.filter(row => row.id === poId || row.lines.some((line: Row) => itemIds.has(line.itemId))).map(row => ({ name: `Purchase order ${row.reference}`, digest: digest(row) })),
+    ...demand.map(row => ({ name: `Sales order ${row.reference}`, digest: digest(row) })),
+    ...s.parties.filter(row => customers.has(row.id)).map(row => ({ name: row.name, digest: digest(row) })),
+    ...s.items.filter(row => itemIds.has(row.id)).flatMap(item => [
+      { name: `Item ${item.sku}`, digest: digest(item) },
+      { name: `The stock of ${item.sku}`, digest: digest([s.movements, s.reservations, s.transfers].map(rows => (rows as Row[]).filter(row => row.itemId === item.id))
+        .concat([s.channelHolds.filter(hold => hold.itemId === item.id || hold.allocations?.some((part: Row) => part.itemId === item.id))])) },
+    ]),
+    { name: 'The substitute mappings', digest: digest(mappings) },
+    { name: 'The bins, kits or the rules for routing, priority and planning', digest: digest([s.locations, s.kitDefinitions, s.routingRules, s.backorderPolicies, s.replenishmentPolicies]) },
+    { name: 'The access of the people behind it', digest: digest([...people].map(id => [id, c.automationActors?.[id], c.substituteActors?.find(actor => actor.id === id), s.roles.find(role => role.id === id)])) },
+  ];
 }
+const comparisonChanges = (c: Context, proposal: Row) => differences(proposal.inputs, () => comparisonInputs(c, proposal.poId, proposal.preparation.actorId));
 export function supplierSubstitutes(c: Context, type: string, p: any): Row | undefined {
   if (!type.startsWith('substitute.')) return;
   if (type === 'substitute.mappingSave') {
@@ -130,8 +144,9 @@ export function supplierSubstitutes(c: Context, type: string, p: any): Row | und
     if (!lines.length) fail('SUBSTITUTE_DEMAND', 'No delayed confirmed supply from this PO is linked to an affected customer shortage.');
     for (const collection of ['movements', 'reservations', 'channelHolds', 'routingRules', 'backorderPolicies', 'parties', 'transfers', 'replenishmentPolicies', 'purchaseOrders'] as const)
       evidence.push(...c.s[collection].map(record => source(collection, record)));
+    const inputs = comparisonInputs(c, po.id, c.actor.id);
     return row(c, 'proposals', { kind: 'supplier-substitutes', status: 'prepared', poId: po.id, poVersion: po.version,
-      preparation: { actorId: c.actor.id, at: c.now }, preparationAuthority, inputDigest: frontier(c),
+      preparation: { actorId: c.actor.id, at: c.now }, preparationAuthority, inputs, inputDigest: digest(inputs),
       movementVersion: c.s.movements.at(-1)?.sequence ?? 0, supplierReplyId: reply.id, evidence, lines,
       assumptions: 'Owner-recorded exact equivalence only. Review records a recommendation; it changes no order, reservation, purchase, promise or message.' });
   }
@@ -140,7 +155,7 @@ export function supplierSubstitutes(c: Context, type: string, p: any): Row | und
   const proposal = get(c.s, 'proposals', p.proposalId); fresh(proposal, p.version);
   if (proposal.kind !== 'supplier-substitutes' || proposal.poId !== p.poId) fail('SUBSTITUTE_SOURCE', 'Review this comparison with its exact purchase source.');
   if (proposal.status !== 'prepared') fail('PROPOSAL_STATE', 'This recommendation already has a retained decision.');
-  if (proposal.inputDigest !== frontier(c)) fail('STALE', 'Comparison inputs or authority changed. Prepare again using current evidence.');
+  refuseChanged(comparisonChanges(c, proposal));
   authority(c, proposal.preparation.actorId, ['owner', 'agent']);
   authority(c, c.actor.id, ['owner']);
   for (const proof of c.s.substituteMappings.filter(mapping => mapping.enabled).map(mapping => mapping.authority)) authority(c, proof.actorId, ['owner']);
@@ -153,5 +168,5 @@ export function supplierSubstitutes(c: Context, type: string, p: any): Row | und
 
 export function supplierSubstituteView(c: Context, proposal: Row) {
   if (proposal.kind !== 'supplier-substitutes') return proposal;
-  return { ...proposal, reviewCurrent: proposal.inputDigest === frontier(c) };
+  return { ...proposal, reviewCurrent: !comparisonChanges(c, proposal).length };
 }
