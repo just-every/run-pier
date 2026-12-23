@@ -890,6 +890,17 @@ test("native import reads USD by default, refuses an unknown currency naming the
   const layerAmount = BigInt(layer.value.replace(".", ""));
   assert.equal(layerAmount / parse(layer.quantity), 2_500_000n, "the MUG opening ledger carries USD 2.50 per unit at six decimal places");
   assert.equal(layerAmount % parse(layer.quantity), 0n);
+
+  // Stock whose source has no cost stays unknown, never zero, and the way out
+  // carries what the rest cost in USD.
+  const later = input(rows + "p3,i2,l,quarantine,3,each,,\n", { sourceVersion: "v2", conversionRates: { AUD: "0.65" } });
+  b = await freeze(h, await h.command("import.stage", later));
+  await h.command("import.commit", { batchId: b.id, version: b.version });
+  const { valuation } = await (await h.request("/api/pier/reports")).json();
+  assert.deepEqual([valuation.total, valuation.unvaluedQuantity], [null, "3"]);
+  const exit = await (await h.request("/api/pier/native-export")).json();
+  const cells = exit.files.find(file => file.kind === "positions").csv.trim().split("\r\n").slice(1).map(row => row.slice(1, -1).split('","'));
+  assert.deepEqual(cells.map(cell => [cell[3], cell[4], cell[6]]).sort(), [["quarantine", "3", ""], ["sellable", "10", "2.5"], ["sellable", "4", "6.5"]]);
 });
 
 test('retained originals and signed mail produce cited hostile drafts; corrected owner review routes and approves once', async t => {

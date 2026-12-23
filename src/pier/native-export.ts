@@ -1,6 +1,7 @@
 import { exitMetadata } from './native-catalogue';
 import { decimal, fail, format, positions, type State } from "./model";
 import { isCreditHeld } from './customers/credit';
+import { costKey, positionUnitCosts } from './position-costs';
 const csv = (columns: string[], rows: Record<string, unknown>[]) =>
   [columns, ...rows.map((r) => columns.map((k) => r[k] ?? ""))]
     .map((r) =>
@@ -14,6 +15,8 @@ export function nativeExport(s: State) {
   if(s.dropships?.some(drop=>drop.status!=='cancelled'))fail('NATIVE_DROPSHIP','Native CSV cannot preserve direct supplier commitments, shipments and credits without turning them into warehouse stock. Use the complete archive and owner business JSON export.');
   if(s.items.some(item=>item.tracePolicy&&s.movements.filter(m=>m.itemId===item.id).reduce((n,m)=>n+BigInt(m.quantity),0n)>0n))fail('NATIVE_TRACE','The native CSV shape cannot retain stocked lot/serial identities. Use the complete archive and business JSON export rather than losing traceability.');
   if (s.orders.some(o=>o.lines.some((l:any)=>l.kit && decimal(l.quantity)>decimal(l.dispatched)+decimal(l.cancelled)))) fail('NATIVE_KITS', 'The native CSV shape cannot preserve open kit definitions and component allocations. Use the complete installation archive and business export; do not cut over these orders as single-SKU demand.');
+  const exportedAt = new Date().toISOString();
+  const unitCosts = positionUnitCosts(s, exportedAt);
   const files = [
     {
       name: "items.csv",
@@ -53,7 +56,7 @@ export function nativeExport(s: State) {
             status: p.status,
             quantity: p.quantity,
             unit: s.items.find((i) => i.id === p.itemId)!.unit,
-            cost: "0",
+            cost: unitCosts.get(costKey(p)) ?? "",
           })),
       ),
     },
@@ -173,7 +176,7 @@ export function nativeExport(s: State) {
   return {
     namespace: "pier-exit",
     sourceVersion: "pier-native-v1",
-    exportedAt: new Date().toISOString(),
+    exportedAt,
     filters:
       "current positions and remaining documents; credit policies, hold and override history require the complete installation archive; receipt-cost and webhook history are in the business export; webhook settings are excluded from CSV; transit requires completed transfer before cutover",
     cutoffTimezone: "Australia/Brisbane",
@@ -186,7 +189,7 @@ export function nativeExport(s: State) {
     costs: s.receipts,
     omissions: [
       "CSV restores the supported definitions, quantities and current bin allocations with new record identities. It does not restore the history of reservations, movements, shipments, returns or receipts.",
-      "Transit positions and receipt cost evidence are provided separately for reconciliation. CSV opening costs are zero and do not restore valuation or cost layers.",
+      "Transit positions and receipt cost evidence are provided separately for reconciliation. CSV opening costs are the average USD unit cost of each position today, with landed freight and duty; a blank cost is unknown. They do not restore separate cost layers or receipt dates.",
       "Bin barcodes and picking zones, party email addresses, supplier terms, sales prices and ship-to addresses, purchase destinations and original FX, channel holds and routing policies are outside the CSV shape.",
       "Business details, document templates and PDFs, financial records, trace and kit definitions, audit, automation and connection history require the complete installation archive. Reapply checkout branding through setup.",
     ],
