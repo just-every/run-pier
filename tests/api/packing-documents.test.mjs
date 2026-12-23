@@ -134,4 +134,9 @@ async function verifyAuthorizedDocumentDelivery(t) {
   const connection=(await h.state()).paymentConnections[0];await h.command('payment.disconnect',{version:connection.version});
   const plain=await h.command('print.generate',{kind:'invoice',sourceId:invoice.id}),posted=await h.command('print.send',{documentId:plain.id,version:plain.version,recipient:'buyer@example.test'});
   assert.equal(mail.length,4);assert.doesNotMatch(posted.body,/https?:/);assert.equal(mail[3].attachments[0].content,plain.pdf);assert.doesNotMatch(await pdfText(Buffer.from(plain.pdf,'base64')),/Pay now/);
+  // Nothing on that paper shows that part of it has been paid since, so the old balance is not mailed again.
+  const open=await h.command('print.generate',{kind:'customer-statement',sourceId:b.customer.id});
+  await h.command('payment.received',{invoiceId:invoice.id,version:(await h.state()).invoices.find(row=>row.id===invoice.id).version,amount:'2.00',receivedOn:'2026-11-06',method:'check',reference:'1041'});
+  for(const document of[plain,open])await h.command('print.send',{documentId:document.id,version:document.version,recipient:'buyer@example.test'},{error:'DOCUMENT_BALANCE'});
+  const current=await h.command('print.generate',{kind:'customer-statement',sourceId:b.customer.id});await h.command('print.send',{documentId:current.id,version:current.version,recipient:'buyer@example.test'});assert.equal(mail.length,5);
 }
