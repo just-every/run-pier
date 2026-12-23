@@ -1,0 +1,8 @@
+{
+  "version": "0.1.9",
+  "previousVersion": "0.1.8",
+  "publicReleaseNotes": "A company can move in from inFlow Inventory with its lots and expiry dates, general sales prices, open customer orders with their agreed price, PO number and ship-to address, and each customer's payment terms and credit limit. An invoice or statement PDF is no longer emailed once its open balance has changed. Undoing an import says first which general prices go with it, and names an edited record that prevents it.",
+  "migrations": [],
+  "breaking": false,
+  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies and rebuild; there are no migrations, and the update sends no mail. Preview again any import that was previewed but not approved on v0.1.8. An inFlow file already moved in on v0.1.8 asks for a review of its changed rows when it is imported again. To go back, use v0.1.8 on the same database: no record is lost and stock in lots can still be shipped there, but reports show no value for the stock while lots from a move are in it, general prices are not used for new orders, and an outdated invoice PDF without a payment link can be emailed again. The value and the prices return with v0.1.9."
+}

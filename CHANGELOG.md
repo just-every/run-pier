@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.1.10 — 2026-12-23
+
+A company that uses Stall, Pier and Pantry has each sale, cost, credit and payment in its books once, also for invoices written in Pier. An agent can cancel an order and record a return.
+
+Do this first:
+
+- **Say who enters shop sales.** If you or your agent record Stall's sales export in Pantry, choose **Entered from Stall's sales export** under **Books → Books settings → Paid Stall sales**. Otherwise shop sales stand in your books twice.
+- **Sign in once more.** People who were signed in before the update do this before they can answer an agent from a paired tool. Requests that waited in your Business at the update are asked again.
+
+What is new:
+
+- **Shop sales once.** Either Pier enters each sale when its parcel leaves, or Stall's export does and Pier adds only what the goods cost. The day an order was paid decides, so a change of choice neither doubles nor misses a sale. Sales that already stand in Pantry twice are named, with what to do.
+- **Invoices you write in Pier** go into Pantry once you authorize them, with their credit notes, their payments and a full credit if you void them. Choose the bank account for transfers, checks and cash in Books settings.
+- **Invoices from before the update** wait in Books. Enter them all, skip them all, or decide one by one.
+- **Freight and handling** of an order are on the invoice of its first parcel, once.
+- **Nothing left unsaid.** Books names goods that left without an authorized invoice and returns without a credit note. Orders, invoices and payments say whether Pantry has them.
+- **Cancel and return, for your agent.** It can cancel what is unsent on an order and record what came back, from the parcel it left in. Both follow your rules and approvals, and Pause stops them. It can also read what waits in Books, and it learns when a shop cannot be read and why.
+- **Your own agent.** On the **Agents** page, under **Your own agent**, you make a key that can only look, or one that can work. It is shown once and ends when you choose Stop.
+- **Your first yes.** If your company runs with Business, a waiting request reaches you there, and you can answer it after opening Pier from Business, also without mail. Under **Agents** you can turn imports off and on.
+- **Sign-in where mail reaches only you.** You can pass on a teammate's invitation link yourself and correct the address they sign in with.
+
+Known limits:
+
+- An invoice that was typed into Pantry by hand under another number is not recognised, and can stand twice. If number and total are the same but the invoice is a different one, enter Pier's by hand.
+- When Pier enters shop sales, postage, tax, downloads and money given back without a parcel are not in it. Only the export carries them.
+- Days are counted in UTC, so an order paid near midnight can belong to the day before or after the one in your shop. The same goes for an order marked paid later with an earlier date.
+- A payment you withdraw in Pier has to be reversed in Pantry by hand.
+- Invoices with sales tax or in another currency wait for you to enter them. Estimated tax on trade orders is not sent.
+- If the first parcel of an order was in Pantry before the update, that order's freight stays out.
+- Dropshipped sales still need an authorized credit. QuickBooks and Xero take no payments.
+- Turning imports off stops new imports. Undo stays possible, and so do sales spreadsheets and edits to your catalogue.
+- Pausing agents withdraws what a Business agent had waiting. The yes without mail needs Pier to be opened from Business.
+
+Going back to 0.1.9 works on the same database and loses no record, with these differences:
+
+- **Pier enters shop sales again, also when the export does.** Record only one of them while you are back.
+- Keys for your own agent do not work there. They work again with 0.1.10.
+- Reconnecting Pantry there drops the choice of who enters shop sales and the account for recorded payments. Choose both again afterwards.
+- Invoices authorized there wait for your decision after the next update.
+
 ## 0.1.9 — 2026-12-23
 
 A company can move in from inFlow Inventory with its lots and expiry dates, prices, customer orders and terms, and an outdated invoice PDF is no longer emailed. There are no migrations.
