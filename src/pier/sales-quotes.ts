@@ -29,6 +29,8 @@ export function isoDay(value: unknown, name: string): string {
     fail("DATE", `${name} must be a valid YYYY-MM-DD date.`);
   return day;
 }
+/** The owner writes the date on their own calendar, which can be a day ahead of UTC. */
+export const latestToday = (now: string) => new Date(Date.parse(now) + 14 * 3600000).toISOString().slice(0, 10);
 export function quoteLines(c: Context, p: any) {
   if (get(c.s, "parties", p.customerId).kind !== "customer")
     fail("CUSTOMER", "Choose a customer.");

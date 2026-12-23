@@ -78,14 +78,15 @@ async function verifyReceivedPayments(h, drafts, warehouse) {
   const receive = async (i, amount, options, change = {}) => h.command('payment.received', { invoiceId: drafts[i].id, version: (await invoice(i)).version, amount, receivedOn: '2026-11-06', method: 'bank-transfer', reference: 'Transfer 8841', ...change }, options);
   await receive(0, '13.50', { as: warehouse, error: 'SCOPE' });
   await receive(0, '13.51', { error: 'PAYMENT_AMOUNT' });
-  await receive(0, '13.50', { error: 'PAYMENT_DATE' }, { receivedOn: '2026-11-07' });
+  await receive(0, '13.50', { error: 'PAYMENT_DATE' }, { receivedOn: '2026-11-08' });
   await receive(0, '13.50', { error: 'INPUT' }, { reference: '' });
   const paid = await receive(0, '13.50');
   assert.deepEqual([paid.amount, paid.status, paid.receivedOn, paid.reference], ['13.500000000000', 'succeeded', '2026-11-06', 'Transfer 8841']);
   await receive(1, '20.00');
   assert.deepEqual([(await invoice(0)).balance, (await invoice(1)).balance], ['0.000000000000', '1.600000000000']);
   await receive(0, '1.00', { error: 'PAYMENT_AMOUNT' });
-  await receive(1, '1.60', {}, { reference: 'Transfer 8850' });
+  // It is already the 7th where this owner lives.
+  await receive(1, '1.60', {}, { reference: 'Transfer 8850', receivedOn: '2026-11-07' });
   const wrong = (await h.state()).invoicePayments.find(p => p.reference === 'Transfer 8850');
   await h.command('payment.withdraw', { paymentId: wrong.id, version: wrong.version, reason: 'Paid for another customer' });
   await h.command('payment.withdraw', { paymentId: wrong.id, version: wrong.version + 1, reason: 'Again' }, { error: 'PAYMENT_STATE' });
@@ -99,7 +100,7 @@ async function verifyOpeningInvoice(h, customerId, warehouse) {
   const before = await h.state();
   const bring = (change = {}, options) => h.command('invoice.opening', { customerId, number: 'INV-03029', invoiceDate: '2026-09-20', dueDate: '2026-10-20', openAmount: '352.00', system: 'Cin7 Core', ...change }, options);
   await bring({}, { as: warehouse, error: 'SCOPE' });
-  await bring({ invoiceDate: '2026-11-07', dueDate: '2026-12-07' }, { error: 'INVOICE_DATE' });
+  await bring({ invoiceDate: '2026-11-08', dueDate: '2026-12-07' }, { error: 'INVOICE_DATE' });
   await bring({ openAmount: '0.00' }, { error: 'INVOICE_AMOUNT' });
   const typo = await bring({ openAmount: '3520.00' });
   await bring({}, { error: 'INVOICE_NUMBER' });

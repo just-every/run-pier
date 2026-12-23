@@ -1,7 +1,7 @@
 import { fail, fresh, requireRole, text, type Context, type Row } from '../model';
 import { amount, money } from '../money';
 import { append, expireLinks, find, nativeBalance, records, requireNoCollection } from '../invoices/state';
-import { isoDay } from '../sales-quotes';
+import { isoDay, latestToday } from '../sales-quotes';
 
 const methods = ['bank-transfer', 'check', 'cash', 'other'];
 
@@ -21,7 +21,7 @@ function record(c: Context, p: any): Row {
   if (!methods.includes(p.method)) fail('PAYMENT_METHOD', 'Choose bank transfer, check, cash or other.');
   const reference = text(p.reference, 'Bank line, check number or receipt');
   const receivedOn = isoDay(p.receivedOn, 'Date the money arrived');
-  if (receivedOn > c.now.slice(0, 10)) fail('PAYMENT_DATE', 'Record a payment once the money has arrived.');
+  if (receivedOn > latestToday(c.now)) fail('PAYMENT_DATE', 'Record a payment once the money has arrived.');
   if (typeof p.amount !== 'string' || !/^\d{1,10}(\.\d{1,2})?$/.test(p.amount) || amount(p.amount) <= 0n) fail('PAYMENT_AMOUNT', 'Enter the amount that arrived, for example 528.00.');
   const value = amount(p.amount), balance = amount(nativeBalance(c.s, invoice.id));
   if (value > balance) fail('PAYMENT_AMOUNT', `Only ${invoice.currency} ${money(balance).slice(0, -10)} is open on ${invoice.reference}. Record that much here and the rest against the customer's other invoices.`);
