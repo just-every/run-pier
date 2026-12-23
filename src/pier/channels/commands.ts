@@ -160,7 +160,7 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
     for (const source of p.orders as ChannelOrder[]) {
       const prior = c.s.channelOrders.find(o => o.channelId === channel.id && o.externalId === source.externalId);
       if (prior?.orderId) {
-        if (channel.provider === 'stall' && source.payment) {
+        if (channel.provider === 'stall') {
           const order = get(c.s, 'orders', prior.orderId);
           try {
             if (source.reservationId !== order.id) fail('CHANNEL_PAYMENT', 'The shop payment points to a different reservation.');

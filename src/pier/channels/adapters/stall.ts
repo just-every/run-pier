@@ -11,17 +11,21 @@ function order(o: any): ChannelOrder {
   const currency = o.currency.toUpperCase();
   // Downloads never reach the warehouse, so Pier's order does not hold them.
   const goods = o.lines.filter((l: any) => !l.digitalFile), downloads = o.lines.filter((l: any) => l.digitalFile);
+  const link = { externalId: o.id, reference: o.id, customer: o.customerEmail ?? 'Erased Stall customer', currency, reservationId: o.reservation.id };
+  const lines = goods.map((l: any) => ({ externalId: l.sku, sku: l.sku, quantity: String(l.quantity) }));
+  // Pier keeps sales in US dollars, so Stall reserves another currency's goods without their money.
+  if (currency !== 'USD') return { ...link, lines };
   return {
-    externalId: o.id, reference: o.id, customer: o.customerEmail ?? 'Erased Stall customer', currency, reservationId: o.reservation.id,
+    ...link,
     // Stall's postage already has any postage discount taken off.
     charges: {
       goods: dollars(sum(goods, l => l.quantity * l.unitCents)), discount: dollars(sum(goods, l => discount(o, l))), downloads: dollars(sum(downloads, l => net(o, l))),
       postage: dollars(o.shippingCents ?? 0), tax: dollars(o.tax?.taxCents ?? o.movedFrom?.taxCents ?? 0), total: dollars(o.totalCents),
     },
-    // Pier's order holds the goods, so its payment is their share of the charge, as Stall itself records it.
-    payment: { provider: 'stripe', reference: o.payment.intentId, amount: dollars(sum(goods, l => net(o, l))), currency, paidAt: o.payment.paidAt, orderReference: o.id },
+    // Pier's order holds the goods, so its card payment is their share of the charge, as Stall itself records it.
+    ...(o.payment.intentId ? { payment: { provider: 'stripe' as const, reference: o.payment.intentId, amount: dollars(sum(goods, l => net(o, l))), currency, paidAt: o.payment.paidAt, orderReference: o.id } } : {}),
     // One unit's price after the discount keeps six places when the cents do not divide.
-    lines: goods.map((l: any) => ({ externalId: l.sku, sku: l.sku, quantity: String(l.quantity), price: (net(o, l) / l.quantity / 100).toFixed(net(o, l) % l.quantity ? 6 : 2) })),
+    lines: goods.map((l: any, i: number) => ({ ...lines[i], price: (net(o, l) / l.quantity / 100).toFixed(net(o, l) % l.quantity ? 6 : 2) })),
   };
 }
 
