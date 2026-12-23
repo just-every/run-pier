@@ -237,9 +237,9 @@ export function imports(c: Context, type: string, p: any): Row | undefined {
   requireRole(c, []);
   if (type === "import.stage") {
     if (p.provider && p.currency !== "USD")
-      fail("CURRENCY", "Incumbent move-in uses explicit USD costs.");
+      fail("CURRENCY", "Incumbent move-in uses explicit USD costs. Open purchase lines in another currency name it on the line and use the USD rate you enter.");
     const currency = p.provider ? "USD" : currencyCode(p.currency ?? "USD", "The batch");
-    const rates = p.provider ? {} : conversionRates(p.conversionRates, c.actor.id, c.now);
+    const rates = conversionRates(p.conversionRates, c.actor.id, c.now);
     text(p.sourceVersion);
     text(p.exportedAt);
     text(p.cutoffTimezone);

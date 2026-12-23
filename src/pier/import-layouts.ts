@@ -8,7 +8,7 @@ export const moveInFields: Record<string, string[]> = {
   customers: ['key', 'name'],
   positions: ['key', 'itemKey', 'locationKey', 'status', 'quantity', 'unit', 'cost', 'warehouse', 'bin'],
   orders: ['key', 'orderKey', 'customerKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'promiseDate'],
-  purchaseOrders: ['key', 'poKey', 'supplierKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'price', 'promiseDate'],
+  purchaseOrders: ['key', 'poKey', 'supplierKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'price', 'currency', 'promiseDate'],
   shippedSales: ['key', 'orderKey', 'invoiceNumber', 'customerKey', 'channel', 'channelOrderId', 'locationKey', 'warehouse', 'bin', 'date', 'itemKey', 'quantity', 'unit', 'price', 'currency', 'cost', 'salesRep'],
   salesCredits: ['key', 'saleKey', 'creditNumber', 'date', 'quantity', 'unit', 'price', 'currency', 'cost'],
   controls: ['locationKey', 'warehouse', 'bin', 'unit', 'quantity', 'value'],

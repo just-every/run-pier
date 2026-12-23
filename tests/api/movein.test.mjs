@@ -23,6 +23,22 @@ test('guided CSV move-in: review source coverage, independent totals, atomic app
   }
 });
 
+/** An importer buys abroad: a supplier's currency is no obstacle, and its open lines take the owner's rate. */
+async function checkForeignPurchases(h, input) {
+  const foreign = structuredClone(input), purchase = foreign.files.find(f => f.kind === 'purchaseOrders'), suppliers = foreign.files.find(f => f.kind === 'suppliers');
+  suppliers.csv = suppliers.csv.replace('USD', 'CNY');
+  purchase.csv = purchase.csv.replaceAll('USD', 'CNY');
+  const unmapped = await h.command('import.stage', foreign);
+  assert.deepEqual(unmapped.errors.map(e => [e.code, e.location?.artifact]), [['CURRENCY', purchase.name], ['CURRENCY', purchase.name]]);
+  purchase.columns.currency = 'Currency'; delete purchase.archivedColumns.Currency;
+  const unrated = await h.command('import.stage', foreign);
+  assert.ok(unrated.errors.some(e => e.code === 'CONVERSION_RATE' && /is in CNY/.test(e.message) && e.location.row === 2));
+  const rated = await h.command('import.stage', { ...foreign, conversionRates: { CNY: '0.14' } });
+  assert.deepEqual(rated.errors, []);
+  assert.deepEqual(rated.reconciliation.expectedReceipts[0].lines.map(l => [l.price, l.source]), [
+    ['0.196', { price: '1.4', currency: 'CNY', usdRate: '0.14' }], ['0.56', { price: '4', currency: 'CNY', usdRate: '0.14' }]]);
+}
+
 async function checkGuidedMoveIn(h, provider) {
   const input = await fixture(provider);
   if (provider === 'inflow') {
@@ -57,6 +73,7 @@ async function checkGuidedMoveIn(h, provider) {
     assert.equal(Buffer.from(retained.source.artifacts.find(a => a.name === purchase.name).original.base64, 'base64').toString('utf8'), completed.csv);
     assert.deepEqual((await h.state()).positions, []);
   }
+  if (provider === 'cin7-core') await checkForeignPurchases(h, input);
   const bad = structuredClone(input);
   bad.files.find(f => f.kind === 'controls').csv = bad.files.find(f => f.kind === 'controls').csv.replace('15.75', '15.76');
   let batch = await h.command('import.stage', bad);

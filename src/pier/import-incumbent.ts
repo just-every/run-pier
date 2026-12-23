@@ -9,6 +9,9 @@ import { sourcePromiseDate } from './import-normalize';
 import { applyPreset } from './import-presets';
 import { cin7StockWorkbook, moveInWorkbookBytes } from './import-workbook';
 import { historyPeriod, normalizeHistory } from './import-sales-history';
+import { currencyCode } from './import-currency';
+
+const usDollars = ['USD', 'US Dollar', 'US Dollars'];
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number }; inflowSale?: boolean };
 export function incumbentSource(p: any) {
@@ -145,9 +148,10 @@ export function incumbentSource(p: any) {
             }
             if (p.provider === 'cin7-core' && file.kind === 'positions' && ['Batch', 'Batch/Serial', 'Batch/Serial #', 'Expiry Date'].some(field => row.values[field]?.trim())) fail('UNSUPPORTED_TRACKING', 'A Cin7 Core batch, serial number or expiry date cannot be opened as untracked stock. Retain and reconcile this row separately.');
             if ((file.kind === 'items' && row.values.TrackSerials?.trim().toUpperCase() === 'TRUE') || Object.entries(row.values).some(([field, value]) => (field.startsWith('Tracking-') || ['Serial', 'ProductSerials'].includes(field)) && value.trim())) fail('UNSUPPORTED_TRACKING', 'Populated lot/serial tracking cannot be opened as untracked stock. Retain and reconcile these rows separately.');
-            for (const field of ['Currency', 'CurrencyCode', 'CurrencyName']) {
+            // A party's trading currency is not an amount; it stays in the original.
+            if (!['suppliers', 'customers'].includes(file.kind)) for (const field of ['Currency', 'CurrencyCode', 'CurrencyName']) {
               const currency = row.values[field];
-              if (currency && !['USD', 'US Dollar', 'US Dollars'].includes(currency)) fail('CURRENCY', `Source ${field} is ${currency}; provide independently reviewed USD values before cutover.`);
+              if (columns.currency !== field && currency && !usDollars.includes(currency)) fail('CURRENCY', `Source ${field} is ${currency}; provide independently reviewed USD values before cutover${file.kind === 'purchaseOrders' ? `, or map ${field} to the source currency and enter its USD rate` : ''}.`);
             }
           }
           const payload: Record<string, string> = { ...constants };
@@ -162,6 +166,9 @@ export function incumbentSource(p: any) {
           if (history && period) normalizeHistory(file.kind, payload, file.dateFormat, period);
           if (file.kind === 'purchaseOrders' || file.kind === 'orders') {
             text(document, 'Document identity');
+            // Only a non-USD line names its currency, so USD rows keep the identity they were imported with.
+            if (!payload.currency?.trim() || usDollars.includes(payload.currency.trim())) delete payload.currency;
+            else payload.currency = currencyCode(payload.currency, `Row ${row.row} of ${name}`);
             if (file.lineIdentity === 'document-ordinal' && !payload.key) payload.key = `${document}:line:${ordinal}`;
             if (!['remaining', 'ordered-less-fulfilled'].includes(file.quantityMeaning ?? '')) fail('OPEN_QUANTITY', 'State whether the source quantity is remaining, or ordered less fulfilled.');
             if (file.quantityMeaning === 'ordered-less-fulfilled' && payload.fulfilled === undefined) fail('OPEN_QUANTITY', 'Map the fulfilled quantity before computing remaining demand.');
