@@ -6,13 +6,26 @@ export type ActorAgent = {
   paired: boolean;
   /** Set for a call admitted by a Business token. */
   consent?: string;
-  /** Set for a call admitted by an installer-issued grant. */
+  /** Set for a call admitted by an installer-issued grant or by a key the owner made. */
   grantId?: string;
+  /** That grant is a key the owner made (/agents/keys): it ends with the access its maker had then. */
+  ownKey?: boolean;
   /** People who approved this exact call on the Agents page. */
   approvedBy: string[];
   /** The agent says this is a separate one, not a repeat of the same call (agent-door/repeats.ts). */
   again?: boolean;
 };
+
+/** The version of a person's access: it changes with their operator role or status, and with their Pier role. */
+export const accessVersionSql = `SELECT o.version||'.'||COALESCE((SELECT version FROM pier_records WHERE kind='roles' AND id=o.id),0) AS version FROM oa_operators o WHERE o.id=?`;
+
+/** A call a person approved outlives the grant or key that asked for it: only an owner's revocation ends it, not a renewal or its own end. */
+function grantAuthority(operatorId: string, agent: ActorAgent): [string, ...(string | number)[]] {
+  const approved = agent.approvedBy.length > 0;
+  const life = approved ? "(revoked_at IS NULL OR revoked_by='superseded')" : 'revoked_at IS NULL AND expires_at>?';
+  return [`EXISTS(SELECT 1 FROM agent_door_installer_grants WHERE id=? AND agent=? AND sponsor=? AND ${life}${agent.ownKey ? ` AND kid=(${accessVersionSql})` : ''})`,
+    agent.grantId!, agent.id, operatorId, ...(approved ? [] : [Date.now()]), ...(agent.ownKey ? [operatorId] : [])];
+}
 
 const unrevoked = (list: 'agents' | 'consents') => `NOT EXISTS(SELECT 1 FROM agent_door_state d,json_each(d.envelope,'$.revoked.${list}') WHERE d.id=1 AND value=?)`;
 
@@ -23,12 +36,7 @@ export function agentAuthority(operatorId: string, agent: ActorAgent) {
     ['(NOT EXISTS(SELECT 1 FROM pier_strong_policy WHERE id=1 AND required=1) OR EXISTS(SELECT 1 FROM pier_strong_users u JOIN pier_strong_factors f ON f.operator_id=u.operator_id AND f.generation=u.generation WHERE u.operator_id=? AND f.confirmed=1 AND u.restore_paused=0))', operatorId],
     ['NOT EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=1)'],
     ['EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)', agent.id, operatorId],
-    agent.grantId
-      // A call a person approved outlives the grant that asked for it: only an owner's revocation ends it, not a renewal or the grant's own end.
-      ? agent.approvedBy.length
-        ? ["EXISTS(SELECT 1 FROM agent_door_installer_grants WHERE id=? AND agent=? AND sponsor=? AND (revoked_at IS NULL OR revoked_by='superseded'))", agent.grantId, agent.id, operatorId]
-        : ['EXISTS(SELECT 1 FROM agent_door_installer_grants WHERE id=? AND agent=? AND sponsor=? AND revoked_at IS NULL AND expires_at>?)', agent.grantId, agent.id, operatorId, Date.now()]
-      : ['EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)'],
+    agent.grantId ? grantAuthority(operatorId, agent) : ['EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)'],
   ];
   if (agent.paired) rules.push(
     ["EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND json_extract(envelope,'$.paused')=0)"],

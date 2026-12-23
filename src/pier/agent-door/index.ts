@@ -4,6 +4,7 @@ import { createBusinessSettings } from '../../modules/business-settings/index.ts
 import { operatorAuth, runtimeBindings, type Bindings } from '../../auth.server'
 import { assured } from '../../strong-auth/assurance'
 import { installer } from './installer'
+import { scopes } from './native'
 import { pierPeople } from './people'
 import { instructions, pierTools } from './tools'
 import { pierTeam } from './team'
@@ -43,7 +44,7 @@ export async function agentResponse(request: Request, original: Bindings, execut
   const people = pierPeople(env)
   if (await needsCode(request, env)) return new Response(null, { status: 303, headers: { location: '/security', 'cache-control': 'no-store' } })
   return createAgentDoor({ seed: 'pier', name: (branding as { name?: string }).name?.trim() || 'Pier', specialist: 'inventory controller', instructions, db: env.DB, origin: env.AUTH_ORIGIN, trust: ring,
-    capabilities, people, installer: installer(env, people), tools: pierTools({ env, execution }), resources: [], notTools,
+    capabilities, people, installer: installer(env, people), ownKeys: { look: [scopes.read], work: [scopes.write] }, tools: pierTools({ env, execution }), resources: [], notTools,
     // Pier erases in one atomic write (erasure.ts), so no call ever meets a half-erased person.
     erasure: { secret: env.SESSION_SECRET, fenced: async () => false } }).handle(request)
 }

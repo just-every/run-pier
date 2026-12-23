@@ -11,6 +11,12 @@ async function shop(t) {
   return { h, b, installer, call: agentClient(h.origin, issued.body.grant.token) };
 }
 const done = answer => { assert.ok(answer.result, JSON.stringify(answer)); return answer.result; };
+/** A key the owner makes for his own agent on /agents/keys. */
+async function ownKey(h, access) {
+  const made = await h.request('/agents/api/keys', { method: 'POST', body: { name: `Mine to ${access}`, access, days: 30 } }), body = await made.json();
+  assert.equal(made.status, 201, JSON.stringify(body));
+  return { agent: body.key.agent, call: agentClient(h.origin, body.key.token) };
+}
 const stockOf = async (call, itemId) => done(await call('pier.stock.read', { itemId })).items[0].stock;
 
 /** SURFACE-001: an agent runs a day of stock on its own grant, and the owner decides the write-off. */
@@ -89,8 +95,23 @@ export async function agentDay(t) {
   await h.request(`/__test/prepared/${pause}`, { method: 'DELETE' });
   assert.ok((await prepared).code);
   assert.ok((await call('pier.parties.update', add)).code);
+  // The owner's own agent, on a key: one to look, one to work, each ending with Stop or with the access of whoever made it.
+  const look = await ownKey(h, 'look'), work = await ownKey(h, 'work');
+  done(await look.call('pier.stock.read'));
+  assert.equal((await look.call('pier.parties.update', add)).code, 'insufficient_scope');
+  assert.equal((await work.call('pier.counts.manage', { action: 'approve', countId: more.id, version: more.version })).code, 'approval_required');
   const after = await h.state();
   assert.ok(after.version === version && !after.parties.some(party => party.name === add.name));
+  assert.ok(done(await work.call('pier.parties.update', { ...add, name: 'Own Agent Co' })).party.id);
+  const late = randomUUID(), stopped = work.call('pier.parties.update', add, { headers: { 'x-pier-test-pause': late } });
+  for (let ready = false; !ready;) ready = (await (await h.request(`/__test/prepared/${late}`)).json()).ready;
+  assert.equal((await people(`agents/${encodeURIComponent(work.agent)}/revoke`)).status, 200);
+  await h.request(`/__test/prepared/${late}`, { method: 'DELETE' });
+  assert.ok((await stopped).code);
+  assert.ok((await work.call('pier.stock.read')).code);
+  await h.db.prepare("UPDATE oa_operators SET version=version+1 WHERE role='owner'").run();
+  assert.ok((await look.call('pier.stock.read')).code);
+  assert.ok(!JSON.stringify((await h.db.prepare("SELECT data FROM pier_records WHERE kind='parties'").all()).results).includes(add.name));
 }
 
 /** DATA-002: erasing a customer also clears what an agent's calls kept about them. */
@@ -107,7 +128,8 @@ export async function agentErasure(t) {
   for (const value of [party.id, args.name, args.email]) assert.ok(!after.includes(value), value);
   assert.equal((await call('pier.parties.update', args, { key: 'add-forget' })).code, 'subject_erased');
 
-  // Erasing the owner it acted for takes their name out too, and ends the agent.
+  // Erasing the owner it acted for takes their name out too, and ends the agent and the keys they made.
+  const mine = await ownKey(h, 'work');
   const { id, email } = await h.db.prepare("SELECT id,email FROM oa_operators WHERE role='owner'").first();
   await h.db.prepare("UPDATE agent_door_audit SET row=json_set(row,'$.sponsor.name','Greta Holm','$.label','Shop agent for Greta Holm') WHERE json_extract(row,'$.tombstone') IS NULL").run();
   const enter = async () => (await fetch(`${h.origin}/auth/dev/enter?as=member`, { redirect: 'manual', headers: { 'x-rer-dev-key': h.devKey } })).headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
@@ -118,4 +140,6 @@ export async function agentErasure(t) {
   const history = await kept();
   assert.ok(history.includes(id) && !history.includes('Greta Holm') && !history.includes(email));
   assert.ok((await call('pier.stock.read')).code);
+  assert.ok((await mine.call('pier.stock.read')).code);
+  assert.ok(!JSON.stringify((await h.db.prepare('SELECT * FROM agent_door_installer_grants').all()).results).includes('Mine to'));
 }

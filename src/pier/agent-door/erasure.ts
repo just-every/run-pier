@@ -105,12 +105,14 @@ const operatorNames: Array<{ table: Table; column: string; who: string; set: Rec
   { table: 'agent_door_reviews', column: 'saved', who: '$.principal.person.id', set: { '$.principal.person.name': '?2', '$.principal.person.email': "''" } },
 ]
 
-/** Takes an erased operator's name and address out of what agents did for them, ends those agents, and retires them from
- * the agent policy and the Business roster. The company's record of the work itself stays. */
+/** Takes an erased operator's name and address out of what agents did for them, ends those agents and the keys they made,
+ * and retires them from the agent policy and the Business roster. The company's record of the work itself stays. */
 export async function eraseOperatorFromDoor({ db, secret, id, at }: Erasure, operator: NativeSubject) {
   return [
     ...await agentErasureStatements({ db, secret, map: operatorArtifacts, subject: { operator: operator.id, policyRefs: JSON.stringify(await operatorPolicyRefs(db, operator.id)) }, tombstone: { erasure_id: id, at }, checkpoint: async () => [] }),
     ...operatorNames.map(({ table, column, who, set }) => db.prepare(`UPDATE ${table} SET ${column}=json_replace(${column},${Object.entries(set).map(([path, value]) => `'${path}',${value.replace('@', column)}`).join()}) WHERE json_extract(${column},'${who}')=?1`).bind(operator.id, anonymous)),
     db.prepare(`UPDATE agent_door_approvals SET approvals=(SELECT json_group_array(CASE WHEN json_extract(value,'$.person')=?1 THEN json_replace(value,'$.name',?2) ELSE json(value) END) FROM json_each(approvals)) WHERE instr(approvals,?1)>0`).bind(operator.id, anonymous),
+    // A key carries the words its maker named it with.
+    db.prepare("UPDATE agent_door_installer_grants SET agent_name='Erased key',revoked_at=coalesce(revoked_at,?2),revoked_by=CASE WHEN revoked_at IS NULL THEN 'erased' ELSE revoked_by END WHERE sponsor=?1 AND agent GLOB 'own:*'").bind(operator.id, Date.parse(at)),
   ]
 }

@@ -3,10 +3,11 @@ import { authConfig, operatorAuth, type Bindings } from '../../auth.server'
 import { requireAssurance } from '../../strong-auth/assurance'
 import { preparationScoped } from '../preparation-scope'
 import { customerScoped } from '../permissions'
+import { accessVersionSql } from '../agent-authority'
 import type { Actor } from '../model'
 
-/** How the door names a call made on an installer-issued grant. */
-const installerClient = 'installer-grant:'
+/** How the door names a call made on an installer-issued grant, and on a key the owner made. */
+const grantClient = /^(installer-grant|own-key):(.+)$/
 interface NativeRow { version: number; operatorRole: string; status: string; displayName: string; data: string | null; enrolled: number; required: number }
 
 /** The sponsor's current native authority: oa_operators owns identity, Pier's role record owns the edition role.
@@ -35,12 +36,15 @@ function actorOf(id: string, row: NativeRow): Actor | null {
 export async function doorActor(env: Bindings, ctx: ToolContext): Promise<Actor> {
   const row = await nativeRow(env, ctx.person.id), actor = row && actorOf(ctx.person.id, row)
   if (!actor) throw new ToolRefusal('sponsor_unavailable', 'The person this agent acts for may not use Pier now.')
+  const [, issued, grantId] = ctx.clientId?.match(grantClient) ?? []
   return { ...actor, agent: { id: ctx.agent.id, name: ctx.agent.name, paired: !!env.RER_OWNER_CLAIM_PUBLIC_KEYS, consent: ctx.consent,
-    grantId: ctx.clientId?.startsWith(installerClient) ? ctx.clientId.slice(installerClient.length) : undefined, approvedBy: ctx.approvers.map(person => person.id) } }
+    grantId, ownKey: issued === 'own-key', approvedBy: ctx.approvers.map(person => person.id) } }
 }
 
 export function pierPeople(env: Bindings): PeopleAdapter {
-  const base = operatorAuthPeople({ db: env.DB, allowList: authConfig(env).allowList, session: request => operatorAuth(env).getSession(request) })
+  const auth = operatorAuth(env)
+  const base = operatorAuthPeople({ db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
+    provenNow: request => auth.provenWhereMailReaches!(request) })
   const project = async (person: Person | null): Promise<Person | null> => {
     if (!person) return null
     const row = await nativeRow(env, person.id), actor = row && actorOf(person.id, row)
@@ -49,6 +53,9 @@ export function pierPeople(env: Bindings): PeopleAdapter {
   return {
     person: async id => project(await base.person(id)),
     sponsor: async claims => project(await base.sponsor(claims)),
+    // A key ends with the access its maker had, so it follows the Pier role as well as the operator.
+    async accessVersion(id) { return await env.DB.prepare(accessVersionSql).bind(id).first<string>('version') },
+    provenNow: base.provenNow, businessRunningSql: base.businessRunningSql,
     businessMember: person => base.businessMember!(person),
     // Only a positively running Business keeps Business authority: no settings row is a stop.
     async businessStopped() { return !await env.DB.prepare('SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0').first() },

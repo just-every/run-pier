@@ -55,7 +55,7 @@ export function Operators({ state, run, busy, refresh }: Props) {
     } finally { inFlight.current = false; setPending(false) }
   }
 
-  return <section className="panel"><h2>Operator roles</h2><p><a href="/security">Security settings</a></p>
+  return <section className="panel"><h2>Operator roles</h2><p><a href="/security">Security settings</a> · <a href="/agents">Agents</a> · <a href="/agents/keys">Let your own agent in</a></p>
     <Table headings={['Operator', 'Status', 'Pier role', 'Commercial visibility', 'Physical stock grant']}>{operators.map(operator => {
       const assigned = records(state, 'roles').find(role => role.id === operator.id)
       return <tr key={operator.id}>

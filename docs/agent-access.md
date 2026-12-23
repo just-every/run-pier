@@ -78,6 +78,27 @@ owner and team members bind to existing Pier people, and the Business can stop
 or pause every agent at once. Without a Business, the owner sets the policy on
 `/agents`.
 
+## Letting your own agent in
+
+An owner can let in an agent he runs himself, such as Claude Code or Codex,
+without a Business account. Open **Let your own agent in** under **Activity**,
+**Operator roles**, or go to `/agents/keys`, name the key and choose what it may
+do:
+
+- **Look only** (`pier:read`) opens the tools that read. A change is refused.
+- **Look and work** (`pier:read` and `pier:write`) also opens the tools that
+  make changes, under the policy on `/agents`: what the policy holds still waits
+  for a person.
+
+The key is shown once and ends after 7, 30 or 90 days. The page lists every key,
+when it was last used and what it did last. **Stop** ends a key at once: its next
+call is refused, and nothing it had begun or asked for is written. Pause stops
+every key until agents are resumed. A key also ends when its maker is no longer
+an owner, or when their operator or Pier role changes. Only an owner makes one,
+and where Pier can mail him he confirms it is him first.
+
+## The installer's grant
+
 Whoever deploys Pier can also issue their agent its own grant for one job, "Run
 the stock" (`run-stock`, scopes `pier:read` and `pier:write`), acting for the
 installation's first active owner. See [Operations](../OPERATIONS.md#the-agents-own-grant).
@@ -87,7 +108,8 @@ Without the installer's public keys this path does not exist.
 
 Erasing a customer or supplier also clears what the agent's calls kept about
 them; the calls stay counted. Erasing an operator takes their name and address
-out of the agent's history and ends the agents that acted for them. Issue the
+out of the agent's history and ends the agents that acted for them, with the keys
+they made and the names of those keys. Issue the
 next grant under a new agent id.
 
 Run `node node_modules/@runeditrun/rer/cli/agent-door.mjs .` to check the door
