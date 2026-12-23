@@ -50,6 +50,7 @@ export function Sales({ state, run, busy, documentId = '', warehouse = '', order
         note="Orders on credit hold reserve no stock. Other orders reserve what is available and backorder the remainder."
         onSubmit={data => run(documentType === 'quote' ? 'quote.create' : 'order.create', {
           customerId: text(data, 'customerId'),
+          customerPO: text(data, 'customerPO'),
           promiseDate: text(data, 'promiseDate'),
           requestedDate: text(data, 'requestedDate'),
           channel: text(data, 'channel'),
@@ -77,6 +78,7 @@ export function Sales({ state, run, busy, documentId = '', warehouse = '', order
       >
         <label className="field"><span>Document type</span><select name="documentType" aria-label="Document type" value={documentType} onChange={e=>setDocumentType(e.target.value)}><option value="order">Sales order</option><option value="quote">Versioned quote</option></select></label>
         <Select label="Customer" name="customerId" rows={parties.filter(party => party.kind === 'customer')} />
+        <Field label="Customer PO" name="customerPO" required={false} hint="The customer's own order number. It prints on their invoice." />
         <Field label="Promise date" name="promiseDate" type="date" required={false} />
         {documentType === 'order' && <Field label="Customer requested date" name="requestedDate" type="date" required={false} />}
         <Select label="Order warehouse" name="warehouse" rows={[...new Set(locations.map(l => l.warehouse))].map(w => ({ id: w, version: 1, label: w }))} required={false} defaultValue={orderWarehouse || undefined} />

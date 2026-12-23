@@ -32,7 +32,7 @@ async function verifyPartialShipmentDrafts(t) {
   const { h, b, warehouse } = await invoiceStock(t);
   await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed estimate' });
   const order = await h.command('order.create', {
-    customerId: b.customer.id, shipTo: { state: 'CA', country: 'US' },
+    customerId: b.customer.id, customerPO: 'NG-2198', shipTo: { state: 'CA', country: 'US', postalCode: '94107', address1: '30 Dock Road' },
     lines: [{ itemId: b.item.id, quantity: '5', price: '10' }],
   });
   const firstPayload = dispatch(order, 'First partial', '1.25'), commandId = randomUUID();
@@ -123,7 +123,8 @@ async function verifyPlainLists(h, warehouse) {
   const invoices = (await list('invoices'))[1].split('\r\n');
   assert.equal(invoices.find(line => line.startsWith('"INV-03029"')), `"INV-03029","${customer.name}","","","2026-09-20","2026-10-20","USD","352.00","","0.00","352.00","0.00","issued"`);
   const short = state.invoices.find(i => i.balance === '1.600000000000');
-  assert.match(invoices.find(line => line.startsWith(`"${short.reference}","${customer.name}","${order.reference}",`)), /"20\.00","1\.60","issued"$/);
+  assert.match(invoices.find(line => line.startsWith(`"${short.reference}","${customer.name}","${order.reference}","NG-2198",`)), /"20\.00","1\.60","issued"$/);
+  assert.match((await list('open-sales-orders'))[1], /,"NG-2198",.*"30 Dock Road, CA, 94107, US",.*"1\.75"/);
   assert.match((await list('payments'))[1], /"2026-11-06","[^"]+","INV-03029","352\.00","USD","bank-transfer","Transfer 8901"/);
   assert.doesNotMatch((await list('payments'))[1], /Transfer 8850/);
   for (const name of ['products', 'stock', 'customers', 'customer-prices', 'suppliers', 'open-sales-orders', 'open-purchase-orders']) assert.equal((await list(name))[0], 200, name);

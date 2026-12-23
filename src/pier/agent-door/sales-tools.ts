@@ -37,7 +37,7 @@ export function salesTools(host: DoorHost): ToolDefinition[] {
     write(host, {
       name: 'pier.orders.create', title: 'Enter a sales order', clauses: ['PIER-004'],
       description: 'Enters a sales order and sets aside what is free, exactly as the New sales order form does. Name the warehouse that ships it: without one, and without a routing rule, nothing is set aside. The answer shows what is reserved and what is short (backorder); promise a customer only what is reserved. The same goods for the same customer within two days are refused as a repeat unless again is true.',
-      inputSchema: object({ customerId: text, lines: lines(itemLines), promiseDate: day, requestedDate: day, warehouse: text, channel: text, shipTo: address, freight: quantity, handling: quantity, again }, ['customerId', 'lines']),
+      inputSchema: object({ customerId: text, customerPO: text, lines: lines(itemLines), promiseDate: day, requestedDate: day, warehouse: text, channel: text, shipTo: address, freight: quantity, handling: quantity, again }, ['customerId', 'lines']),
       measure: args => (args.lines as Row[]).length,
       // Whoever approves it sees the prices and their currency; a later change of currency asks them again.
       summary: async (args, ctx) => {

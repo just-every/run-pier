@@ -230,7 +230,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     if(p.currency !== undefined && !['USD','CAD'].includes(p.currency)) fail('CURRENCY','Quotes support USD and owner-reviewed CAD.');
     if(p.warehouse && !c.s.locations.some(l=>l.kind==='bin'&&l.warehouse===p.warehouse)) fail('WAREHOUSE','Choose an existing warehouse.');
     const lines=quoteLines(c,p);
-    const quote=row(c,'orders',{reference:nextReference(c.s.orders,'SO'),customerId:p.customerId,...repDefaults(c.s,p.customerId),warehouse:p.warehouse||null,promiseDate:p.promiseDate||null,channel:'manual',currency:p.currency??'USD',documentType:'quote',lines});
+    const quote=row(c,'orders',{reference:nextReference(c.s.orders,'SO'),customerId:p.customerId,...repDefaults(c.s,p.customerId),warehouse:p.warehouse||null,promiseDate:p.promiseDate||null,...(p.customerPO?{customerPO:text(p.customerPO,'Customer PO')}:{}),channel:'manual',currency:p.currency??'USD',documentType:'quote',lines});
     routeOrder(c,quote,{...p,routingSource:p.routingSource??'manual'});Object.assign(quote,quoteTerms(c,{...p,warehouse:quote.routing?.reserveWarehouses?.length>1?null:quote.warehouse},lines));reserve(c,quote);
     return orderView(c,quote);
   }
@@ -286,6 +286,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
       warehouse: p.warehouse ? text(p.warehouse, "Warehouse") : null,
       promiseDate: p.promiseDate ?? null,
       ...(p.requestedDate ? { requestedDate: isoDay(p.requestedDate, 'Requested date') } : {}),
+      ...(p.customerPO ? { customerPO: text(p.customerPO, 'Customer PO') } : {}),
       channel: text(p.channel ?? "manual", "Order channel"),
       currency,
       ...(currency === "USD" ? {} : { usdRate }),
