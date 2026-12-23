@@ -10,6 +10,7 @@ export const links = {
   docs: '/docs',
   contract: '/contract',
   source: repository,
+  family: 'https://justevery.com/pier/',
   licence: `${repository}/blob/main/LICENSE`,
   // The hosted demo (DEMO.md): a throwaway Pier filled through its own commands.
   demo: 'https://demo.run-pier.com/',
