@@ -1121,6 +1121,8 @@ The primary journey: an owner moves stock, parties and open orders in from the i
 
 Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every call; this section presets none.
 
+**Who comes in and who decides.** A held call by a linked Business's agent answers with `business_request`, so the question reaches the owner's Business at once. An owner lets his own agent in with a key made at `/agents/keys`, to look or to look and work, without a Business account; Stop, Pause, its end and a change of its maker's access end it inside every write. Where a Business is linked, a decision needs a session that shows its person: an email link, an identity provider or an Open the Business signed. The installation claim and `rer signin` read and pause. The owner of a linked Business turns imports off and on; undo stays open.
+
 **How Pier computes each class.**
 - *standard*: stock movements recorded from physical events (receipts, transfers, picks, packs, dispatches, returns, counts and their linked corrections), drafts, staged imports, proposals, routing and rule edits, reads and reports; each is withdrawn or corrected in the product by a linked command. Facts: the item count and the warehouses touched.
 - *money*: committing a PO, applying a supplier price or quantity change, approving a supplier bill or credit, authorizing, crediting or voiding a customer invoice, a refund, a payment link, a write-off and a label purchase. Facts: the amount in USD and its source currency, and the counterparty, *known* for a supplier, customer or carrier on record and *new* otherwise.

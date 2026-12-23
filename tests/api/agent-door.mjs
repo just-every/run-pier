@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { basics, buy, installation } from './harness.mjs';
-import { agentClient, installerKey } from './agent-fixture.mjs';
+import { agentClient, installerKey, invented } from './agent-fixture.mjs';
 
 async function shop(t) {
   const installer = installerKey(), h = await installation({ bindings: { RER_AGENT_INSTALLER_KEYS: installer.ring } });
@@ -112,6 +112,32 @@ export async function agentDay(t) {
   await h.db.prepare("UPDATE oa_operators SET version=version+1 WHERE role='owner'").run();
   assert.ok((await look.call('pier.stock.read')).code);
   assert.ok(!JSON.stringify((await h.db.prepare("SELECT data FROM pier_records WHERE kind='parties'").all()).results).includes(add.name));
+}
+
+/** A linked company's agent asks for the first yes: the question reaches the Business, and the owner answers from a signed
+ * Open with mail off. The same owner turns imports off and on. */
+export async function firstYes(t) {
+  const business = invented('owner@example.test'), h = await installation({ production: true, bindings: { ...business.bindings, AUTH_LOCAL: 'false', MAIL_PROVIDER: 'none' } });
+  t.after(() => h.close());
+  assert.deepEqual(await business.link(h), [200, 200]);
+  const call = agentClient(h.origin, business.token(h.origin), (url, { headers, body }) => h.request(new URL(url).pathname, { method: 'POST', as: '', headers, body: JSON.parse(body) }));
+  const ada = { kind: 'customer', name: 'Ada Weaver' }, held = await call('pier.parties.update', ada, { key: 'first-yes' });
+  assert.equal(held.code, 'approval_required', JSON.stringify(held));
+  assert.deepEqual([held.business_request.tool, held.business_request.arguments.id], ['native_approval.reference', held.approval.id]);
+  const path = `/agents/api/approvals/${held.approval.id}`, { approval } = await (await h.request(path)).json();
+  const decide = as => h.request(`${path}/approve`, { method: 'POST', as, body: { revision: approval.revision, summary_sha256: approval.summary_sha256 } });
+  // The installation claim shows who deployed Pier, not that the owner is there.
+  assert.equal((await decide()).status, 403);
+  const owner = await business.open(h);
+  assert.equal((await (await decide(owner)).json()).approval.state, 'executed');
+  assert.ok(done(await call('pier.parties.update', ada, { key: 'first-yes' })).party.id);
+
+  const turn = to => h.request(`/agents/api/imports/${to}`, { method: 'POST', as: owner });
+  const bring = { namespace: 'incumbent', sourceVersion: '1', exportedAt: '2026-12-01T00:00:00Z', cutoffTimezone: 'UTC', filters: '', mappingRevision: '1', files: [{ kind: 'items', name: 'items.csv', csv: 'key,sku,name,barcode,unit,packSize\nk1,SKU-1,Thing,,each,1\n' }] };
+  assert.equal((await turn('off')).status, 200);
+  await h.command('import.stage', bring, { error: 'IMPORTS_CLOSED' });
+  assert.equal((await turn('on')).status, 200);
+  await h.command('import.stage', bring);
 }
 
 /** DATA-002: erasing a customer also clears what an agent's calls kept about them. */

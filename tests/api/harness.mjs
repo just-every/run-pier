@@ -84,7 +84,7 @@ export async function installation(edge = {}) {
           ...(as ? { cookie: as } : {}),
           ...extraHeaders,
         },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(body !== undefined ? { body: body instanceof URLSearchParams ? body.toString() : JSON.stringify(body) } : {}),
       });
     const boot = await request("/auth/bootstrap", {
       method: "POST",

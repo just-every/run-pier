@@ -48,7 +48,8 @@ them with a person.
 An approval shows what will happen, with an order's prices and their currency.
 If the company's currency changes while it waits, it is refused and the agent
 asks again. What an owner approves still runs after the agent renews its grant
-or the grant ends; Pause and revoking the agent stop it.
+or the grant ends; Pause and revoking the agent stop it. Pause also withdraws what
+an agent of the Business had waiting: once agents are resumed, it asks again.
 
 An agent prepares purchase orders; a person approves and commits them in
 Purchasing. Invoices, returns, transfers, items, bins, roles, settings and

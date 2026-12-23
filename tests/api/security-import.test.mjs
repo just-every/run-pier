@@ -1,4 +1,4 @@
-import { agentDay, agentErasure } from './agent-door.mjs';
+import { agentDay, agentErasure, firstYes } from './agent-door.mjs';
 import { securityDelegation } from './security-delegation.mjs';
 import { proofAge } from './strong-proof.mjs';
 import { authenticatorCode } from './strong-auth-fixture.mjs';
@@ -1150,7 +1150,7 @@ test('owner-reviewed subject erasure clears linked private copies and queued mes
   const sent = await h.command('mail.process', {}); assert.ok(sent.every(row => row.phase !== 'sent'));
   await h.restartWithFreshSigningKey();
   assert.deepEqual(await (await h.request('/api/pier/audit?documentId=' + customer.id)).json(), history);
-  await agentErasure(t);
+  await Promise.all([agentErasure(t), firstYes(t)]);
 });
 
 test('erasing an operator revokes private authority and anonymizes the human label while keeping their stock provenance', async t => {
