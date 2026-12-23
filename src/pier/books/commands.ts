@@ -4,6 +4,7 @@ import { seal } from '../channels/secrets';
 import { PANTRY_CREDENTIAL } from './adapters/pantry-client';
 import { pantryOrigin } from './pantry-accounts';
 import { planBooks } from './planning';
+import { chooseStallSales } from './stall-sales';
 import { amount, money, toCents, usdText } from '../money';
 export async function books(c:Context,type:string,p:any,env:Bindings):Promise<any> {
   if(!type.startsWith('book.'))return;
@@ -27,7 +28,7 @@ export async function books(c:Context,type:string,p:any,env:Bindings):Promise<an
       const reason = { code, accountId, approvalLimit, approvedBy: c.actor.id, approvedAt: c.now };
       if (index < 0) reasons.push(reason); else reasons[index] = reason;
     }
-    const connection={writeOffReasons:reasons,id:'pantry',version:(old?.version??0)+1,provider:'pantry',baseUrl:url.origin,enabled:true,problem:null,approvedBy:c.actor.id,createdAt:old?.createdAt??c.now,inventoryAccountId:text(p.inventoryAccountId,'Inventory asset account'),cogsAccountId:text(p.cogsAccountId,'Cost of goods expense account'),revenueAccountId:text(p.revenueAccountId,'Sales income account'),writeOffAccountId:p.writeOffAccountId?text(p.writeOffAccountId,'Damaged stock expense account'):old?.writeOffAccountId??null,landedCostAccountId:p.landedCostAccountId?text(p.landedCostAccountId,'Freight and duty account'):old?.landedCostAccountId??null,purchaseTaxAccountId:p.purchaseTaxAccountId?text(p.purchaseTaxAccountId,'Purchase tax account'):old?.purchaseTaxAccountId??null,stripeBankAccountId:p.stripeBankAccountId?text(p.stripeBankAccountId,'Stripe payment account'):old?.stripeBankAccountId??null,taxCode:'exempt',lastSync:old?.lastSync??null};
+    const connection={writeOffReasons:reasons,id:'pantry',version:(old?.version??0)+1,provider:'pantry',baseUrl:url.origin,enabled:true,problem:null,approvedBy:c.actor.id,createdAt:old?.createdAt??c.now,inventoryAccountId:text(p.inventoryAccountId,'Inventory asset account'),cogsAccountId:text(p.cogsAccountId,'Cost of goods expense account'),revenueAccountId:text(p.revenueAccountId,'Sales income account'),writeOffAccountId:p.writeOffAccountId?text(p.writeOffAccountId,'Damaged stock expense account'):old?.writeOffAccountId??null,landedCostAccountId:p.landedCostAccountId?text(p.landedCostAccountId,'Freight and duty account'):old?.landedCostAccountId??null,purchaseTaxAccountId:p.purchaseTaxAccountId?text(p.purchaseTaxAccountId,'Purchase tax account'):old?.purchaseTaxAccountId??null,stripeBankAccountId:p.stripeBankAccountId?text(p.stripeBankAccountId,'Stripe payment account'):old?.stripeBankAccountId??null,...chooseStallSales(c.s,p.stallSales,old,c.now.slice(0,10)),taxCode:'exempt',lastSync:old?.lastSync??null};
     if(new Set([connection.inventoryAccountId,connection.cogsAccountId,connection.revenueAccountId]).size!==3)fail('BOOK_ACCOUNTS','Choose separate inventory, cost of goods and sales accounts.');
     if(connection.landedCostAccountId===connection.inventoryAccountId)fail('BOOK_ACCOUNTS','Choose a freight and duty account other than inventory.');
     if(connection.purchaseTaxAccountId&&[connection.inventoryAccountId,connection.cogsAccountId,connection.revenueAccountId].includes(connection.purchaseTaxAccountId))fail('BOOK_ACCOUNTS','Choose a purchase tax account other than inventory, cost of goods or sales.');
@@ -54,7 +55,7 @@ export async function books(c:Context,type:string,p:any,env:Bindings):Promise<an
     const job=get(c.s,'bookJobs',p.jobId);
     Object.assign(job,p.result,{resend:false,version:job.version+1,checkedAt:c.now});
     for(const order of c.s.orders){
-      const invoices=c.s.bookJobs.filter(j=>j.sourceKind==='order'&&j.sourceId===order.id&&j.kind==='invoice');
+      const invoices=c.s.bookJobs.filter(j=>j.sourceKind==='order'&&j.sourceId===order.id&&j.kind==='invoice'&&j.status!=='skipped');
       const returnIds=new Set(c.s.returns.filter(r=>c.s.shipments.some(sh=>sh.id===r.shipmentId&&sh.orderId===order.id)).map(r=>r.id));
       const creditIds=new Set(c.s.customerCredits.filter(cr=>cr.orderId===order.id).map(cr=>cr.id));
       const credits=c.s.bookJobs.filter(j=>j.kind==='credit'&&(returnIds.has(j.sourceId)||creditIds.has(j.sourceId)));

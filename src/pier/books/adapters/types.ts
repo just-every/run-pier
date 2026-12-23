@@ -20,6 +20,8 @@ export type BookDocument = {
   receiptState?: { received: boolean; readyToPay: boolean; attachment: { name: string; content: string } };
   creditForReference?: string;
   vendorCreditForReference?: string;
+  /** The number and note under which Pantry may already hold this sale from another record of it. */
+  enteredAs?: { number: string; note: string };
   payment?: { reference: string; sourceReference: string; amount: string; date: string; bankAccountId: string };
   /** UTF-8 source evidence; binary files require a future explicit encoding contract. */
   attachment?: { name: string; content: string };

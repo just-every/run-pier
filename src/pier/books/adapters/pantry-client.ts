@@ -2,6 +2,8 @@ import { sha256 } from '../../import-kit';
 import type { BookDocument, BooksAdapterConfig } from './types';
 export class PantryRefusal extends Error {
   safeCreationRefusal=false;
+  /** Set when Pantry already holds this sale from another record, so Pier sent nothing. */
+  enteredBy?: string;
   readback?: { paid?: string; open?: string };
   constructor(message:string,public status:number){super(message);}
 }

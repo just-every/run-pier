@@ -28,6 +28,13 @@ Open **Books → Books settings** (or `/app#books/settings`). Enter Pantry's add
 
 For Stripe-paid Stall orders, also pick **Stripe payments from Stall**. In Pantry open **Bank → Statements → Add a bank or card account** and create the account holding the Stripe money: use Checking or a separate Asset chart account with the **Bank or card** role. Enter its actual last four digits, opening statement date and balance. Load accounts again in Pier and choose it. Pier records the payment already collected; it never charges a card or initiates a payout. Each partial shipment records only its invoiced share, with the original Stripe payment reference. An existing mismatched payment or reversal stays in review.
 
+**Paid Stall sales** says who enters a shop sale in Pantry, so that each is there once:
+
+- **Pier enters each sale when its parcel leaves** is the default. Pier enters the goods and their share of the Stripe payment. Postage, tax, downloads and refunds without a returned parcel are not in it.
+- **Entered from Stall's sales export** is for a company that records Stall's own export in Pantry, or whose agent does. The export carries the whole sale. Pier then posts only what the shipped and returned goods cost.
+
+The day an order was paid decides who enters it. When you change the choice, **Books → Ledger connection** shows from which day the export enters the sales. Record the export from that day on, not from an earlier one: Pier has already sent the sales before it. If Pantry already holds a sale from Stall's export, Pier finds it there and leaves it out with that reason. Pier counts days in UTC and Stall in the shop's own time zone, so look at the orders paid around midnight on the day of a change.
+
 Pier encrypts the credential with the installation secret. Business exports, installation archives and pending browser commands never contain it. Pantry over plain HTTP is accepted only by a local Pier on the same computer; an online Pier needs Pantry's HTTPS address.
 
 ## When the connection breaks

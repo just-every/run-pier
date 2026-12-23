@@ -1,7 +1,8 @@
 import { type Context, type Row, decimal } from '../model';
 import { amount, money, extended } from '../money';
 import { valuationLedger } from '../valuation-ledger';
-import type { BookDocument } from './adapters/types';
+import { bookReference as ref, jobPlanner } from './jobs';
+import { enteredFromStall, stallSaleInBooks } from './stall-sales';
 import { planSupplierBills } from './supplier-bills';
 import { planSupplierReturns } from './supplier-return-planning';
 import { planReturnBooks } from './return-planning';
@@ -15,7 +16,6 @@ export function dollars(value: string): string {
   if (n < 0n || n % 10000000000n) throw new Error('The source amount has fractions of a cent. Review the source cost or price with your accountant before posting.');
   return `${n / 1000000000000n}.${String(n / 10000000000n % 100n).padStart(2,'0')}`;
 }
-const ref = (prefix: string, id: string) => `PIER-${prefix}-${id.replaceAll('-','').slice(0,24)}`;
 export function planBooks(c: Context) {
   const connection = c.s.bookConnections.find(r => r.enabled);
   if (!connection) return;
@@ -24,15 +24,7 @@ export function planBooks(c: Context) {
   // Unsent receipt-generated proposals are replaced by reviewed supplier invoices.
   // Already-attempted obligations retain their immutable identity and readback.
   c.s.bookJobs = c.s.bookJobs.filter(j => !(j.sourceKind === 'receipt' && j.key === `bill:${j.sourceId}` && j.kind === 'bill' && !j.attempted));
-  const add = (key: string, kind: string, source: Row, sourceKind: string, reference: string, build: () => BookDocument) => {
-    const old = c.s.bookJobs.find(j => j.key === key);
-    if (old?.attempted || old?.costBasisPinned || old?.status === 'skipped') return;
-    let document: BookDocument | null = null, reason = '';
-    try { document = build(); } catch (error) { reason = error instanceof Error ? error.message : 'Review the source document.'; }
-    const fields = { kind, sourceId: sourceKind === 'order' ? source.orderId : source.id, sourceKind, reference, document, total: document?.total ?? null, currency:'USD', status: reason ? 'review' : 'pending', reason, fix: reason.includes('Books settings') ? 'Open Books settings, choose Reconnect Pantry, pick the Freight and duty account and save. Pier posts the journal on the next sync.' : 'Open the source, correct its missing price or USD cost, then retry. Fractions of a cent need accountant review.' };
-    if (old) { if (JSON.stringify(old.document) !== JSON.stringify(document) || old.reason !== reason) Object.assign(old, fields, {version: old.version + 1}); }
-    else c.s.bookJobs.push({ id: crypto.randomUUID(),version:1,key,connectionId:connection.id,...fields,createdAt:c.now,attempted:false });
-  };
+  const { add, leave } = jobPlanner(c, connection);
   for (const i of c.s.items) add(`item:${i.id}:${i.version}`,'item',i,'item',ref('ITEM',i.id),() => ({ key:`item:${i.id}:${i.version}`,kind:'item',date:c.now.slice(0,10),reference:ref('ITEM',i.id),lines:[{itemId:i.id,description:`${i.sku} · ${i.name}`,quantity:'1',amount:'0.00',account:''}],total:'0.00',attachment:{name:`${ref('ITEM',i.id)}-v${i.version}.txt`,content:JSON.stringify({sku:i.sku,name:i.name,unit:i.unit,packSize:i.packSize,barcode:i.barcode,archived:i.archived??false},null,2)} }));
   // Keep already-sent receipt obligations readable; all new bills require invoice matching.
   for (const receipt of c.s.receipts.filter(r => r.status === 'posted' && c.s.bookJobs.some(j => j.key === `bill:${r.id}` && j.attempted))) {
@@ -93,7 +85,8 @@ export function planBooks(c: Context) {
   for (const shipment of c.s.shipments) {
     const order = c.s.orders.find(o => o.id === shipment.orderId)!;
     const customer = c.s.parties.find(p => p.id === order.customerId)!;
-    if(!nativeInvoiceOrder(order)) add(`invoice:${shipment.id}`,'invoice',shipment,'order',ref('INV',shipment.id),() => {
+    if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Entered from Stall’s sales export.', 'stall');
+    else if(!nativeInvoiceOrder(order)) add(`invoice:${shipment.id}`,'invoice',shipment,'order',ref('INV',shipment.id),() => {
       if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD invoices to the ledger. Enter it there yourself.`);
       const lines = shipment.lines.map((l:any) => {
         const ol = order.lines.find((line:any)=>line.id===l.orderLineId);
@@ -103,7 +96,7 @@ export function planBooks(c: Context) {
         return {itemId:l.itemId,description:`${c.s.items.find(i=>i.id===l.itemId)?.sku} · shipped ${l.quantity} · ${shipment.reference}`,quantity:'1',unitPrice:total,amount:total,account:connection.revenueAccountId};
       });
       const date = shipment.createdAt.slice(0,10), due = lines.reduce((n:bigint,l:any)=>n+amount(l.amount),0n);
-      return {key:`invoice:${shipment.id}`,kind:'invoice',date,...agreedDueDate(customer,date,due),reference:ref('INV',shipment.id),party:{id:customer.id,name:customer.name,kind:'customer'},lines,total:dollars(money(due))};
+      return {key:`invoice:${shipment.id}`,kind:'invoice',date,...agreedDueDate(customer,date,due),reference:ref('INV',shipment.id),party:{id:customer.id,name:customer.name,kind:'customer'},lines,total:dollars(money(due)),...stallSaleInBooks(c.s,order)};
     });
     add(`cogs:${shipment.id}`,'journal',shipment,'order',ref('COGS',shipment.id),() => {
       const layers = [...new Set<string>(shipment.lines.flatMap((l:any)=>(l.components ?? [{ itemId:l.itemId }]).map((part:any)=>part.itemId)))].flatMap(itemId => ledger.consumed.get(`${shipment.id}:${itemId}`) ?? []);
@@ -113,7 +106,7 @@ export function planBooks(c: Context) {
       return {key:`cogs:${shipment.id}`,kind:'journal',date:shipment.createdAt.slice(0,10),reference:ref('COGS',shipment.id),total,lines:[{description:'Cost of goods shipped',quantity:'1',amount:total,account:connection.cogsAccountId,debit:total},{description:'Inventory shipped',quantity:'1',amount:total,account:connection.inventoryAccountId,credit:total}]};
     });
   }
-  planReturnBooks(c, connection, add, dollars);
+  planReturnBooks(c, connection, add, leave, dollars);
   planSupplierReturns(c, connection, add, dollars);
   const frontier = c.s.movements.at(-1)?.sequence;
   const costRevision = c.s.receipts.reduce((n, r) => n + (r.lateBills?.length ?? 0), 0);

@@ -103,6 +103,13 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
           }
           if(r&&r.credit_for!==target.id)throw new PantryRefusal('The return credit is linked to a different invoice. Review it in Pantry.',409);
         }
+        if(!r&&doc.enteredAs){
+          const known=await invoice(doc.enteredAs.number),note=String(known?.memo??'');
+          if(note===doc.enteredAs.note||note.startsWith(doc.enteredAs.note+' ')){
+            const entered=new PantryRefusal('Pantry already holds this sale from Stall’s sales export.',409);
+            entered.enteredBy='stall';throw entered;
+          }
+        }
         if(!r){const party=await client.contact(doc);r=await client.post('invoices',{kind:doc.kind,...(target?{creditFor:target.id}:{}),customerId:party.id,number:doc.reference,issueDate:doc.date,...(doc.dueDate?{dueDate:doc.dueDate}:{}),memo:doc.key,post:true,lines:doc.lines.map(l=>({description:l.description,quantity:l.quantity,rate:l.unitPrice,accountId:l.account,taxCode:config.credentials.taxCode}))},doc,'invoice');}
         validate(doc,r);
         if(r.status!=='issued')throw new PantryRefusal('Issue the existing invoice in Pantry, then sync again. Pier will not create a replacement for its draft.',409);

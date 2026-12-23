@@ -1,0 +1,42 @@
+import { fail, type Row, type State } from '../model';
+
+/** Who enters Stall's paid sales in Pantry: Pier with each parcel, or Stall's own sales export. */
+const CHOICES = ['pier', 'stall-export'];
+const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+const paidDay = (order: Row): string => (order.channelPayment?.paidAt ?? order.createdAt).slice(0, 10);
+
+const fromStall = (state: State, order: Row) => state.channels.some(channel => channel.provider === 'stall'
+  && [order.channelId, order.routing?.source].some(source => source === channel.id || source === `channel:${channel.id}`));
+const saleJobs = (state: State, order: Row) => state.bookJobs.filter(j => j.kind === 'invoice' && j.sourceKind === 'order' && j.sourceId === order.id);
+
+/** The day an order was paid decides who enters it, so changing the choice books no order twice and misses none. */
+export function chooseStallSales(state: State, choice: unknown, old: Row | undefined, today: string) {
+  const stallSales = String(choice || old?.stallSales || 'pier');
+  if (!CHOICES.includes(stallSales)) fail('BOOK_STALL_SALES', 'Choose whether Pier enters Stall sales in Pantry, or they are entered from Stall’s own sales export.');
+  const stallPeriods = structuredClone(old?.stallPeriods ?? []);
+  if (stallSales === (old?.stallSales ?? 'pier')) return { stallSales, stallPeriods };
+  if (stallSales === 'pier') {
+    stallPeriods.at(-1).until = today;
+    return { stallSales, stallPeriods };
+  }
+  const sent = state.orders.filter(order => fromStall(state, order) && saleJobs(state, order).some(j => j.attempted)).map(paidDay).sort().at(-1);
+  stallPeriods.push({ from: sent ? nextDay(sent) : null, until: null });
+  return { stallSales, stallPeriods };
+}
+
+/** True when Stall's own export enters this parcel's sale. Pier still posts what the goods cost. */
+export function enteredFromStall(state: State, connection: Row, order: Row, shipmentId: string): boolean {
+  if (!fromStall(state, order)) return false;
+  const jobs = saleJobs(state, order), own = jobs.find(j => j.key === `invoice:${shipmentId}`);
+  if (own?.attempted || own?.enteredBy === 'stall') return !own.attempted;
+  if (jobs.some(j => j.enteredBy === 'stall')) return true;
+  if (jobs.some(j => j.attempted)) return false;
+  const day = paidDay(order);
+  return (connection.stallPeriods ?? []).some((p: Row) => (!p.from || day >= p.from) && (!p.until || day <= p.until));
+}
+
+/** How Pantry names a sale it took from Stall's export: the first part of the order's id, with the whole id in its note. */
+export function stallSaleInBooks(state: State, order: Row) {
+  const id = fromStall(state, order) && (order.channelPayment?.orderReference ?? order.channelOrderId);
+  return id ? { enteredAs: { number: String(id).slice(0, 18), note: `stall sale ${id}` } } : {};
+}

@@ -6,10 +6,11 @@ const clean=(value:unknown)=>String(value??'').replace(/[\t\r\n]/g,' ');
 /** Export real source documents independently of any connected ledger. */
 export function booksExport(state:State,format:'csv'|'iif'){
   const s=structuredClone(state);
-  s.bookJobs=[];
-  s.bookConnections=[{id:'export',version:1,enabled:true,inventoryAccountId:'Inventory Asset',cogsAccountId:'Cost of Goods Sold',revenueAccountId:'Sales',landedCostAccountId:state.bookConnections.some(c=>c.enabled&&c.landedCostAccountId)?'Freight and duty':undefined}];
+  // Sales entered from Stall's own export stay out here too, so the accountant never gets them twice.
+  s.bookJobs=s.bookJobs.filter(j=>j.enteredBy==='stall');
+  s.bookConnections=[{id:'export',version:1,enabled:true,stallPeriods:state.bookConnections[0]?.stallPeriods,inventoryAccountId:'Inventory Asset',cogsAccountId:'Cost of Goods Sold',revenueAccountId:'Sales',landedCostAccountId:state.bookConnections.some(c=>c.enabled&&c.landedCostAccountId)?'Freight and duty':undefined}];
   planBooks({s,now:new Date().toISOString(),commandId:'export',actor:{id:'',name:'',role:'viewer',sessionId:'',operatorVersion:0}});
-  const jobs=s.bookJobs.filter(j=>['invoice','credit','bill','journal'].includes(j.kind));
+  const jobs=s.bookJobs.filter(j=>j.status!=='skipped'&&['invoice','credit','bill','journal'].includes(j.kind));
   if(format==='csv'){
     const rows=[['Type','Date','Reference','Party','Description','Account','Quantity','Debit USD','Credit USD','Review reason']];
     for(const job of jobs){

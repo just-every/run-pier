@@ -50,7 +50,51 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   assert.equal(Number(state.orders.find(o => o.id === order.id).books.open), 14);
   assert.ok(state.bookJobs.some(j => j.kind === 'invoice' && j.status === 'review' && /reversed in Pantry/.test(j.reason)));
   assert.equal((await pantry.view('sales')).payments.length, 2, 'a reversal never creates another payment');
+  await shopSalesOnce({ pantry, pier, shop, b, connection });
   // Restoring public business state without its secret must be visible before syncing.
   await pier.db.prepare("DELETE FROM pier_channel_secrets WHERE channel_id='books:pantry'").run();
   state = await pier.state(); assert.equal(state.bookConnections[0].credentialPresent, false); assert.match(state.bookConnections[0].problem, /Restored backups/);
 });
+
+/** The company also records the shop's own export in Pantry: each sale still stands there once. */
+async function shopSalesOnce({ pantry, pier, shop, b, connection }) {
+  const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const sync = async () => { await pier.command('book.sync', {}); await pier.command('book.sync', {}); };
+  const job = async key => (await pier.state()).bookJobs.find(j => j.key === key);
+  const invoices = async () => (await pantry.view('sales')).invoices.length;
+  async function sold(reference, paidOn) {
+    const order = await shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity: '2', price: '14.00' }] });
+    await shop('order.channelPayment', { orderId: order.id, payment: { provider: 'stripe', reference: `pi_${reference.replaceAll('-', '')}`, amount: '28.00', currency: 'USD', paidAt: `${paidOn}T12:00:00.000Z`, orderReference: reference } });
+    return { order, parcel: (quantity, name) => pier.command('dispatch.create', { orderId: order.id, shipmentReference: `${reference}-${name}`, lines: [{ orderLineId: order.lines[0].id, quantity }] }) };
+  }
+  const back = async shipment => {
+    const returned = await pier.command('return.create', { shipmentId: shipment.id, shipmentLineId: shipment.lines[0].id, locationId: b.source.id, quantity: '1', reason: 'Too small' });
+    const approved = await pier.command('return.approve', { returnId: returned.id, version: returned.version });
+    return pier.command('return.restock', { returnId: returned.id, version: approved.version });
+  };
+  // Pantry holds the first sale from the export already, so Pier finds it and leaves the sale and its refund out.
+  const record = async (path, body) => {
+    const response = await fetch(`${pantry.origin}/api/pantry/integration/v1/${path}`, { method: 'POST', headers: { authorization: `Bearer ${connection.integrationToken}`, origin: pantry.origin, 'content-type': 'application/json', 'idempotency-key': `export-${path}` }, body: JSON.stringify(body) });
+    const value = await response.json(); assert.ok(response.ok, JSON.stringify(value)); return value;
+  };
+  const entered = 'order-9c1d-4e2a-77aa', customer = await record('contacts', { externalId: 'shop-buyers', kind: 'customer', name: 'Shop buyers' });
+  await record('invoices', { kind: 'invoice', post: true, number: entered.slice(0, 18), customerId: customer.id, issueDate: day(0), dueDate: day(0), memo: `stall sale ${entered} · payment pi_${entered}`, lines: [{ description: 'Cup', quantity: '1', rate: '35.00', accountId: connection.revenueAccountId, taxCode: 'exempt' }] });
+  const before = await invoices(), first = await sold(entered, day(0)), parcel = await first.parcel('1', 'A');
+  await sync(); const returned = await back(parcel); await sync();
+  assert.deepEqual([(await job(`invoice:${parcel.id}`)).status, (await job(`invoice:${parcel.id}`)).enteredBy, (await job(`credit:${returned.id}`)).status], ['skipped', 'stall', 'skipped']);
+  assert.deepEqual([(await job(`cogs:${parcel.id}`)).status, (await job(`return-cogs:${returned.id}`)).status], ['posted', 'posted']);
+  assert.equal(await invoices(), before);
+  // From the day after the last sale Pier sent, the export enters the sales.
+  await pier.command('book.connect', { ...connection, stallSales: 'twice' }, { error: 'BOOK_STALL_SALES' });
+  assert.deepEqual((await pier.command('book.connect', { ...connection, stallSales: 'stall-export' })).stallPeriods, [{ from: day(1), until: null }]);
+  assert.equal((await pier.command('book.connect', connection)).stallSales, 'stall-export');
+  const [mine, theirs] = [await sold('order-paid-today', day(0)), await sold('order-paid-later', day(1))];
+  const [sent, left] = [await mine.parcel('1', 'A'), await theirs.parcel('1', 'A')];
+  await sync(); const refund = await back(left); await sync();
+  assert.deepEqual([(await job(`invoice:${sent.id}`)).status, (await job(`invoice:${left.id}`)).status, (await job(`credit:${refund.id}`)).status, (await job(`cogs:${left.id}`)).status], ['reconciled', 'skipped', 'skipped', 'posted']);
+  assert.equal(await invoices(), before + 1);
+  // Changing back leaves the sales of the export's days with the export.
+  assert.equal((await pier.command('book.connect', { ...connection, stallSales: 'pier' })).stallPeriods.length, 1);
+  const last = await theirs.parcel('1', 'B'); await sync();
+  assert.equal((await job(`invoice:${last.id}`)).status, 'skipped');
+}

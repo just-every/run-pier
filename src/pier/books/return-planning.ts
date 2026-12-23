@@ -2,11 +2,10 @@ import { type Context, type Row } from '../model';
 import { amount, extended, money } from '../money';
 import { returnCost } from '../returns-cost';
 import { valuationLedger } from '../valuation-ledger';
-import type { BookDocument } from './adapters/types';
+import { bookReference as reference, type AddJob, type LeaveJob } from './jobs';
+import { enteredFromStall } from './stall-sales';
 
-type Add = (key: string, kind: string, source: Row, sourceKind: string, reference: string, build: () => BookDocument) => void;
 type Dollars = (value: string) => string;
-const reference = (prefix: string, id: string) => `PIER-${prefix}-${id.replaceAll('-', '').slice(0, 24)}`;
 
 /** A write-off approved without books names no account; the owner's damaged-stock account takes it once books are connected. */
 export const writeOffAccount = (returned: Row, connection: Row): string | null => returned.writeOffAccountId ?? connection.writeOffAccountId ?? null;
@@ -15,7 +14,7 @@ function removedCost(c: Context, returnId: string): string | null {
   return !layers?.length || layers.some(layer => layer.value === null) ? null : money(layers.reduce((n, layer) => n + layer.value!, 0n));
 }
 
-export function planReturnBooks(c: Context, connection: Row, add: Add, dollars: Dollars) {
+export function planReturnBooks(c: Context, connection: Row, add: AddJob, leave: LeaveJob, dollars: Dollars) {
   // Only a retained credit's explicit owner authorization opens this financial door.
   for (const drop of c.s.dropships) {
     const order = c.s.orders.find(o => o.id === drop.orderId)!;
@@ -42,7 +41,9 @@ export function planReturnBooks(c: Context, connection: Row, add: Add, dollars: 
     const order = c.s.orders.find(o => o.id === shipment.orderId)!;
     const line = shipment.lines.find((l: any) => l.id === returned.shipmentLineId)!;
     const customer = c.s.parties.find(p => p.id === order.customerId)!;
-    add(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), () => {
+    // A sale entered from Stall takes its refund from there too.
+    if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), 'Entered from Stall’s sales export.', 'stall');
+    else add(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), () => {
       const orderLine = order.lines.find((l: any) => l.id === line.orderLineId);
       if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD credits to the ledger. Enter it there yourself.`);
       if (typeof orderLine?.price !== 'string') throw new Error('The dispatched line has no reviewed USD sales price. Review its pricing before issuing a credit.');
