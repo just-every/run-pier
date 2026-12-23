@@ -1286,7 +1286,7 @@ test('customer profiles and outside representatives show native aging at 1440 an
     await expect(customerDetail.locator('tbody').first().locator('tr').locator('td').nth(2)).toContainText('10.00')
     await expect(panel).toContainText('Synthetic accounts contact')
     await expect(panel).toContainText('Synthetic delivery address')
-    await expect(panel).toContainText('Connected ledger reconciliation and refunds remain pending')
+    await expect(panel).toContainText('With Pantry connected, Books shows which of these invoices, credit notes and payments your ledger holds')
     await assertNativeWidth(page)
     if (shots) await page.screenshot({ path: join(shots, `${width}-customers-aging.png`), fullPage: true })
   }
