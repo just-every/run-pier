@@ -82,10 +82,12 @@ export async function printedDocuments(c:Context,type:string,p:any,env:Bindings)
       return message;
     }
     if(document.kind==='quote'){const quote=get(c.s,'orders',document.recordId);if(quote.documentType!=='quote'||quote.acceptedAt||quote.version!==document.recordVersion)fail('QUOTE_STATE','Generate the current approved quote version before emailing it.');currentQuote(c,quote);requireQuoteApproval(c,quote);}
-    if(['invoice','proforma'].includes(document.kind)&&!document.rendered?.payNowUrl)fail('PAY_LINK','Create the invoice-specific payment link and regenerate this invoice before emailing it.');
-    if(document.kind==='customer-statement'&&document.rendered.lines.some((l:any)=>l.invoiceId&&l.total!=='0.000000000000'&&!l.payNowUrl))fail('PAY_LINK','Create each open invoice payment link and regenerate the statement before emailing it.');
+    // A link is owed only where the owner connected card payments; others are paid by bank transfer or check.
+    const takesCards=c.s.paymentConnections.some(connection=>connection.enabled);
+    if(takesCards&&['invoice','proforma'].includes(document.kind)&&!document.rendered?.payNowUrl)fail('PAY_LINK','Create the invoice-specific payment link and regenerate this invoice before emailing it.');
+    if(takesCards&&document.kind==='customer-statement'&&document.rendered.lines.some((l:any)=>l.invoiceId&&l.total!=='0.000000000000'&&!l.payNowUrl))fail('PAY_LINK','Create each open invoice payment link and regenerate the statement before emailing it.');
     const linkedInvoices=['invoice','proforma'].includes(document.kind)?[{invoiceId:document.recordId,payNowUrl:document.rendered.payNowUrl}]:document.kind==='customer-statement'?document.rendered.lines.filter((line:any)=>line.invoiceId):[];
-    for(const linked of linkedInvoices)if(amount(nativeBalance(c.s,linked.invoiceId))>0n&&!c.s.invoicePayLinks.some(link=>link.invoiceId===linked.invoiceId&&link.status==='active'&&link.url===linked.payNowUrl))fail('PAY_LINK','This retained PDF has an expired payment link. Create the current invoice link and generate a new PDF before emailing it.');
+    for(const linked of linkedInvoices)if((takesCards||linked.payNowUrl)&&amount(nativeBalance(c.s,linked.invoiceId))>0n&&!c.s.invoicePayLinks.some(link=>link.invoiceId===linked.invoiceId&&link.status==='active'&&link.url===linked.payNowUrl))fail('PAY_LINK','This retained PDF has an expired payment link. Create the current invoice link and generate a new PDF before emailing it.');
     const {id,version,createdAt,...copy}=document;
     return row(c,'salesDocuments',{...copy,copyOf:id,recipient,approvedBy:c.actor.id,approvedAt:c.now});
   }
