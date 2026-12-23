@@ -2,11 +2,11 @@ import { fail } from './model';
 import { zohoInventory } from './import-zoho';
 /** Reviewed target fields; vendor column names are explicit inputs, never guessed. */
 export const moveInFields: Record<string, string[]> = {
-  items: ['key', 'sku', 'name', 'barcode', 'unit', 'packSize', 'openingCost'],
+  items: ['key', 'sku', 'name', 'barcode', 'unit', 'packSize', 'openingCost', 'lotTracking'],
   locations: ['key', 'name', 'warehouse', 'kind'],
   suppliers: ['key', 'name'],
   customers: ['key', 'name'],
-  positions: ['key', 'itemKey', 'locationKey', 'status', 'quantity', 'unit', 'cost', 'warehouse', 'bin'],
+  positions: ['key', 'itemKey', 'locationKey', 'status', 'quantity', 'unit', 'cost', 'warehouse', 'bin', 'lot', 'expiry'],
   orders: ['key', 'orderKey', 'customerKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'promiseDate'],
   purchaseOrders: ['key', 'poKey', 'supplierKey', 'itemKey', 'quantity', 'fulfilled', 'unit', 'price', 'promiseDate'],
   shippedSales: ['key', 'orderKey', 'invoiceNumber', 'customerKey', 'channel', 'channelOrderId', 'locationKey', 'warehouse', 'bin', 'date', 'itemKey', 'quantity', 'unit', 'price', 'currency', 'cost', 'salesRep'],

@@ -11,6 +11,16 @@ import { cin7StockWorkbook, moveInWorkbookBytes } from './import-workbook';
 import { historyPeriod, normalizeHistory } from './import-sales-history';
 
 type Mapped = { kind: string; payload: Record<string, string>; original: Record<string, string>; artifactHash: string; location: { artifact: string; row: number }; inflowSale?: boolean };
+/** A lot and its expiry date move together or the row is refused; neither is dropped on the way. */
+function openingLot(payload: Record<string, string>, original: Record<string, string>, dateFormat?: string) {
+  for (const field of ['lot', 'expiry']) {
+    if (payload[field]?.trim()) payload[field] = payload[field].trim();
+    else delete payload[field];
+  }
+  if (!payload.lot && original.LotNumber?.trim()) fail('UNSUPPORTED_TRACKING', `This row holds lot ${original.LotNumber.trim()}. Map LotNumber to the lot so the stock keeps its identity.`);
+  if (payload.expiry && !payload.lot) fail('TRACE_LOT', 'This row has an expiry date but no lot. Give the stock its lot in the source.');
+  if (payload.expiry) payload.expiry = sourcePromiseDate(payload.expiry, dateFormat, 'expiry date');
+}
 export function incumbentSource(p: any) {
   if (!Object.hasOwn(providerNames, p.provider)) fail('IMPORT_PROVIDER', `Choose an inventory system: ${Object.values(providerNames).join(', ')}.`);
   if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20 || p.files.some((file: unknown) => !file || typeof file !== 'object')) fail('FILES', 'Supply 1–20 original export and stock check files.');
@@ -154,7 +164,12 @@ export function incumbentSource(p: any) {
           for (const [field, column] of Object.entries(columns)) payload[field] = row.values[column] ?? '';
           if (file.kind === 'items') {
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
+            const tracked = payload.lotTracking?.trim().toUpperCase();
+            if (tracked && !['TRUE', 'FALSE'].includes(tracked)) fail('TRACE_POLICY', 'Lot tracking must be TRUE, FALSE or blank.');
+            if (tracked === 'TRUE') payload.lotTracking = tracked;
+            else delete payload.lotTracking;
           }
+          if (file.kind === 'positions') openingLot(payload, row.values, file.dateFormat);
           if (['positions', 'controls', 'shippedSales'].includes(file.kind) && !payload.bin?.trim() && file.blankBin?.trim()) payload.bin = file.blankBin.trim();
           if ((file.kind === 'positions' || file.kind === 'controls' || (file.kind === 'shippedSales' && (payload.warehouse || payload.bin))) && !payload.locationKey) {
             payload.locationKey = JSON.stringify([text(payload.warehouse, 'Warehouse'), text(payload.bin, 'Bin')]);
@@ -187,6 +202,11 @@ export function incumbentSource(p: any) {
   }
   const items = new Map(mapped.filter(r => r.kind === 'items').map(r => [r.payload.key, r]));
   const seen = new Set<string>(), positions = new Set<string>();
+  const lotted = new Set([
+    ...mapped.filter(r => r.kind === 'items' && r.payload.lotTracking).map(r => r.payload.key),
+    ...mapped.filter(r => r.kind === 'positions' && r.payload.lot).map(r => r.payload.itemKey),
+  ]);
+  const lotExpiry = new Map<string, string>();
   const derivedLocations = new Set<string>();
   for (const row of mapped.filter(r => r.kind === 'positions' && r.payload.warehouse && r.payload.bin)) {
     const payload = { key: row.payload.locationKey, name: row.payload.bin, warehouse: row.payload.warehouse, kind: 'bin' };
@@ -210,16 +230,22 @@ export function incumbentSource(p: any) {
       }
       // Name the field and its source column instead of a bare number-format refusal.
       if (kind === 'positions' && (items.has(payload.itemKey) || 'cost' in row.payload) && !/^\d{1,10}(\.\d{1,6})?$/.test(payload.cost ?? '')) fail('COST', payload.cost?.trim() ? `Unit cost “${payload.cost}” for ${payload.itemKey} is not a plain number with at most 6 decimal places.` : `${payload.itemKey} has no unit cost. Map the cost column: Unit Cost on the stock file, or the product file's average cost (AverageCost in Cin7 Core).`);
-      if (kind === 'positions' && !('key' in payload)) payload.key = JSON.stringify([payload.itemKey, payload.locationKey, payload.status]);
+      if (kind === 'positions' && lotted.has(payload.itemKey) && !payload.lot && decimal(payload.quantity) > 0n) fail('TRACE_LOT', `${payload.itemKey} is kept in lots. Give this row the lot printed on the stock.`);
+      if (kind === 'positions' && payload.lot) {
+        const identity = JSON.stringify([payload.itemKey, payload.lot]), expiry = payload.expiry ?? '';
+        if (lotExpiry.has(identity) && lotExpiry.get(identity) !== expiry) fail('TRACE_IDENTITY', `Lot ${payload.lot} of ${payload.itemKey} has more than one expiry date in this file. Correct the source.`);
+        lotExpiry.set(identity, expiry);
+      }
+      const position = JSON.stringify([payload.itemKey, payload.locationKey, payload.status, ...(payload.lot ? [payload.lot] : [])]);
+      if (kind === 'positions' && !('key' in payload)) payload.key = position;
       text(payload.key, 'Stable source key');
+      if (kind === 'positions') {
+        if (positions.has(position)) fail('DUPLICATE', `Multiple source rows name ${payload.itemKey} in the same bin and status${payload.lot ? ` with lot ${payload.lot}` : ''}. Reconcile the source before opening stock.`);
+        positions.add(position);
+      }
       const identity = `${kind}:${payload.key}`;
       if (seen.has(identity)) fail('DUPLICATE', `Duplicate ${identity}.`);
       seen.add(identity);
-      if (kind === 'positions') {
-        const identity = JSON.stringify([payload.itemKey, payload.locationKey, payload.status]);
-        if (positions.has(identity)) fail('DUPLICATE', 'Multiple source rows name the same item/bin/status. Reconcile the source before opening stock.');
-        positions.add(identity);
-      }
       source.records.push({ namespace: text(p.namespace), kind, sourceId: payload.key, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: row.artifactHash, location: row.location });
     } catch (error) { issue((error as any).code ?? 'MAPPING', (error as Error).message, row.location); }
   }

@@ -7,7 +7,7 @@ export function sourcePromiseDate(value: string, dateFormat?: string, label = 'p
   if (dateFormat === 'M/D/YYYY') {
     const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?: (AM|PM))?)?$/i.exec(date);
     if (!match || (match[5] && (Number(match[4]) < 1 || Number(match[4]) > 12))) {
-      return fail('DATE', 'Map an explicit M/D/YYYY promise date, optionally followed by a time (H:MM or H:MM:SS, with optional AM/PM). A blank source date needs a reviewed date column or explicit fixed value.');
+      return fail('DATE', `Map an explicit M/D/YYYY ${label}, optionally followed by a time (H:MM or H:MM:SS, with optional AM/PM). A blank source date needs a reviewed date column or explicit fixed value.`);
     }
     date = `${match[3]}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}`;
   }

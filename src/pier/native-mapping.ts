@@ -17,6 +17,8 @@ import { orders, reserve } from "./orders";
 import { purchasing } from "./purchasing";
 import { isoDay } from "./sales-quotes";
 import { applyReservationImport } from "./native-reservations";
+import { openingLots, traceOpening } from "./trace";
+import { policyFor } from "./trace-core";
 import { inUsd, usdRate } from "./import-currency";
 import { salesHistoryKind } from "./import-layouts";
 import { applySalesHistory, postedSalesHistory } from "./import-sales-history";
@@ -136,6 +138,7 @@ export function applyImport(c: Context, b: Row) {
           error.details = { ...(error.details as object), ...r.location };
         throw error;
       }
+      if (p.lotTracking) openingLots(c, result.id);
     } else {
       const itemId = lookup("items", p.itemKey);
       if (get(c.s, "items", itemId).unit !== p.unit)
@@ -181,6 +184,8 @@ export function applyImport(c: Context, b: Row) {
             );
         }
         const q = decimal(p.quantity) - decimal(prev?.payload.quantity ?? "0");
+        if (p.lot) openingLots(c, itemId);
+        else if (q && policyFor(c.s, itemId)) fail("TRACE_LOT", `${p.itemKey} is kept in lots. Give this row the lot printed on the stock.`, r.location);
         result = move(c, {
           itemId,
           locationId,
@@ -193,6 +198,7 @@ export function applyImport(c: Context, b: Row) {
           importId: b.id,
           reversalId: prev?.id ?? null,
         });
+        if (p.lot) traceOpening(c, result, p.lot, p.expiry);
         b.costEvidence ??= [];
         b.costEvidence.push({
           sourceKey: r.sourceId,
@@ -201,6 +207,7 @@ export function applyImport(c: Context, b: Row) {
           quantity: p.quantity,
           cost: format(decimal(p.cost)),
           ...(p.currency ? { currency: p.currency } : {}),
+          ...(p.lot ? { lot: p.lot, expiry: p.expiry ?? null } : {}),
         });
       } else {
         const documentKey = r.kind === "orders" ? p.orderKey : p.poKey;
@@ -401,6 +408,11 @@ export function applyImport(c: Context, b: Row) {
     namespace: b.namespace,
   }));
   b.postedRows = postedRows;
+  // Lots and their allocations leave with the opening stock when it is undone.
+  for (const kind of ["traceIdentities", "traceEvents", "traceReservations"] as const) {
+    const known = new Set(before[kind].map((old) => old.id));
+    created.push(...c.s[kind].filter((record) => !known.has(record.id)).map((record) => ({ kind, id: record.id })));
+  }
   b.created = created;
   b.beforeRecords = collections
     .flatMap((kind) =>

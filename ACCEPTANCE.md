@@ -1119,7 +1119,7 @@ Core · target · **partial**
 4. Reorder parameters imported from the source produce the same reorder list on cutover day as the incumbent’s, or each difference is listed with its cause.
 
 **Evidence.** `src/pier/import-incumbent.ts`; `src/pier/import-reconcile.ts`; `tests/api/movein.test.mjs`; [Move in](docs/move-in.md)
-**Gap.** Documented synthetic exports from the supported source inventory systems cover SKU variants, bins, USD stock and cost, suppliers and customers and open sales and PO lines through explicit mappings, independent bin/unit/value controls, atomic apply, replay and safe undo. Native CSV openings take USD or another ISO currency at a recorded USD rate (PIER-003). Owner export and QBO reconciliation, APIs, other named sources, terms/prices/tracked stock, source FIFO dates, exact allocations, settings and history remain incomplete.
+**Gap.** Documented synthetic exports from the supported source inventory systems cover SKU variants, bins, USD stock and cost, suppliers and customers and open sales and PO lines through explicit mappings, independent bin/unit/value controls, atomic apply, replay and safe undo. Native CSV openings take USD or another ISO currency at a recorded USD rate (PIER-003). `tests/api/lot-movein.test.mjs` proves stock kept in lots opens with each lot, expiry date and cost, reserves the earliest expiry and undoes completely. Owner export and QBO reconciliation, APIs, other named sources, terms/prices/serialized stock, source FIFO dates, exact allocations, settings and history remain incomplete.
 
 #### MIGRATE-002 — Sales, purchase and consumption history at cutover
 

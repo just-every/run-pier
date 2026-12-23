@@ -30,6 +30,22 @@ function receiptIdentity(c:Context,itemId:string,input:any,quantity:bigint,defin
   if(codeOwners(c.s,code).length||same(code,serial))fail('DUPLICATE','The allocated trace code conflicts with an existing stock code. Retry this receipt.');
   return row(c,'traceIdentities',{itemId,lot,serial,expiry,productionDate,arrivalSequence:c.s.traceIdentities.length+1,kitComponents:composition,parentIdentityIds:parents,code,blocked:false});
 }
+/** A reviewed cutover opens an item in lots only while it has no untracked stock history. */
+export function openingLots(c:Context,itemId:string) {
+  const item=get(c.s,'items',itemId);
+  if(item.tracePolicy){if(item.tracePolicy.mode!=='lot')fail('TRACE_POLICY','This item is tracked by serial number, so opening lots cannot be added to it.');return;}
+  if(c.s.movements.some(m=>m.itemId===item.id&&BigInt(m.quantity)!==0n))fail('TRACE_OPENING','This item already has stock without lots. Count that stock out before opening it in lots.');
+  item.tracePolicy={mode:'lot',allocation:'fefo',expiryRequired:false,approvedBy:c.actor.id,approvedAt:c.now,reason:'Reviewed opening lots',version:1};item.version++;
+}
+/** Give a reviewed opening movement its lot now, so open orders in the same cutover reserve by expiry. */
+export function traceOpening(c:Context,m:Movement,lot:string,expiry?:string) {
+  const quantity=BigInt(m.quantity);if(!quantity)return;
+  const identity=receiptIdentity(c,m.itemId,{lot,expiry},quantity);
+  traceEvent(c,m,{identityId:identity.id,quantity:quantity.toString()});
+}
+function traceEvent(c:Context,m:Movement,part:{identityId:string;quantity:string}) {
+  row(c,'traceEvents',{movementId:m.id,documentId:m.documentId,commandId:c.commandId,internal:!c.s.receipts.some(r=>r.id===m.documentId)&&!c.s.shipments.some(sh=>sh.id===m.documentId)&&(!c.s.returns.some(r=>r.id===m.documentId)||m.reason==='Reviewed restock'),itemId:m.itemId,identityId:part.identityId,locationId:m.locationId,status:m.status,quantity:part.quantity,actorId:c.actor.id});
+}
 function selectors(s:State,itemId:string,inputs:any[]|undefined) {
   if(!inputs?.length)return undefined;
   for(const x of inputs)if(x.identityId&&!s.traceIdentities.some(i=>i.id===x.identityId))fail('TRACE_SOURCE','Unknown trace identity.');
@@ -128,13 +144,13 @@ export function reconcileTrace(c:Context,before:State,payload:any) {
   const inputs:any[]|undefined=requested===undefined?undefined:Array.isArray(requested)?requested:[requested];
   if(inputs?.some(input=>!input||typeof input!=='object'||Array.isArray(input)))fail('INPUT','Supply explicit trace identity objects.');
   for(const m of c.s.movements.slice(before.movements.length)) {
-    if(!policyFor(c.s,m.itemId))continue;
+    if(!policyFor(c.s,m.itemId)||c.s.traceEvents.some(e=>e.movementId===m.id))continue;
     const stocktake=c.s.stocktakes.find(t=>t.id===m.documentId);
     const counted=stocktake?.result?.find((line:any)=>line.movementId===m.id);
     const selected=counted?.identityId?[{identityId:counted.identityId}]:inputs?.filter(x=>(!x.itemId||x.itemId===m.itemId)&&(!x.locationId||x.locationId===m.locationId));
     const parts=counted?.identityId&&BigInt(m.quantity)>0n?[{identityId:counted.identityId,quantity:m.quantity}]:BigInt(m.quantity)>0n?incoming(c,m,selected):outgoing(c,m,before,selected);
     if(policyFor(c.s,m.itemId).mode==='serial' && parts.some((part:any)=>BigInt(part.quantity)!==SCALE))fail('TRACE_SERIAL','Move each serialized unit whole, never as fractional stock.');
-    for(const part of parts)row(c,'traceEvents',{movementId:m.id,documentId:m.documentId,commandId:c.commandId,internal:!c.s.receipts.some(r=>r.id===m.documentId)&&!c.s.shipments.some(sh=>sh.id===m.documentId)&&(!c.s.returns.some(r=>r.id===m.documentId)||m.reason==='Reviewed restock'),itemId:m.itemId,identityId:part.identityId,locationId:m.locationId,status:m.status,quantity:(BigInt(part.quantity)*(BigInt(m.quantity)<0n?-1n:1n)).toString(),actorId:c.actor.id});
+    for(const part of parts)traceEvent(c,m,{identityId:part.identityId,quantity:(BigInt(part.quantity)*(BigInt(m.quantity)<0n?-1n:1n)).toString()});
   }
   // Receiving groups movements by bin, but FIFO follows the original tally.
   // Reassign only this receipt's newly allocated sequence slots; an old lot
