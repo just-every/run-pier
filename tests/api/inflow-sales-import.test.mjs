@@ -335,6 +335,12 @@ async function verifyCustomerTerms(t) {
     revised = await h.command('import.revise', { batchId: revised.id, version: revised.version, reason: 'Corrected in the source', decisions: [{ kind: details.kind, key: details.key, action: 'replace' }] });
   }
   assert.deepEqual(changed, ['customers:Maple Pantry', 'SO-1:line:1']);
+  // A price agreed after the preview would change what these orders come to, so the preview is made again.
+  const frozen = await freeze(h, revised);
+  await h.command('priceList.save', { customerId: copper.id, itemId: item.id, price: '2.5' });
+  await h.command('import.commit', { batchId: frozen.id, version: frozen.version }, { error: 'STALE_IMPORT' });
+  revised = await h.command('import.stage', shopMove(shopOrders.replace(',5.25,', ',5.5,'), shopContacts.replace('60.00', '80.00')));
+  while (revised.errors.length) revised = await h.command('import.revise', { batchId: revised.id, version: revised.version, reason: 'Corrected in the source', decisions: [{ kind: revised.errors[0].details.kind, key: revised.errors[0].details.key, action: 'replace' }] });
   await commit(h, revised);
   state = await h.invariant();
   assert.equal(party('Maple Pantry').creditPolicy.creditLimit, '80');

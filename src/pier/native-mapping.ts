@@ -50,6 +50,8 @@ export function materialHash(c: Context, batch: Row) {
     purchaseOrders: c.s.purchaseOrders,
     movements: c.s.movements,
     reservations: c.s.reservations,
+    // An order line without a price takes the customer's own, and product prices replace the general one.
+    ...(batch.provider && batch.source.records.some((r: any) => ["items", "orders"].includes(r.kind)) ? { priceLists: c.s.priceLists } : {}),
     ...(batch.moveIn?.historyPeriod ? { salesHistory: c.s.imports
       .filter(b => b.provider === batch.provider && b.namespace === batch.namespace && b.status === "committed")
       .flatMap(postedSalesHistory) } : {}),
