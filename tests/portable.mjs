@@ -193,6 +193,14 @@ const settleTrade = async runtime => {
   }
   assert.fail('Trade connection probe did not finish');
 };
+// The app's minute job may repeat the connector's own reads at any moment, so only a request the connector never makes counts.
+const connectorReads = new Set();
+const forbiddenRequests = since => tradeRequests.slice(since).filter(([method, url]) => !connectorReads.has(`${method} ${url.split('?')[0]}`));
+// The minute job also sends queued notifications. Work that must stay queued starts with most of a minute left.
+const clearOfMinuteJob = async () => {
+  const left = 60_000 - Date.now() % 60_000;
+  if (left < 50_000) await new Promise(resolve => setTimeout(resolve, left + 3_000));
+};
 let running;
 try {
   const source = await copy("source"),
@@ -474,6 +482,7 @@ try {
     const sale = await running.cmd('order.create', { customerId: invoiceCustomer.id, warehouse: invoiceBin.warehouse, shipTo: { state, country: 'US' }, lines: [{ itemId: invoiceItem.id, quantity: '1', price: '10' }] });
     invoiceShipments.push(await running.cmd('dispatch.create', { orderId: sale.id, shipmentReference: `Invoice archive ${state}`, lines: [{ orderLineId: sale.lines[0].id, quantity: '1' }] }));
   }
+  await clearOfMinuteJob();
   let orderWebhook = await running.cmd('webhook.save', { name: 'Portable order receiver', destination: 'https://receiver.example.com/orders', fields: ['status'], secret: 'synthetic-pier-19-private-signing-material' });
   orderWebhook = await running.cmd('webhook.preview', { subscriptionId: orderWebhook.id, version: orderWebhook.version, orderId: order.id });
   orderWebhook = await running.cmd('webhook.approve', { subscriptionId: orderWebhook.id, version: orderWebhook.version, destination: orderWebhook.destination, fields: orderWebhook.fields, previewDigest: orderWebhook.preview.digest, confirm: true });
@@ -830,10 +839,13 @@ try {
     }
     let channel = initial.channels.find(row => row.id === tradeChannel.id);
     const connect = async enabled => {
+      const before = tradeRequests.length;
       channel = await running.cmd('channel.save', { id: channel.id, version: channel.version, name: 'Portable trade', provider: 'stall', baseUrl: tradeOrigin, warehouse: 'Main', enabled, credentials: { accessToken: 'synthetic-pier-86' } });
       await settleTrade(running);
+      if (enabled) for (const [method, url] of tradeRequests.slice(before)) connectorReads.add(`${method} ${url.split('?')[0]}`);
     };
     await connect(true);
+    assert.ok([...connectorReads].length && [...connectorReads].every(read => read.startsWith('GET ')), 'the connector only reads the shop');
     assert.equal((await rollbackCatalog(rollbackKey)).status, 403, 'reconnect does not revive the source credential');
     const renewedConsent = { ...rollbackConsent, source: 'synthetic-pier-87-fresh-owner-consent', at: new Date(Date.now() - 1000).toISOString() };
     const grant = async key => {
@@ -859,7 +871,7 @@ try {
     channel = (await rollbackState()).channels.find(row => row.id === channel.id);
     await rollbackEvent(rotated, `revoked-${round}`, 'rollback-cart', 'abandoned', 403);
     await grant(rotated);
-    assert.equal(tradeRequests.length, probes, 'fresh consent, rotation, re-grant and delayed or replayed carts make zero outbound requests');
+    assert.deepEqual(forbiddenRequests(probes), [], 'fresh consent, rotation, re-grant and delayed or replayed carts make zero outbound requests');
     await connect(false);
     await rollbackEvent(rotated, `disabled-${round}`, 'rollback-cart', 'abandoned', 403);
     await connect(true);
@@ -873,7 +885,7 @@ try {
     const final = await rollbackState();
     fenceFacts(fencedBuyer(final));
     assert.deepEqual(business(final), business(initial), 'rollback cart intake changes no stock, reservations, orders or financial records');
-    assert.equal(tradeRequests.length, reconnectedProbes, 're-enablement, restart and cart intake make zero outbound requests beyond explicit connector probes');
+    assert.deepEqual(forbiddenRequests(reconnectedProbes), [], 're-enablement, restart and cart intake make zero outbound requests beyond explicit connector probes');
     restoredKey = rotated;
     await running.close(); running = null;
     if (round === 1) {
