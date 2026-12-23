@@ -753,11 +753,11 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "df0cd792c9ca9d3706063e42157caff2073b55f49c581dbca963fc328075c646",
+      "sha256": "3fe176dc9f06750fb94b6c62bb6ed0ed3a9fd3345c06b695f71e30795483aba9",
       "executable": false
     },
     "package.json": {
-      "sha256": "ac0ff91c4e4209be8492ba1d8e902ab9ba503630484d301d7469a34de5072136",
+      "sha256": "a758e04f68a1a4be50aeae3f18f1c33774c96f84bdbdbb354d97550236c2dc58",
       "executable": false
     },
     "packaging.json": {
@@ -765,7 +765,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "38efe0dd48eda4cc323afc1be58ea2629250d318357ffb333eeb532af3bba4b2",
+      "sha256": "2fb99d6c29914ea3a85a1f5f04f5d96ff19ceb4cb3862ecd9a63ba422e3a8237",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1045,7 +1045,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "076fd5a9adfebcfd27554087c34a5449299f3ae5b779d809d5ed6c08d7f6065b",
+      "sha256": "be7f9f054033c099b2e500e6b95d09a6209dfa7b7a87f07d6f6128f1429fd2b4",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1073,7 +1073,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "008deac98083c86438e1b208c81c6e82efb4e7bf1dc8c91579e4224bfadfaedd",
+      "sha256": "35c041032862bb9512c558b2100edab55ceb921e6a1531d48c7125d8f4db0f06",
       "executable": false
     },
     "rer-project.json": {
@@ -1089,7 +1089,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "ef010e1679a2fc6750eace048d2b6deb4cc5f6bb341cba08434781cc5587cc6a",
+      "sha256": "99f6535deb3bf8442b14024a14235ae1d47c12c84443eb27085dfaadc9ee4b96",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1277,7 +1277,7 @@
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
-      "sha256": "5bf689da3bc45f9f465ef3be59808cff8b9887ed3592b50127f72fa346f39b06",
+      "sha256": "214c11a8736de98385e517a2c8b679fc592555845ebdfbb125569e5511d10abf",
       "executable": false
     },
     "seed.json": {
