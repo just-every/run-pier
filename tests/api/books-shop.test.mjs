@@ -67,15 +67,18 @@ async function tradeInvoices({ pantry, pier, b, connection }) {
   await record(pantry, connection, 'contacts', { externalId: 'harbor', kind: 'customer', name: 'Harbor Trade', email: 'accounts@harbor.example.test', termsDays: 45 });
   for (const [name, email, customerPO] of [['Harbor Trade', 'buyer@harbor.example.test'], ['Tamarack Trade', 'office@tamarack.example.test', 'PO-TRADE-1']]) {
     const customer = await pier.command('party.save', { kind: 'customer', name, email });
-    const order = await pier.command('order.create', { customerId: customer.id, warehouse: 'North', ...(customerPO ? { customerPO } : {}), lines: [{ itemId: b.item.id, quantity: '1', price: '9.00' }] });
-    await pier.command('dispatch.create', { orderId: order.id, shipmentReference: `TRADE-${name}`, lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+    const order = await pier.command('order.create', { customerId: customer.id, warehouse: 'North', ...(customerPO ? { customerPO, freight: '6.50' } : {}), lines: [{ itemId: b.item.id, quantity: customerPO ? '2' : '1', price: '9.00' }] });
+    // The freight is charged once, however many parcels the order leaves in.
+    for (const part of customerPO ? ['A', 'B'] : ['A']) await pier.command('dispatch.create', { orderId: order.id, shipmentReference: `TRADE-${name}-${part}`, lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
   }
   await pier.command('book.sync', {}); await pier.command('book.sync', {});
   const { invoices } = await pantry.view('sales');
   const { contacts } = await (await fetch(`${pantry.origin}/api/pantry/integration/v1/contacts`, { headers: { authorization: `Bearer ${connection.integrationToken}`, origin: pantry.origin } })).json();
   const [harbor, tamarack] = ['Harbor Trade', 'Tamarack Trade'].map(name => contacts.find(c => c.name === name));
   assert.deepEqual([harbor.email, harbor.terms_days, tamarack.email], ['accounts@harbor.example.test', 45, 'office@tamarack.example.test']);
-  assert.equal(invoices.find(i => i.customer_id === tamarack.id).memo, 'Your order PO-TRADE-1');
+  const parcels = invoices.filter(i => i.customer_id === tamarack.id);
+  assert.deepEqual(parcels.map(i => i.memo), ['Your order PO-TRADE-1', 'Your order PO-TRADE-1']);
+  assert.deepEqual(parcels.map(i => i.total_cents).sort((x, y) => x - y), [900, 1550], 'goods, and freight once');
   assert.ok(!JSON.stringify((await pier.state()).bookJobs).includes('example.test'), 'no accounting job keeps the address');
 }
 

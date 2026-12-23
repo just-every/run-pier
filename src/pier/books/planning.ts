@@ -1,21 +1,16 @@
-import { type Context, type Row, decimal } from '../model';
-import { amount, money, extended } from '../money';
+import type { Context, Row } from '../model';
+import { amount, money } from '../money';
 import { valuationLedger } from '../valuation-ledger';
 import { bookReference as ref, jobPlanner } from './jobs';
-import { enteredFromStall, stallSaleInBooks } from './stall-sales';
+import { enteredFromStall } from './stall-sales';
 import { planSupplierBills } from './supplier-bills';
 import { planSupplierReturns } from './supplier-return-planning';
 import { planReturnBooks } from './return-planning';
 import { repairLandedCents } from '../landed-cost';
 import { invoicePolicy, usesChannelInvoicing } from '../invoices/draft';
-import { agreedDueDate } from './invoice-due';
+import { dollars } from './dollars';
+import { shipmentInvoice } from './shipment-invoices';
 
-/** No silent rounding at the financial boundary. Source precision stays in evidence. */
-export function dollars(value: string): string {
-  const n = amount(value);
-  if (n < 0n || n % 10000000000n) throw new Error('The source amount has fractions of a cent. Review the source cost or price with your accountant before posting.');
-  return `${n / 1000000000000n}.${String(n / 10000000000n % 100n).padStart(2,'0')}`;
-}
 export function planBooks(c: Context) {
   const connection = c.s.bookConnections.find(r => r.enabled);
   if (!connection) return;
@@ -84,20 +79,8 @@ export function planBooks(c: Context) {
   const ledger = valuationLedger(c.s,c.now);
   for (const shipment of c.s.shipments) {
     const order = c.s.orders.find(o => o.id === shipment.orderId)!;
-    const customer = c.s.parties.find(p => p.id === order.customerId)!;
     if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Entered from Stall’s sales export.', 'stall');
-    else if(!nativeInvoiceOrder(order)) add(`invoice:${shipment.id}`,'invoice',shipment,'order',ref('INV',shipment.id),() => {
-      if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD invoices to the ledger. Enter it there yourself.`);
-      const lines = shipment.lines.map((l:any) => {
-        const ol = order.lines.find((line:any)=>line.id===l.orderLineId);
-        if (typeof ol?.price !== 'string') throw new Error('This shipped order has no sales price. Open the sales order and choose Price this order; the invoice posts on the next sync.');
-        const total=dollars(money(extended(l.quantity,ol.price)));
-        if (amount(total) === 0n) throw new Error('A zero-price shipment needs an accountant decision before invoicing.');
-        return {itemId:l.itemId,description:`${c.s.items.find(i=>i.id===l.itemId)?.sku} · shipped ${l.quantity} · ${shipment.reference}`,quantity:'1',unitPrice:total,amount:total,account:connection.revenueAccountId};
-      });
-      const date = shipment.createdAt.slice(0,10), due = lines.reduce((n:bigint,l:any)=>n+amount(l.amount),0n);
-      return {key:`invoice:${shipment.id}`,kind:'invoice',date,...agreedDueDate(customer,date,due),reference:ref('INV',shipment.id),party:{id:customer.id,name:customer.name,kind:'customer'},lines,total:dollars(money(due)),...(order.customerPO?{note:`Your order ${order.customerPO}`}:{}),...stallSaleInBooks(c.s,order)};
-    });
+    else if(!nativeInvoiceOrder(order)) add(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), () => shipmentInvoice(c, connection, order, shipment));
     add(`cogs:${shipment.id}`,'journal',shipment,'order',ref('COGS',shipment.id),() => {
       const layers = [...new Set<string>(shipment.lines.flatMap((l:any)=>(l.components ?? [{ itemId:l.itemId }]).map((part:any)=>part.itemId)))].flatMap(itemId => ledger.consumed.get(`${shipment.id}:${itemId}`) ?? []);
       if (!layers.length || layers.some(l=>l.value===null)) throw new Error('This shipment contains stock without a reviewed USD cost. Resolve the stock valuation before posting cost of goods.');
