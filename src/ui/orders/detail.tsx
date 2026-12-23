@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { label, records, unit, type PierState, type RecordData, type RunCommand } from '../api'
-import { Amount, Field, Form, text } from '../controls'
+import { Amount, Facts, Field, Form, text } from '../controls'
 import { person, when } from '../display'
 import { Icon } from '../icons'
 import { Barcode } from '../barcode'
@@ -43,6 +43,7 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
   const lines = all ? order.lines : order.lines.slice(0, shown)
   const late = needsAttention(order), credit = order.creditHold
   const manualTax = order.tax?.estimatedTotal !== undefined ? order.tax : null
+  const charges = order.channelCharges
   const refreshTax = manualTax?.estimatedTotal === null && !order.cancelReason && !order.privacyErasedAt &&
     ['owner', 'operator', 'sales'].includes(state.actor.role)
   return <section className="order-card" id={`document-${order.id}`} aria-label={`Order ${order.reference}`}>
@@ -89,7 +90,12 @@ export function OrderCard({ state, order, run, busy, costs, resolve }: { state: 
           <td className="num line-margin" title={margins[index] === null ? costs.failed ? 'Line costs could not be read' : 'No valued cost for this line yet' : 'Price over this line’s own cost: dispatched and reserved stock'}>{margins[index] === null ? '—' : `${margins[index]}%`}</td>
         </tr> })}</tbody>
     </table></div>
-    <div className="order-total">{order.lines.length > shown && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `+ ${order.lines.length - shown} more lines`}</button>}<span>{manualTax ? 'Order subtotal' : 'Order total'} {order.currency ?? 'USD'}</span><b><Amount value={manualTax ? manualTax.subtotal : order.total} currency={order.currency ?? 'USD'} unknown="Unpriced" dollars /></b>{average !== null ? <small>{average}% avg. margin</small> : costs.failed ? <small className="cost-failed">Margins could not be read</small> : null}</div>
+    <div className="order-total">{order.lines.length > shown && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `+ ${order.lines.length - shown} more lines`}</button>}<span>{manualTax ? 'Order subtotal' : charges ? 'Goods total' : 'Order total'} {order.currency ?? 'USD'}</span><b><Amount value={manualTax ? manualTax.subtotal : order.total} currency={order.currency ?? 'USD'} unknown="Unpriced" dollars /></b>{average !== null ? <small>{average}% avg. margin</small> : costs.failed ? <small className="cost-failed">Margins could not be read</small> : null}</div>
+    {charges && <section className="panel" aria-label="Paid in the shop"><h2>Paid in the shop</h2>
+      <Facts values={([['Goods', charges.goods], ['Discount', charges.discount, '−'], ['Downloads', charges.downloads], ['Postage', charges.postage], ['Tax', charges.tax], ['Total paid', charges.total]])
+        .filter(([label, value]) => label === 'Goods' || label === 'Total paid' || Number(value) !== 0)
+        .map(([label, value, sign]) => ({ label, value: <>{sign}<Amount value={value} currency={order.currency ?? 'USD'} dollars /></> }))} />
+    </section>}
     {manualTax && <TaxEvidence tax={manualTax} currency={order.currency} title="Sales order tax estimate" manualOrder
       onRefresh={refreshTax ? () => run('order.refreshTax', { orderId: order.id, version: order.version }) : undefined}
       busy={busy} />}

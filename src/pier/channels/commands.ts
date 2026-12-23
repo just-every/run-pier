@@ -6,7 +6,7 @@ import { preparePublication, publicationTargets } from './publications';
 import { channelOrderDiagnoses, intakeStock, orderListing, stockAtIntake } from './oversell';
 import { priceUnpricedLines } from '../pricing';
 import { seal } from './secrets';
-import { recordChannelPayment } from '../channel-payment';
+import { recordChannelCharges } from '../channel-payment';
 import type { ChannelOrder, Listing } from './adapters/types';
 
 function match(c: Context, listing: Row) {
@@ -20,7 +20,9 @@ function importOrders(c: Context, channel: Row) {
     if (source.reservationId) {
       const existing = c.s.orders.find(o => o.id === source.reservationId);
       if (!existing) { incoming.problem = 'Stall reserved this order in another Pier installation. Reconnect the original stock system.'; continue; }
-      if (!source.lines.every(l => existing.lines.some((x: any) => c.s.items.find(i => i.id === x.itemId)?.sku === l.sku && x.quantity === l.quantity))) { incoming.problem = 'The Stall reservation lines need review.'; continue; }
+      // Stall reserves one line in two when its discount does not divide evenly.
+      const reserved = (sku?: string) => existing.lines.filter((x: any) => c.s.items.find(i => i.id === x.itemId)?.sku === sku).reduce((n: bigint, x: any) => n + decimal(x.quantity), 0n);
+      if (!source.lines.every(l => reserved(l.sku) === decimal(l.quantity))) { incoming.problem = 'The Stall reservation lines need review.'; continue; }
       Object.assign(existing, { channel: channel.provider, channelId: channel.id, channelOrderId: source.externalId, channelReference: source.reference });
       // A reservation made before Stall sent prices takes the prices Stall charged.
       const charged = existing.lines.filter((x: any) => x.price === null).flatMap((x: any) => {
@@ -28,7 +30,7 @@ function importOrders(c: Context, channel: Row) {
         return price === undefined ? [] : [{ orderLineId: x.id, price }];
       });
       if (charged.length) priceUnpricedLines(c, existing, charged, 'channel');
-      recordChannelPayment(c, existing, source.payment);
+      recordChannelCharges(c, existing, source);
       incoming.orderId = existing.id; incoming.reservedAt = existing.createdAt; incoming.problem = null; incoming.version++; continue;
     }
     const lines = source.lines.map(line => ({ ...line, listing: orderListing(c.s, channel.id, line) }));
@@ -129,8 +131,8 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
         if (channel.provider === 'stall' && source.payment && prior.orderId) {
           const order = get(c.s, 'orders', prior.orderId);
           if (source.reservationId !== order.id) fail('CHANNEL_PAYMENT', 'The shop payment points to a different reservation.');
-          recordChannelPayment(c, order, source.payment);
-        }
+          recordChannelCharges(c, order, source);
+        } else if (!prior.orderId) prior.source = source;
         continue;
       }
       if (!source.lines.length) fail('CHANNEL_ORDER', 'The channel returned an order without lines.');

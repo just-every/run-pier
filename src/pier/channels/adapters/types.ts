@@ -12,8 +12,19 @@ export interface Listing {
   locationId?: string
 }
 
+/** What the customer paid for the whole order: goods at full price, less their discount, then all that came on top. */
+export interface ChannelCharges {
+  goods: string
+  discount: string
+  downloads: string
+  postage: string
+  tax: string
+  total: string
+}
+
 export interface ChannelOrder {
   externalId: string
+  charges?: ChannelCharges
   payment?: { provider: 'stripe'; reference: string; amount: string; currency: string; paidAt: string; orderReference: string }
   reservationId?: string
   shipTo?: {address1?:string;state?:string;postalCode?:string;country?:string}

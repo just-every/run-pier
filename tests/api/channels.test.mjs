@@ -78,6 +78,10 @@ test('channel order reserves once and publishes net stock to every channel withi
   const linked = s.orders.find(o => o.id === native.id);
   assert.deepEqual([linked.pricingStatus, linked.lines[0].price, linked.channel], ['priced', '12.5', 'stall']);
   assert.equal(Number(linked.total), 12.5);
+  // Postage and tax belong to the payment, never to the goods sold.
+  assert.equal(linked.channelPayment.amount, '12.50');
+  assert.deepEqual(linked.channelCharges, { goods: '15.00', discount: '2.50', downloads: '0.00', postage: '6.25', tax: '1.10', total: '19.85' });
+  assert.equal(s.channels.find(c => c.provider === 'stall').problem, null);
   // Any other unpriced order is priced once from its order page; saved prices never change.
   const unpriced = await h.command('order.create', { customerId: b.customer.id, lines: [{ itemId: ruby.id, quantity: '2' }] });
   const priced = await h.command('order.price', { orderId: unpriced.id, version: unpriced.version, lines: [{ orderLineId: unpriced.lines[0].id, price: '9.75' }] });

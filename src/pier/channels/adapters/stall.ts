@@ -1,5 +1,29 @@
 import type { Adapter, ChannelConfig, ChannelOrder, Listing } from './types';
 
+const dollars = (cents: number) => (cents / 100).toFixed(2);
+const discount = (order: any, line: any): number => order.promotion?.lineDiscounts?.find((l: any) => l.sku === line.sku)?.discountCents ?? 0;
+/** What the customer paid for one line, after its discount. */
+const net = (order: any, line: any): number => line.quantity * line.unitCents - discount(order, line);
+const sum = (lines: any[], cents: (line: any) => number) => lines.reduce((total: number, line: any) => total + cents(line), 0);
+
+function order(o: any): ChannelOrder {
+  const currency = o.currency.toUpperCase();
+  // Downloads never reach the warehouse, so Pier's order does not hold them.
+  const goods = o.lines.filter((l: any) => !l.digitalFile), downloads = o.lines.filter((l: any) => l.digitalFile);
+  return {
+    externalId: o.id, reference: o.id, customer: o.customerEmail ?? 'Erased Stall customer', currency, reservationId: o.reservation.id,
+    // Stall's postage already has any postage discount taken off.
+    charges: {
+      goods: dollars(sum(goods, l => l.quantity * l.unitCents)), discount: dollars(sum(goods, l => discount(o, l))), downloads: dollars(sum(downloads, l => net(o, l))),
+      postage: dollars(o.shippingCents ?? 0), tax: dollars(o.tax?.taxCents ?? o.movedFrom?.taxCents ?? 0), total: dollars(o.totalCents),
+    },
+    // Pier's order holds the goods, so its payment is their share of the charge, as Stall itself records it.
+    payment: { provider: 'stripe', reference: o.payment.intentId, amount: dollars(sum(goods, l => net(o, l))), currency, paidAt: o.payment.paidAt, orderReference: o.id },
+    // One unit's price after the discount keeps six places when the cents do not divide.
+    lines: goods.map((l: any) => ({ externalId: l.sku, sku: l.sku, quantity: String(l.quantity), price: (net(o, l) / l.quantity / 100).toFixed(net(o, l) % l.quantity ? 6 : 2) })),
+  };
+}
+
 /** Stall already reads Pier live and reserves paid orders through Pier's command door. */
 export function createStallAdapter(config: ChannelConfig): Adapter {
   const read = async (path: string, authenticated = true) => {
@@ -16,7 +40,7 @@ export function createStallAdapter(config: ChannelConfig): Adapter {
       const state = await read('/api/stall/state');
       // Payment and reservation stay with Stall. Never import an unpaid cart or
       // race its reservation request; link the existing Pier order by identity.
-      return state.orders.filter((o: any) => o.payment && o.reservation?.id).map((o: any) => ({ externalId: o.id, reference: o.id, customer: o.customerEmail ?? 'Erased Stall customer', currency: o.currency.toUpperCase(), reservationId: o.reservation.id, payment: { provider: 'stripe', reference: o.payment.intentId, amount: (o.totalCents / 100).toFixed(2), currency: o.currency.toUpperCase(), paidAt: o.payment.paidAt, orderReference: o.id }, lines: o.lines.map((l: any) => ({ externalId: l.sku, sku: l.sku, quantity: String(l.quantity), price: (l.unitCents / 100).toFixed(2) })) }));
+      return state.orders.filter((o: any) => o.payment && o.reservation?.id).map(order);
     },
     async stock(listing: Listing, quantity: string) {
       const catalogue = await read('/api/stall/catalogue', false);

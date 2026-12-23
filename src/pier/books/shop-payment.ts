@@ -6,7 +6,8 @@ import type { BookDocument } from './adapters/types';
 export function withShopPayment(state: State, orderId: string, connection: Row, doc: BookDocument): BookDocument {
   if (doc.kind !== 'invoice') return doc;
   const order = state.orders.find(o => o.id === orderId), payment = order?.channelPayment;
-  if (!payment) return doc;
+  // Goods given free with paid postage leave no payment for a goods invoice.
+  if (!payment || amount(doc.total) === 0n) return doc;
   const invoiced = state.bookJobs.filter(j => j.kind === 'invoice' && j.sourceId === orderId && j.document)
     .reduce((n, j) => n + amount(j.document.total), 0n);
   if (invoiced > amount(payment.amount)) throw new Error('Shipment invoices exceed the shop payment. Review the order and payment before continuing.');
