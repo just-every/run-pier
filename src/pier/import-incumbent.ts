@@ -213,7 +213,7 @@ export function incumbentSource(p: any) {
               if (price !== undefined) payload.price = price;
             }
           }
-          if (file.kind === 'customers') customerTerms(payload);
+          if (file.kind === 'customers' || file.kind === 'suppliers') customerTerms(payload);
           mapped.push({ kind: file.kind, payload, original: row.values, artifactHash, location, inflowSale });
         } catch (error) {
           if (history) excluded.push({ kind: file.kind, location, reason: (error as Error).message, original: row.values });

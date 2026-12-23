@@ -258,6 +258,7 @@ const shopMove = (csv, customers = shopContacts) => ({
     { name: 'stock.csv', kind: 'positions', csv: 'Product,Warehouse,Bin,Quantity\nSencha,Main,A1,20\nTin,Main,A1,20\n', columns: { itemKey: 'Product', warehouse: 'Warehouse', bin: 'Bin', quantity: 'Quantity' }, constants: { status: 'sellable' } },
     { name: 'check.csv', kind: 'controls', csv: 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,40,57\n', columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
     { name: 'customers.csv', kind: 'customers', csv: customers, columns: { key: 'Name', name: 'Name', email: 'Email', contact: 'ContactName', phone: 'Phone', address1: 'BillingAddress1', city: 'BillingCity', state: 'BillingState', paymentTerms: 'DefaultPaymentTerms', creditLimit: 'Custom1' } },
+    { name: 'vendors.csv', kind: 'suppliers', csv: 'Name,Email\nHarbor Leaf,orders@harbor-leaf.example.com\nQuiet Mill,\n', columns: { key: 'Name', name: 'Name', email: 'Email' } },
     { name: 'orders.csv', kind: 'orders', csv, layout: '', columns: { orderKey: 'Order', customerKey: 'Customer', itemKey: 'Product', quantity: 'Open', promiseDate: 'Ship', price: 'Price', customerPO: 'PO', shipAddress1: 'Street', shipCity: 'City', shipState: 'State', shipCountry: 'Country' }, archivedColumns: { Discount: 'Included in the price', ProductSubtotal: 'Line total' }, lineIdentity: 'document-ordinal', quantityMeaning: 'remaining' },
   ],
 });
@@ -313,6 +314,7 @@ async function verifyCustomerTerms(t) {
   assert.deepEqual([maple.email, maple.contacts, maple.addresses, maple.paymentTerms.kind, maple.creditPolicy.creditLimit, maple.creditPolicy.holdOverdue],
     ['accounts@maple.example.com', ['A. Birch, (503) 555-0110'], ['100 Main St, Salem, OR'], 'net30', '60', false]);
   assert.deepEqual([copper.email, copper.paymentTerms, copper.creditPolicy], [null, undefined, undefined]);
+  assert.deepEqual(['Harbor Leaf', 'Quiet Mill'].map(name => party(name).email), ['orders@harbor-leaf.example.com', null]);
   const item = state.items.find(i => i.sku === 'TIN');
   const held = await h.command('order.create', { customerId: maple.id, lines: [{ itemId: item.id, quantity: '31', price: '2' }] });
   assert.equal(held.creditHeld, true);
