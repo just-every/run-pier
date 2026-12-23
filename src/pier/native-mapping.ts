@@ -19,7 +19,7 @@ import { isoDay } from "./sales-quotes";
 import { applyReservationImport } from "./native-reservations";
 import { applyCustomerTerms } from "./import-customer-terms";
 import { openOrderHeader } from "./import-order-terms";
-import { orderPrice, retainUsdTotal } from "./pricing";
+import { importedPrice, orderPrice, retainUsdTotal } from "./pricing";
 import { amount, money } from "./money";
 import { openingLots, traceOpening } from "./trace";
 import { policyFor } from "./trace-core";
@@ -144,6 +144,7 @@ export function applyImport(c: Context, b: Row) {
         throw error;
       }
       if (p.lotTracking) openingLots(c, result.id);
+      if (b.provider && r.kind === "items") importedPrice(c, result.id, p.salesPrice);
       if (b.provider && p.kind === "customer") applyCustomerTerms(c, result, p);
     } else {
       const itemId = lookup("items", p.itemKey);
@@ -318,7 +319,7 @@ export function applyImport(c: Context, b: Row) {
           itemId: x.itemId,
           quantity: format(decimal(x.p.quantity, true)),
           ...(group.kind === "orders"
-            ? { dispatched: "0", cancelled: "0", ...orderPrice(c, group.partyId, x.itemId, decimal(x.p.quantity, true), x.p.price ?? old?.price ?? undefined, result.currency) }
+            ? { dispatched: "0", cancelled: "0", ...orderPrice(c, group.partyId, x.itemId, decimal(x.p.quantity, true), x.p.price ?? old?.price ?? undefined, result.currency, false) }
             : {
                 ...linePrice(b, x.p),
                 received: "0",
@@ -441,8 +442,8 @@ export function applyImport(c: Context, b: Row) {
     namespace: b.namespace,
   }));
   b.postedRows = postedRows;
-  // Lots and their allocations leave with the opening stock when it is undone.
-  for (const kind of ["traceIdentities", "traceEvents", "traceReservations"] as const) {
+  // Lots, their allocations and general prices leave with the import when it is undone.
+  for (const kind of ["traceIdentities", "traceEvents", "traceReservations", "priceLists"] as const) {
     const known = new Set(before[kind].map((old) => old.id));
     created.push(...c.s[kind].filter((record) => !known.has(record.id)).map((record) => ({ kind, id: record.id })));
   }

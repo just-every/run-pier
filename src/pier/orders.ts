@@ -273,7 +273,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
         quantity: format(quantity),
         dispatched: "0",
         cancelled: "0",
-        ...orderPrice(c, p.customerId, i.id, quantity, l.price, currency),
+        ...orderPrice(c, p.customerId, i.id, quantity, l.price, currency, !p.nativeCutover),
         ...(kitDefinition(c.s, i.id) ? { kit: structuredClone(kitDefinition(c.s, i.id)) } : {}),
       };
     });

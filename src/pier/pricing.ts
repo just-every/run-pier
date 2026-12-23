@@ -40,11 +40,12 @@ export function pricing(c: Context, type: string, p: any): Row | undefined {
   requireRole(c, ["buyer", "operator"]);
   const old = p.id ? get(c.s, "priceLists", p.id) : undefined;
   if (old) fresh(old, p.version);
-  if (get(c.s, "parties", p.customerId).kind !== "customer")
+  // An explicit null customer is the general price, for every customer without a price of their own.
+  if (p.customerId !== null && get(c.s, "parties", p.customerId).kind !== "customer")
     fail("CUSTOMER", "Choose a customer.");
   item(c.s, p.itemId);
   const data = {
-    customerId: p.customerId,
+    customerId: p.customerId as string | null,
     itemId: p.itemId,
     minimumQuantity: format(decimal(p.minimumQuantity ?? "0")),
     price: format(decimal(p.price)),
@@ -68,13 +69,21 @@ export function pricing(c: Context, type: string, p: any): Row | undefined {
   )
     fail(
       "DUPLICATE",
-      "This customer already has this item pricing tier and date range. Update its current version explicitly.",
+      data.customerId === null ? "This item already has a general price for this quantity and date range. Update its current version explicitly." : "This customer already has this item pricing tier and date range. Update its current version explicitly.",
     );
   if (old) {
     Object.assign(old, data, { version: old.version + 1 });
     return old;
   }
   return row(c, "priceLists", data);
+}
+
+/** A price list the old service kept for every customer. Blank and zero there mean no price was set. */
+export function importedPrice(c: Context, itemId: string, value: string | undefined) {
+  if (!value?.trim() || decimal(value) === 0n) return;
+  const old = c.s.priceLists.find((r) => r.customerId === null && r.itemId === itemId && r.minimumQuantity === "0" && (r.currency ?? "USD") === "USD" && !r.validFrom && !r.validTo);
+  if (old && old.price === format(decimal(value))) return;
+  pricing(c, "priceList.save", { ...(old ? { id: old.id, version: old.version } : {}), customerId: null, itemId, price: value, currency: "USD" });
 }
 
 /** Resolve once at order creation; later price-list edits never reprice history. */
@@ -85,6 +94,7 @@ export function orderPrice(
   quantity: bigint,
   suppliedPrice: unknown,
   currency = "USD",
+  generalPrices = true,
 ) {
   const today = c.now.slice(0, 10);
   const tier =
@@ -92,7 +102,7 @@ export function orderPrice(
       ? c.s.priceLists
         .filter(
           (r) =>
-            r.customerId === customerId &&
+            (r.customerId === customerId || (generalPrices && r.customerId === null)) &&
             r.itemId === itemId &&
             (r.currency ?? "USD") === currency &&
             decimal(r.minimumQuantity) <= quantity &&
@@ -100,6 +110,8 @@ export function orderPrice(
             (!r.validTo || r.validTo >= today),
         )
         .sort((a, b) => {
+          // A price agreed with this customer always comes before the general price.
+          if ((a.customerId === null) !== (b.customerId === null)) return a.customerId === null ? 1 : -1;
           const difference =
             decimal(b.minimumQuantity) - decimal(a.minimumQuantity);
           if (difference !== 0n) return difference > 0n ? 1 : -1;

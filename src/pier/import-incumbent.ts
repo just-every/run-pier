@@ -173,6 +173,8 @@ export function incumbentSource(p: any) {
             // inFlow names a product in ProductName; its Description is optional.
             if (p.provider === 'inflow' && columns.name === 'Description' && !payload.name?.trim()) payload.name = row.values.ProductName ?? '';
             text(payload.key, 'Stable product identity'); text(payload.sku, 'SKU'); text(payload.name, 'Product name'); text(payload.unit, 'Base unit'); decimal(payload.packSize, true);
+            if (payload.salesPrice?.trim()) decimal(payload.salesPrice);
+            else delete payload.salesPrice;
             const tracked = payload.lotTracking?.trim().toUpperCase();
             if (tracked && !['TRUE', 'FALSE'].includes(tracked)) fail('TRACE_POLICY', 'Lot tracking must be TRUE, FALSE or blank.');
             if (tracked === 'TRUE') payload.lotTracking = tracked;

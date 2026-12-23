@@ -44,7 +44,7 @@ function plainLists(s: State, at: string): Lists {
       Name: p.name, Email: p.email, Contacts: (p.contacts ?? []).join('; '), Addresses: (p.addresses ?? []).map(place).join('; '), 'Payment terms': p.paymentTerms ? paymentTerms(p.paymentTerms) : '',
       'Credit limit USD': plain(p.creditPolicy?.creditLimit), 'Resale certificates': (p.resaleCertificates ?? []).map((r: any) => `${r.state} ${r.number}, expires ${r.expires}`).join('; '),
     })),
-    'customer-prices': () => s.priceLists.map(r => ({ Customer: party(r.customerId), ...goods(r.itemId), 'From quantity': quantity(r.minimumQuantity), Price: plain(r.price), Currency: r.currency ?? 'USD', 'Valid from': day(r.validFrom), 'Valid to': day(r.validTo) })),
+    'customer-prices': () => s.priceLists.map(r => ({ Customer: r.customerId === null ? 'Every customer' : party(r.customerId), ...goods(r.itemId), 'From quantity': quantity(r.minimumQuantity), Price: plain(r.price), Currency: r.currency ?? 'USD', 'Valid from': day(r.validFrom), 'Valid to': day(r.validTo) })),
     suppliers: () => people('supplier').map(p => ({ Name: p.name, Email: p.email })),
     'open-sales-orders': () => s.orders.filter(o => o.documentType !== 'quote' || o.acceptedAt).flatMap(o => o.lines.filter((l: any) => open(l, ['dispatched', 'cancelled']) > 0n).map((l: any) => ({
       Order: o.reference, Customer: party(o.customerId), 'Customer PO': o.customerPO, 'Ship by': day(o.promiseDate), Warehouse: o.warehouse, 'Ship to': place(o.shipTo),

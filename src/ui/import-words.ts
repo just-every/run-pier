@@ -3,7 +3,7 @@
 
 const keys: Record<string, string> = { items: 'Item ID', locations: 'Bin ID', suppliers: 'Supplier ID', customers: 'Customer ID', positions: 'Stock row ID', orders: 'Order line ID', purchaseOrders: 'PO line ID', shippedSales: 'Shipped line ID', salesCredits: 'Credit line ID' }
 const names: Record<string, string> = {
-  sku: 'SKU', name: 'Name', barcode: 'Barcode', unit: 'Unit', packSize: 'Units per case', openingCost: 'Opening unit cost', lotTracking: 'Kept in lots (TRUE or FALSE)', lot: 'Lot', expiry: 'Expiry date',
+  sku: 'SKU', name: 'Name', barcode: 'Barcode', unit: 'Unit', packSize: 'Units per case', openingCost: 'Opening unit cost', salesPrice: 'General sales price', lotTracking: 'Kept in lots (TRUE or FALSE)', lot: 'Lot', expiry: 'Expiry date',
   warehouse: 'Warehouse', kind: 'Bin or transit', bin: 'Bin', itemKey: 'Item', locationKey: 'Bin', status: 'Stock status',
   quantity: 'Quantity', cost: 'Unit cost', orderKey: 'Sales order number', customerKey: 'Customer', fulfilled: 'Already fulfilled',
   promiseDate: 'Promise date', poKey: 'Purchase order number', supplierKey: 'Supplier', price: 'Unit price', value: 'Stock value',

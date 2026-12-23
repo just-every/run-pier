@@ -176,13 +176,13 @@ const commit = async (h, batch) => {
   return h.command('import.commit', { batchId: batch.id, version: batch.version });
 };
 
-const teaProducts = 'ProductName,SKU,Uom,Cost,TrackLots,TrackExpiry\nSencha,SEN,ea,2.35,TRUE,TRUE\nRooibos,ROO,ea,1.1,TRUE,TRUE\nTin,TIN,ea,0.5,FALSE,FALSE\n';
+const teaProducts = 'ProductName,SKU,Uom,Cost,TrackLots,TrackExpiry,UnitPrice\nSencha,SEN,ea,2.35,TRUE,TRUE,4.1\nRooibos,ROO,ea,1.1,TRUE,TRUE,2\nTin,TIN,ea,0.5,FALSE,FALSE,\n';
 const teaStock = 'ProductName,Location,Sublocation,LotNumber,ExpiryDate,Quantity\nSencha,Main,A1,S-1,6/30/2027,10\nSencha,Main,A1,S-2,3/31/2027,5\nSencha,Shop,F1,S-1,6/30/2027,4\nTin,Main,A1,,,7\n';
 const teaCheck = 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,22,38.75\nShop,F1,ea,4,9.4\n';
 const teaMove = (stock = {}) => ({
   provider: 'inflow', namespace: 'inflow:synthetic-tea', sourceVersion: 'lot export', mappingRevision: '1', exportedAt: '2026-12-23T00:00:00Z', cutoffTimezone: 'America/Los_Angeles', currency: 'USD',
   files: [
-    { name: 'products.csv', kind: 'items', csv: teaProducts, columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost', lotTracking: 'TrackLots' }, constants: { packSize: '1' }, archivedColumns: { TrackExpiry: 'Expiry dates move with each lot.' } },
+    { name: 'products.csv', kind: 'items', csv: teaProducts, columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost', lotTracking: 'TrackLots', salesPrice: 'UnitPrice' }, constants: { packSize: '1' }, archivedColumns: { TrackExpiry: 'Expiry dates move with each lot.' } },
     { name: 'stock.csv', kind: 'positions', csv: teaStock, columns: { itemKey: 'ProductName', warehouse: 'Location', bin: 'Sublocation', quantity: 'Quantity', lot: 'LotNumber', expiry: 'ExpiryDate' }, constants: { status: 'sellable' }, dateFormat: 'M/D/YYYY', ...stock },
     { name: 'check.csv', kind: 'controls', csv: teaCheck, columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
     { name: 'customers.csv', kind: 'customers', csv: 'Name\nMaple Pantry\n', columns: { key: 'Name', name: 'Name' } },
@@ -237,7 +237,7 @@ async function verifyLotMoveIn(t) {
   const again = await commit(second, await second.command('import.stage', teaMove()));
   await second.command('import.undo', { batchId: again.id, version: again.version, reason: 'Withdraw an untouched move' });
   state = await second.invariant();
-  for (const kind of ['items', 'locations', 'orders', 'positions', 'traceIdentities', 'traceEvents', 'traceReservations']) assert.deepEqual(state[kind] ?? [], [], kind);
+  for (const kind of ['items', 'locations', 'orders', 'positions', 'traceIdentities', 'traceEvents', 'traceReservations', 'priceLists']) assert.deepEqual(state[kind] ?? [], [], kind);
   await commit(second, await second.command('import.stage', teaMove()));
 }
 
@@ -245,6 +245,7 @@ const shopOrders = `Order,Customer,Product,Open,Ship,Price,Discount,ProductSubto
 SO-1,Maple Pantry,Sencha,8,2027-01-04,5.25,,,PO 881,100 Main St,Salem,or,USA
 SO-1,Maple Pantry,Tin,4,2027-01-04,2,10%,7.2,,,,,
 SO-2,Copper Pantry,Tin,2,2027-01-04,,,,,,,,
+SO-3,Copper Pantry,Sencha,1,2027-01-04,,,,,,,,
 `;
 const shopContacts = `Name,Email,ContactName,Phone,BillingAddress1,BillingCity,BillingState,DefaultPaymentTerms,Custom1
 Maple Pantry,accounts@maple.example.com,A. Birch,(503) 555-0110,100 Main St,Salem,OR,NET 30,60.00
@@ -253,7 +254,7 @@ Copper Pantry,,,,,,,,
 const shopMove = (csv, customers = shopContacts) => ({
   provider: 'inflow', namespace: 'inflow:synthetic-shops', sourceVersion: 'open orders', mappingRevision: '1', exportedAt: '2026-12-23T00:00:00Z', cutoffTimezone: 'America/Los_Angeles', currency: 'USD',
   files: [
-    { name: 'products.csv', kind: 'items', csv: 'ProductName,SKU,Uom,Cost\nSencha,SEN,ea,2.35\nTin,TIN,ea,0.5\n', columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost' }, constants: { packSize: '1' } },
+    { name: 'products.csv', kind: 'items', csv: 'ProductName,SKU,Uom,Cost,UnitPrice\nSencha,SEN,ea,2.35,5.60\nTin,TIN,ea,0.5,0\n', columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost', salesPrice: 'UnitPrice' }, constants: { packSize: '1' } },
     { name: 'stock.csv', kind: 'positions', csv: 'Product,Warehouse,Bin,Quantity\nSencha,Main,A1,20\nTin,Main,A1,20\n', columns: { itemKey: 'Product', warehouse: 'Warehouse', bin: 'Bin', quantity: 'Quantity' }, constants: { status: 'sellable' } },
     { name: 'check.csv', kind: 'controls', csv: 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,40,57\n', columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
     { name: 'customers.csv', kind: 'customers', csv: customers, columns: { key: 'Name', name: 'Name', email: 'Email', contact: 'ContactName', phone: 'Phone', address1: 'BillingAddress1', city: 'BillingCity', state: 'BillingState', paymentTerms: 'DefaultPaymentTerms', creditLimit: 'Custom1' } },
@@ -281,6 +282,14 @@ async function verifyOpenOrderTerms(t) {
   assert.deepEqual(first.shipTo, { address1: '100 Main St', city: 'Salem', state: 'OR', country: 'US' });
   // A price the source does not state stays unknown.
   assert.deepEqual([open('SO-2').total, open('SO-2').pricingStatus, open('SO-2').lines[0].price], [null, 'unpriced', null]);
+  assert.equal(open('SO-3').lines[0].price, null);
+  // New orders take the general price, unless the customer has a price of their own. A zero price was no price.
+  const itemId = sku => state.items.find(i => i.sku === sku).id;
+  const priced = async () => (await h.command('order.create', { customerId: first.customerId, lines: [{ itemId: itemId('SEN'), quantity: '2' }, { itemId: itemId('TIN'), quantity: '1' }] })).lines.map(line => line.price);
+  assert.deepEqual(await priced(), ['5.6', null]);
+  await h.command('priceList.save', { customerId: null, itemId: itemId('SEN'), minimumQuantity: '2', price: '5.4' });
+  await h.command('priceList.save', { customerId: first.customerId, itemId: itemId('SEN'), price: '5.5' });
+  assert.deepEqual(await priced(), ['5.5', null]);
 
   await h.command('sales.taxTable', { state: 'OR', rate: '0', reason: 'No sales tax in Oregon' });
   const shipment = await h.command('dispatch.create', { orderId: first.id, shipmentReference: 'First', lines: first.lines.map(line => ({ orderLineId: line.id, quantity: line.quantity })) });
