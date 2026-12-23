@@ -16,10 +16,21 @@ export function refuseRepeat(c: Context, type: string, p: Record<string, any>) {
   if (type === 'order.create') {
     const first = s.orders.findLast(order => order.customerId === p.customerId && order.documentType !== 'quote' && !order.cancelReason && recent(c, order) && goods(order.lines) === goods(p.lines))
     if (first) refuse('ALREADY_ENTERED', first, `${first.reference} already has the same goods for this customer.`)
+    const po = plain(p.customerPO), entered = po && s.orders.findLast(order => order.customerId === p.customerId && order.documentType !== 'quote' && !order.cancelReason && plain(order.customerPO) === po)
+    if (entered) refuse('ALREADY_ENTERED', entered, `${entered.reference} is already entered for customer PO ${entered.customerPO}.`)
   }
   if (type === 'dispatch.create') {
     const first = s.shipments.findLast(shipment => shipment.orderId === p.orderId && plain(shipment.reference) === plain(p.shipmentReference))
     if (first) refuse('ALREADY_DISPATCHED', first, `A parcel with tracking number ${first.reference} is already recorded for this order.`)
+  }
+  if (type === 'return.scan') {
+    const first = s.returns.findLast(row => row.shipmentLineId === p.shipmentLineId && recent(c, row) && decimal(row.quantity) === decimal(p.quantity))
+    if (first) refuse('ALREADY_RETURNED', first, 'The same goods from this parcel are already recorded as returned.')
+  }
+  // Cancelling twice, or after everything left, would mark a sent order as cancelled.
+  if (type === 'order.cancel') {
+    const order = s.orders.find(row => row.id === p.orderId)
+    if (order?.lines.every((line: Row) => decimal(line.quantity) <= decimal(line.dispatched) + decimal(line.cancelled))) fail('NOTHING_TO_CANCEL', `Nothing on ${order.reference} is still waiting to be sent. Nothing was changed. Record goods that came back with pier.returns.manage.`)
   }
   if (type === 'receipt.create') {
     const first = s.receipts.findLast(receipt => receipt.poId === p.poId && receipt.status === 'posted' && plain(receipt.supplierReference) === plain(p.supplierReference))

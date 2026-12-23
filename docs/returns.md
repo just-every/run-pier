@@ -12,6 +12,8 @@ An order or shipment label finds its dispatched lines. Choose the returned line,
 
 Owners and warehouse staff can inspect. An operator can receive the same return into quarantine, but cannot make it sellable or write it off. An authorized inspector reviews that quarantined return through **Post inspection decision**. Damaged condition cannot be restocked. Restocking uses the named bin recorded on the return.
 
+The company's agent can record returns too, as [Agent access](agent-access.md#cancelling-and-returns) describes. It never writes off: its damaged returns wait in quarantine for an inspector.
+
 ## Pantry connection and credit
 
 An owner connects Pantry in **Books**, mapping inventory asset, cost of goods and sales income accounts. To write off damaged stock, also map **Damaged stock expense account**. Until that mapping exists, keep the stock quarantined.

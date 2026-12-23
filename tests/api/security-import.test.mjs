@@ -1,4 +1,4 @@
-import { agentDay, agentErasure, firstYes } from './agent-door.mjs';
+import { agentDay, agentErasure, agentReturns, firstYes } from './agent-door.mjs';
 import { securityDelegation } from './security-delegation.mjs';
 import { proofAge } from './strong-proof.mjs';
 import { authenticatorCode } from './strong-auth-fixture.mjs';
@@ -813,6 +813,7 @@ test("roles, agent preparation, revoked session, stale human approval and direct
   assert.equal(denied.status, 401);
   await h.invariant();
   await agentDay(t);
+  await agentReturns(t);
 });
 
 test("native import reads USD by default, refuses an unknown currency naming the row, and values AUD rows through the batch's reviewed rate", async (t) => {

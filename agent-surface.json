@@ -14,6 +14,8 @@
     { "name": "pier.orders.create", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-004"] },
     { "name": "pier.orders.reserve", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-004"] },
     { "name": "pier.dispatch.post", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-009"] },
+    { "name": "pier.orders.cancel", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-010"] },
+    { "name": "pier.returns.manage", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-010"] },
     { "name": "pier.receiving.post", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-006"] },
     { "name": "pier.counts.manage", "scope": "pier:write", "readOnly": false, "classes": ["standard", "money"], "clauses": ["PIER-011", "COUNT-001"] },
     { "name": "pier.purchasing.plan", "scope": "pier:write", "readOnly": false, "classes": ["standard"], "clauses": ["PIER-005", "AGENT-002"] }
@@ -36,6 +38,8 @@
     { "id": "delivery", "tool": "pier.receiving.post", "args": { "poId": { "$fixture": "shop", "pointer": "/po" }, "supplierReference": "Second delivery", "lines": [{ "poLineId": { "$fixture": "shop", "pointer": "/poLine" }, "locationId": { "$fixture": "shop", "pointer": "/shelf" }, "quantity": "6" }] }, "expect": [{ "class": "standard" }] },
     { "id": "aside", "tool": "pier.orders.reserve", "args": { "orderId": { "$fixture": "shop", "pointer": "/order" } }, "expect": [{ "class": "standard" }] },
     { "id": "parcel", "tool": "pier.dispatch.post", "args": { "orderId": { "$fixture": "shop", "pointer": "/order" }, "trackingNumber": "TRACK-1" }, "expect": [{ "class": "standard" }] },
+    { "id": "returned", "tool": "pier.returns.manage", "args": { "orderId": { "$fixture": "shop", "pointer": "/order" }, "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "1", "condition": "damaged", "locationId": { "$fixture": "shop", "pointer": "/crate" }, "reason": "Arrived torn" }, "expect": [{ "class": "standard" }] },
+    { "id": "calledoff", "tool": "pier.orders.cancel", "args": { "orderId": { "$from": "order", "pointer": "/order/id" }, "reason": "The customer changed their mind" }, "expect": [{ "class": "standard" }] },
     { "id": "count", "tool": "pier.counts.manage", "args": { "action": "record", "locationId": { "$fixture": "shop", "pointer": "/shelf" }, "reason": "Water damage", "lines": [{ "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "3" }] }, "expect": [{ "class": "standard" }] },
     { "id": "recount", "tool": "pier.counts.manage", "args": { "action": "record", "locationId": { "$fixture": "shop", "pointer": "/shelf" }, "reason": "Water damage, counted again", "recount": true, "lines": [{ "itemId": { "$fixture": "shop", "pointer": "/item" }, "quantity": "3" }] }, "expect": [{ "class": "standard" }] },
     { "id": "writeoff", "tool": "pier.counts.manage", "args": { "action": "approve", "countId": { "$from": "recount", "pointer": "/count/id" }, "version": { "$from": "recount", "pointer": "/count/version" } }, "expect": [{ "class": "money" }] },

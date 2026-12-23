@@ -383,6 +383,9 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
       barcode: `PIER-SHIP-${id()}`,
       warehouse:shipmentWarehouse,
       reference: text(p.shipmentReference),
+      ...(p.trackingNumber === undefined ? {} : { tracking: [{ trackingCode: text(p.trackingNumber, "Tracking number") }] }),
+      // A connected shop lets its owner decide whether buyers hear about parcels an agent recorded.
+      ...(c.actor.agent ? { recordedBy: "agent" } : {}),
       lines: [],
     });
     if (codeOwners(c.s, shipment.barcode).some(owner => owner.id !== shipment.id)) fail('DUPLICATE', 'The allocated shipment barcode conflicts with an existing stock code. Retry this dispatch.');

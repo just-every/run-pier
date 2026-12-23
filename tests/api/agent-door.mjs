@@ -44,6 +44,10 @@ export async function agentDay(t) {
   const first = done(await call('pier.dispatch.post', parcel, { key: 'parcel-1' })), again = done(await call('pier.dispatch.post', parcel, { key: 'parcel-1' }));
   assert.equal(first.shipment.id, again.shipment.id);
   assert.equal((await call('pier.dispatch.post', parcel)).code, 'already_dispatched');
+  // A shop reading Pier can tell its buyer, and knows an agent recorded the parcel.
+  const parcelRow = (await h.state()).shipments.find(shipment => shipment.id === first.shipment.id);
+  assert.deepEqual([parcelRow.tracking, parcelRow.recordedBy], [[{ trackingCode: 'TRACK-1' }], 'agent']);
+  assert.equal((await call('pier.orders.cancel', { orderId: order.id, reason: 'Too late' })).code, 'nothing_to_cancel');
   assert.equal((await stockOf(call, b.item.id)).onHand, '5');
   assert.equal(done(await call('pier.orders.read')).count, 0);
   assert.equal(done(await call('pier.orders.read', { show: 'sent' })).sent[0].trackingNumber, 'TRACK-1');
@@ -138,6 +142,49 @@ export async function firstYes(t) {
   await h.command('import.stage', bring, { error: 'IMPORTS_CLOSED' });
   assert.equal((await turn('on')).status, 200);
   await h.command('import.stage', bring);
+}
+
+/** PIER-010: what came back and what was called off reach the shelf once, from the parcel they left in. */
+export async function agentReturns(t) {
+  const { h, b, call } = await shop(t), po = await buy(h, b), purchase = done(await call('pier.purchasing.read')).purchaseOrders[0];
+  done(await call('pier.receiving.post', { poId: po.id, supplierReference: 'DN-2', lines: [{ poLineId: purchase.lines[0].poLineId, locationId: b.source.id, quantity: '10' }] }));
+  const customer = async name => done(await call('pier.parties.update', { kind: 'customer', name })).party.id;
+  const entry = (customerId, quantity, more = {}) => call('pier.orders.create', { customerId, warehouse: 'North', lines: [{ itemId: b.item.id, quantity, price: '2' }], ...more });
+  const ada = await customer('Ada Weaver'), sold = done(await entry(ada, '4', { customerPO: 'AW-7' })).order;
+  assert.equal((await entry(ada, '1', { customerPO: 'aw-7' })).code, 'already_entered');
+  const back = { orderId: sold.id, itemId: b.item.id, quantity: '1', condition: 'sellable', locationId: b.source.id, reason: 'Too small' };
+  assert.equal((await call('pier.returns.manage', back)).code, 'nothing_to_return');
+  for (const [quantity, trackingNumber] of [['3', 'OUT-1'], ['1', 'OUT-2']]) done(await call('pier.dispatch.post', { orderId: sold.id, trackingNumber, lines: [{ orderLineId: sold.lines[0].orderLineId, quantity }] }));
+  assert.equal((await stockOf(call, b.item.id)).onHand, '6');
+  const which = await call('pier.returns.manage', back);
+  assert.deepEqual([which.code, which.parcelLines.map(line => [line.trackingNumber, line.returnable])], ['choose_parcel', [['OUT-1', '3'], ['OUT-2', '1']]]);
+  const first = { ...back, trackingNumber: 'OUT-1' };
+  assert.equal(done(await call('pier.returns.manage', first)).return.status, 'restocked');
+  assert.equal((await call('pier.returns.manage', first)).code, 'already_returned');
+  assert.equal(done(await call('pier.returns.manage', { ...back, shipmentLineId: which.parcelLines[0].shipmentLineId, condition: 'damaged', again: true })).return.status, 'quarantine');
+  assert.equal((await call('pier.returns.manage', { ...first, quantity: '2' })).code, 'return_limit');
+  assert.equal((await stockOf(call, b.item.id)).available, '7');
+  // The owner can hold both for approval; Pause stops both. Nothing changes either way.
+  const off = done(await entry(await customer('Bo Lind'), '5')).order, cancel = { orderId: off.id, reason: 'Called off' };
+  assert.equal((await stockOf(call, b.item.id)).available, '2');
+  const people = (action, body, method = 'POST') => h.request(`/agents/api/${action}`, { method, body });
+  await people('pause', { paused: true });
+  for (const [tool, args] of [['pier.orders.cancel', cancel], ['pier.returns.manage', { ...back, trackingNumber: 'OUT-2' }]]) assert.equal((await call(tool, args)).code, 'agents_paused');
+  await people('pause', { paused: false });
+  const { document } = await (await h.request('/agents/api/policy')).json();
+  const policy = rules => people('policy', { document: { ...document, rules } }, 'PUT');
+  assert.equal((await policy([{ id: 'ask', class: 'standard', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }, ...document.rules.filter(rule => rule.class !== 'standard')])).status, 200);
+  const held = await call('pier.orders.cancel', cancel);
+  assert.equal(held.code, 'approval_required', JSON.stringify(held));
+  const { approval } = await (await h.request(`/agents/api/approvals/${held.approval.id}`)).json();
+  assert.match(JSON.stringify(approval.summary), /Bo Lind.*Cancel what is unsent on .*Called off/);
+  assert.equal((await h.state()).orders.find(row => row.id === off.id).lines[0].cancelled, '0');
+  assert.equal((await policy(document.rules)).status, 200);
+  const { order } = done(await call('pier.orders.cancel', cancel));
+  assert.deepEqual([order.lines[0].cancelled, order.ready], ['5', false]);
+  assert.equal((await stockOf(call, b.item.id)).available, '7');
+  assert.ok((await call('pier.dispatch.post', { orderId: off.id, trackingNumber: 'OUT-3' })).code);
+  await h.invariant();
 }
 
 /** DATA-002: erasing a customer also clears what an agent's calls kept about them. */

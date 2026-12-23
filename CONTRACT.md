@@ -1144,7 +1144,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `pier.orders.read` | Orders waiting to be sent, oldest first, and recent shipments | PIER-004, PIER-009 | standard | `GET /api/pier/state` |
 | `pier.orders.create` | Create, import and reserve sales orders and recurring schedules | PIER-004, SALES-008, SALES-004 | standard | `order.create` |
 | `pier.orders.reserve` | Set stock aside for an order still short | PIER-004 | standard | `order.reserve` |
-| `pier.orders.cancel` | Cancel unshipped demand | PIER-010 | standard | none |
+| `pier.orders.cancel` | Cancel unshipped demand | PIER-010 | standard | `order.cancel` |
 | `pier.quotes.send` | Version, price, send and convert quotes | SALES-001 | standard or external (+ commitment) | none |
 | `pier.routing.update` | Routing rules, dry runs and reroutes | SALES-007, SALES-010, SALES-011 | standard | none |
 | `pier.trade.grant` | Grant trade buyers catalog, price and history access | SALES-005 | access · external | none |
@@ -1161,7 +1161,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `pier.bills.match` | Match and approve supplier invoices; read scorecards | BUY-004 | standard or money | none |
 | `pier.transfers.manage` | Dispatch and receive transfers | PIER-008 | standard | none |
 | `pier.dispatch.post` | Dispatch reserved lines and run the dispatch board | PIER-009, WMS-003 | standard | `dispatch.create` |
-| `pier.returns.manage` | Customer returns, inspection and restock | PIER-010 | standard or money | none |
+| `pier.returns.manage` | Customer returns, inspection and restock | PIER-010 | standard | `return.scan` |
 | `pier.counts.manage` | Capture, record and approve counts and stocktakes | PIER-011, COUNT-001 | standard or money | `count.capture`, `count.record`, `count.recount`, `count.approve` |
 | `pier.slotting.plan` | Location policies, replenishment and slotting tasks | WMS-002 | standard | none |
 | `pier.costing.update` | Costing method, landed cost and write-off reasons | COST-001, COST-002 | standard or money | none |

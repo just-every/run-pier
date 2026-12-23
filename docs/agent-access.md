@@ -13,6 +13,8 @@ Pause, approvals, the audit of every call and revoking an agent.
 | `pier.dispatch.post` | Record a parcel with its tracking number | standard |
 | `pier.orders.create` | Enter an order and set aside what is free | standard |
 | `pier.orders.reserve` | Set stock aside for an order that was still short | standard |
+| `pier.orders.cancel` | Cancel what has not left and free its stock. Moves no money | standard |
+| `pier.returns.manage` | Record goods that came back: sellable ones return to the shelf, damaged ones stay apart. Moves no money | standard |
 | `pier.parties.read`, `pier.parties.update` | Find, add or correct a customer or supplier | standard |
 | `pier.purchasing.read` | Draft purchase orders, and committed ones still expecting goods | standard |
 | `pier.receiving.post` | Record a delivery, short ones included | standard |
@@ -52,8 +54,27 @@ or the grant ends; Pause and revoking the agent stop it. Pause also withdraws wh
 an agent of the Business had waiting: once agents are resumed, it asks again.
 
 An agent prepares purchase orders; a person approves and commits them in
-Purchasing. Invoices, returns, transfers, items, bins, roles, settings and
-messages to suppliers and customers stay in Pier's screens.
+Purchasing. Invoices, credits, writing off damaged returns, transfers,
+items, bins, roles, settings and messages to suppliers and customers stay in
+Pier's screens.
+
+## Cancelling and returns
+
+`pier.orders.cancel` cancels everything on an order that has not left and frees
+its stock. It is refused when nothing is left to cancel. Neither this nor a
+return moves money: refund a shop sale in the shop, and credit an invoice in
+Pier's screens.
+
+`pier.returns.manage` names the order, the item, the quantity, its condition and
+the bin. Sellable goods go back on the shelf; damaged ones stay in quarantine
+until a person decides on the **Returns** screen. When the agent acts for an
+operator who may not inspect returns, sellable goods wait in quarantine too.
+When the item left in more than one parcel, Pier names the parcels and the agent
+repeats the call with the right tracking number.
+
+A parcel an agent records carries its tracking number and is marked as the
+agent's own record. A connected Stall shop shows the number to the buyer, and
+its owner decides whether buyers are mailed about parcels an agent sent.
 
 ## A write-off
 
@@ -66,10 +87,11 @@ The bin stays held while the write-off waits for a person.
 
 An agent repeats the call with the same `idempotency_key` and gets the first
 answer. With a new key, Pier refuses what is already entered and names it: the
-same goods for the same customer within two days, a tracking number already on
-the order, a delivery note already on the purchase order, a second draft
-purchase for the same goods, or a first count recorded again. `again` true
-enters a separate one that happens to be the same.
+same goods for the same customer within two days, a customer PO that customer
+already has an order for, a tracking number already on the order, the same
+returned goods from the same parcel within two days, a delivery note already on
+the purchase order, a second draft purchase for the same goods, or a first count
+recorded again. `again` true enters a separate one that happens to be the same.
 
 ## Connecting a company
 
