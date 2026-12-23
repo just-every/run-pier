@@ -1,6 +1,7 @@
 import { sha256 } from '../../import-kit';
 import { pantryClient, PantryRefusal } from './pantry-client';
 import { shopPaymentCurrent, postShopPayment } from './pantry-payment';
+import { postReceived, readReceived } from './pantry-received';
 import type { BookDocument, BookResult, BooksAdapter, BooksAdapterConfig } from './types';
 const cents=(value:string)=>BigInt(value.replace('.',''));
 const dollars=(value:bigint)=>{
@@ -73,8 +74,9 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
     return {evidenceCurrent:evidence&&received===want.received&&readyToPay===want.readyToPay,received,readyToPay};
   };
   return {
-    async read(doc){const r=await raw(doc);return r?result(doc,r):null;},
+    async read(doc){if(doc.kind==='payment')return readReceived(client,doc);const r=await raw(doc);return r?result(doc,r):null;},
     async post(doc){
+      if(doc.kind==='payment')return postReceived(client,doc);
       if(doc.kind==='receipt')throw new PantryRefusal('Attach the goods receipt to its posted supplier bill. A receipt never records a payment.',400);
       if(doc.kind==='item'){const r=await client.upload(doc);return{id:r.id,status:'posted'};}
       let r=await raw(doc);
@@ -104,8 +106,12 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
           if(r&&r.credit_for!==target.id)throw new PantryRefusal('The return credit is linked to a different invoice. Review it in Pantry.',409);
         }
         if(!r&&doc.enteredAs){
-          const known=await invoice(doc.enteredAs.number),note=String(known?.memo??'');
-          if(note===doc.enteredAs.note||note.startsWith(doc.enteredAs.note+' ')){
+          const known=await invoice(doc.enteredAs.number),memo=String(known?.memo??''),{note}=doc.enteredAs;
+          if(!note&&known?.kind==='invoice'&&known.status!=='void'&&known.customer_name===doc.party?.name&&BigInt(known.total_cents)===cents(doc.total)){
+            const byHand=new PantryRefusal(`Pantry already has an invoice ${doc.enteredAs.number} for this customer and amount, so Pier did not enter it again. If it is the same sale, choose Skip.`,409);
+            byHand.safeCreationRefusal=true;throw byHand;
+          }
+          if(note&&(memo===note||memo.startsWith(note+' '))){
             const entered=new PantryRefusal('Pantry already holds this sale from Stall’s sales export.',409);
             entered.enteredBy='stall';throw entered;
           }

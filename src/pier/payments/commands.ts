@@ -60,7 +60,7 @@ export async function paymentCommands(c: Context, type: string, p: any, env: Bin
       if (invoice.status !== 'authorized' || amount(nativeBalance(c.s, invoice.id)) < amount(session.amount)) fail('PAYMENT_REVIEW', 'The paid amount exceeds the remaining authorized invoice balance. Review in Stripe.');
       const existing = records(c.s, 'invoicePayments').find(r => r.providerPaymentId === change.providerPaymentId);
       if (existing && existing.sessionId !== session.id) fail('PAYMENT_DUPLICATE', 'This Stripe payment is already applied to another invoice request.');
-      if (!existing) append(c, 'invoicePayments', { invoiceId: invoice.id, customerId: invoice.customerId, sessionId: session.id, provider: 'stripe', providerPaymentId: text(change.providerPaymentId), providerSessionId: session.providerSessionId ?? change.providerSessionId, paymentMethod: change.paymentMethod, status: 'succeeded', amount: session.amount, currency: session.currency, paidAt: c.now, ledger: { status: 'pending-external-reconciliation' } });
+      if (!existing) append(c, 'invoicePayments', { invoiceId: invoice.id, customerId: invoice.customerId, sessionId: session.id, provider: 'stripe', providerPaymentId: text(change.providerPaymentId), providerSessionId: session.providerSessionId ?? change.providerSessionId, paymentMethod: change.paymentMethod, status: 'succeeded', amount: session.amount, currency: session.currency, paidAt: c.now, ledger: { status: 'pending-external-reconciliation', entry: 'automatic' } });
       invoice.version++;
       if (amount(nativeBalance(c.s, invoice.id)) <= 0n) expireLinks(c, invoice.id, 'paid');
     }

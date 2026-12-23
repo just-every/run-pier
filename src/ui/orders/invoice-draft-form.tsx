@@ -10,7 +10,7 @@ export function InvoiceDraftForm({ state, run, busy }: { state: PierState; run: 
   const prepay = policy?.mode === 'prepay';
   const convertToCad = currency === 'CAD' && !!order && (order.currency ?? 'USD') !== 'CAD';
   return <Form title="Prepare a customer invoice" submit="Create invoice draft" busy={busy}
-    note="Shipment invoices contain exactly that shipment. Omit shipment for an accepted prepay order. External ledger and provider-tax posting remain separate pending connections."
+    note="Shipment invoices contain exactly that shipment. Omit shipment for an accepted prepay order. With Pantry connected, Pier enters the invoice there once you authorize it. An invoice with sales tax or in another currency waits in Books for you to enter by hand."
     onSubmit={async data => {
       const saved = await run('invoice.draft', {
         orderId: text(data, 'orderId'),

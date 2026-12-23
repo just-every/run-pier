@@ -6,6 +6,7 @@ import { PaymentSettings } from './payment-settings';
 import { ReceivedPayments } from './received-payments';
 import { OpeningInvoice } from './opening-invoice';
 import { InvoiceDraftForm } from './invoice-draft-form';
+import { InBooks } from '../books/source-status';
 export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunCommand;busy:boolean}){
   const [policyScope, setPolicyScope] = useState('customer');
   if(state.actor.role!=='owner')return null;
@@ -36,7 +37,10 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
             {charge.description} · <Amount value={charge.amount} currency={invoice.currency}/> {invoice.currency}
           </li>)}</ul>
         </details>
-      </td><td>{invoice.invoiceDate}<p>Due {invoice.dueDate}</p></td><td>{invoice.currency} <Amount value={invoice.total} currency={invoice.currency}/><p>USD <Amount value={invoice.usdTotal}/></p><p>Open balance <Amount value={invoice.balance} currency={invoice.currency}/></p></td><td>{invoice.status}<p>{invoice.ledger?.status}</p>
+      </td><td>{invoice.invoiceDate}<p>Due {invoice.dueDate}</p></td><td>{invoice.currency} <Amount value={invoice.total} currency={invoice.currency}/><p>USD <Amount value={invoice.usdTotal}/></p><p>Open balance <Amount value={invoice.balance} currency={invoice.currency}/></p></td><td>{invoice.status}
+        {invoice.policy === 'opening' ? <p>{invoice.ledger?.reason}</p>
+          : invoice.status === 'authorized' ? <InBooks state={state} jobKey={`native-invoice:${invoice.id}`} waiting="goes to Pantry with the next sync"/>
+          : invoice.status === 'voided' && <InBooks state={state} jobKey={`native-void:${invoice.id}`}/>}
         {invoice.status==='draft'&&<button disabled={busy} onClick={()=>run('invoice.review',{invoiceId:invoice.id,version:invoice.version})}>Review exact invoice</button>}
         {invoice.status==='reviewed'&&<button disabled={busy} onClick={()=>run('invoice.authorize',{invoiceId:invoice.id,version:invoice.version})}>Authorize immutable invoice</button>}
         {['draft', 'reviewed'].includes(invoice.status) && <details><summary>Cancel draft</summary>
@@ -48,7 +52,7 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
         {invoice.status==='authorized'&&<>{invoice.balance!=='0.000000000000'&&!String(invoice.balance).startsWith('-')&&<button disabled={busy} onClick={()=>run('invoice.payLink',{invoiceId:invoice.id,version:invoice.version})}>Create invoice payment link</button>}<button disabled={busy} onClick={()=>run('print.generate',{kind:invoice.policy==='prepay'?'proforma':'invoice',sourceId:invoice.id})}>Generate invoice PDF</button></>}
         {invoice.status==='authorized'&&!records(state,'invoicePayments').some(p=>p.invoiceId===invoice.id&&p.status==='succeeded')&&!credits.some(c=>c.invoiceId===invoice.id&&c.status==='authorized')&&<details><summary>Void unpaid invoice</summary>
           <Form title={`Void invoice ${invoice.reference}`} submit="Void unpaid invoice" busy={busy} secondary
-            note="Expire any active checkout and reconcile its payment first. The original is retained; external ledger and tax reversals remain pending."
+            note="Expire any active checkout and reconcile its payment first. The original is retained. If Pier already entered it in Pantry, it enters a full credit there too."
             onSubmit={d=>run('invoice.void',{invoiceId:invoice.id,version:invoice.version,reason:text(d,'reason')})}>
             <Field label={`Void reason for ${invoice.reference}`} name="reason"/>
           </Form>
@@ -83,7 +87,7 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
     <OpeningInvoice state={state} run={run} busy={busy}/>
     <PaymentSettings connection={records(state,'paymentConnections').find(c=>c.enabled)} run={run} busy={busy}/>
     <Form title="Prepare a linked customer credit" submit="Draft credit note" busy={busy}
-      note="A credit names its original invoice and line. Financial posting and refunds remain separate from this native credit."
+      note="A credit names its original invoice and line. Once authorized, it follows its invoice into Pantry. It refunds no money."
       onSubmit={d=>run('invoice.credit.draft',{invoiceId:text(d,'invoiceId'),kind:text(d,'kind'),reason:text(d,'reason'),...(text(d,'returnId')?{returnId:text(d,'returnId')}:{}),lines:[{invoiceLineId:text(d,'invoiceLineId'),quantity:text(d,'quantity'),amount:text(d,'amount')}]})}>
       <Select label="Credit original invoice" name="invoiceId" rows={invoices.map(i=>({...i,label:i.reference}))}/>
       <label className="field"><span>Credit reason type</span><select name="kind" aria-label="Credit reason type"><option value="price">Price adjustment</option><option value="return">Returned goods</option><option value="freight">Freight refund</option></select></label>
@@ -92,6 +96,7 @@ export function InvoiceWorkbench({state,run,busy}:{state:PierState;run:RunComman
       <Field label="Credit returned quantity" name="quantity" required={false}/><Field label="Credit adjustment amount" name="amount" required={false}/><Field label="Credit note reason" name="reason"/>
     </Form>
     {credits.map(credit=><section className="panel" key={credit.id}><h3>{credit.reference}</h3><p>{credit.status} · {credit.currency} <Amount value={credit.total} currency={credit.currency}/></p>
+      {credit.status === 'authorized' && <InBooks state={state} jobKey={`native-credit:${credit.id}`} waiting="follows its invoice"/>}
       {credit.status==='draft'&&<button disabled={busy} onClick={()=>run('invoice.credit.review',{creditId:credit.id,version:credit.version})}>Review exact credit</button>}
       {credit.status==='reviewed'&&<button disabled={busy} onClick={()=>run('invoice.credit.authorize',{creditId:credit.id,version:credit.version})}>Authorize credit note</button>}
     </section>)}

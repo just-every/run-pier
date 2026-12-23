@@ -52,6 +52,7 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   assert.equal((await pantry.view('sales')).payments.length, 2, 'a reversal never creates another payment');
   await tradeInvoices({ pantry, pier, b, connection });
   await shopSalesOnce({ pantry, pier, shop, b, connection });
+  await writtenInPierOnce({ pantry, pier, b, connection: { ...connection, receivedBankAccountId: bank.id }, loseReply: () => { losePaymentReply = true; } });
   // Restoring public business state without its secret must be visible before syncing.
   await pier.db.prepare("DELETE FROM pier_channel_secrets WHERE channel_id='books:pantry'").run();
   state = await pier.state(); assert.equal(state.bookConnections[0].credentialPresent, false); assert.match(state.bookConnections[0].problem, /Restored backups/);
@@ -119,4 +120,54 @@ async function shopSalesOnce({ pantry, pier, shop, b, connection }) {
   assert.equal((await pier.command('book.connect', { ...connection, stallSales: 'pier' })).stallPeriods.length, 1);
   const last = await theirs.parcel('1', 'B'); await sync();
   assert.equal((await job(`invoice:${last.id}`)).status, 'skipped');
+}
+
+/** The owner writes the invoices: each reaches Pantry once, with its cost, payment and credit, and an old one only on the owner's word. */
+async function writtenInPierOnce({ pantry, pier, b, connection, loseReply }) {
+  const today = new Date().toISOString().slice(0, 10), cents = value => Math.round(Number(value) * 100);
+  const sync = async () => { await pier.command('book.sync', {}); await pier.command('book.sync', {}); };
+  const job = async key => (await pier.state()).bookJobs.find(j => j.key === key);
+  await receive(pier, b, await buy(pier, b, '5'), '5');
+  await pier.command('sales.taxTable', { state: 'CA', rate: '0', reason: 'Resale only' });
+  const customer = await pier.command('party.save', { kind: 'customer', name: 'Quarry Studio' });
+  await pier.command('invoice.policy', { customerId: customer.id, mode: 'shipment', terms: { kind: 'net30' }, reason: 'Our own invoices' });
+  const held = async () => (await pantry.view('sales')).invoices.filter(i => i.customer_name === customer.name).map(i => [i.kind, i.total_cents, i.open_cents]);
+  const written = async (quantity, name) => {
+    const order = await pier.command('order.create', { customerId: customer.id, warehouse: 'North', shipTo: { state: 'CA', country: 'US', postalCode: '94107', address1: '30 Dock Road' }, lines: [{ itemId: b.item.id, quantity, price: '9.00' }] });
+    const parcel = await pier.command('dispatch.create', { orderId: order.id, shipmentReference: name, lines: [{ orderLineId: order.lines[0].id, quantity }] });
+    return { order, parcel, invoice: (await pier.state()).invoices.find(i => i.shipmentId === parcel.id) };
+  };
+  const authorize = async invoice => pier.command('invoice.authorize', { invoiceId: invoice.id, version: (await pier.command('invoice.review', { invoiceId: invoice.id, version: invoice.version })).version });
+  const { order, parcel, invoice } = await written('2', 'WRITTEN-1');
+  await sync();
+  const missing = await job(`unbilled:${parcel.id}`);
+  assert.deepEqual([missing.status, missing.wait, (await job(`cogs:${parcel.id}`)).status, (await held()).length], ['review', 'notice', 'posted', 0]);
+  assert.match(missing.reason, new RegExp(`${invoice.reference} is not authorized yet`));
+  const billed = await authorize(invoice);
+  const payment = await pier.command('payment.received', { invoiceId: billed.id, version: billed.version, amount: '5.00', receivedOn: today, method: 'check', reference: 'Check 1044' });
+  await sync();
+  assert.deepEqual(await held(), [['invoice', 1800, 1800]]);
+  assert.equal(await job(`unbilled:${parcel.id}`), undefined);
+  assert.match((await job(`native-payment:${payment.id}`)).reason, /does not know which Pantry account/);
+  // The reply to the payment is lost after Pantry saved it: Pier looks for it instead of sending it again.
+  await pier.command('book.connect', connection); loseReply(); await sync(); await sync();
+  assert.equal((await job(`native-payment:${payment.id}`)).status, 'posted');
+  assert.equal((await pantry.view('sales')).payments.filter(p => String(p.reference).startsWith('PIER-PAY-')).length, 1);
+  const returned = await pier.command('return.scan', { code: order.reference, shipmentId: parcel.id, shipmentLineId: parcel.lines[0].id, quantity: '1', locationId: b.source.id, reason: 'Too small', condition: 'sellable', disposition: 'restock' });
+  await sync(); assert.match((await job(`uncredited:${returned.id}`)).reason, /no credit note is authorized/);
+  const draft = await pier.command('invoice.credit.draft', { invoiceId: billed.id, kind: 'return', returnId: returned.id, reason: 'One came back', lines: [{ invoiceLineId: billed.lines[0].id, quantity: '1' }] });
+  const credit = await pier.command('invoice.credit.authorize', { creditId: draft.id, version: (await pier.command('invoice.credit.review', { creditId: draft.id, version: draft.version })).version });
+  await sync(); await sync();
+  assert.deepEqual((await held()).sort(), [['credit', cents(credit.total), 0], ['invoice', 1800, 400]]);
+  assert.equal((await job(`return-cogs:${returned.id}`)).status, 'posted');
+  // An invoice from before Pier entered its own waits for the owner's word, and then goes in once.
+  await pier.command('book.disconnect', {});
+  const older = await written('1', 'WRITTEN-0'), old = await authorize(older.invoice);
+  await pier.db.prepare("UPDATE pier_records SET data=json_remove(data,'$.ledger.entry') WHERE id=?").bind(old.id).run();
+  await pier.command('book.connect', connection); await sync();
+  assert.deepEqual([(await job(`native-invoice:${old.id}`)).wait, (await held()).length], ['owner', 2]);
+  assert.deepEqual(await pier.command('book.older', { action: 'enter' }), { decided: 1 });
+  await sync(); await sync();
+  assert.deepEqual([(await job(`native-invoice:${old.id}`)).status, (await held()).length], ['posted', 3]);
+  assert.equal((await pantry.view('reports/trial-balance')).balanced, true);
 }

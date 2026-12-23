@@ -62,6 +62,8 @@ export async function invoices(c: Context, type: string, p: any, env?: Bindings)
     if (c.automationActors?.[invoice.review.actorId] !== 'owner') fail('APPROVER_REVOKED', 'The reviewing owner no longer holds approval authority.');
     c.approver = { id: invoice.review.actorId, role: 'owner' };
     invoice.status = 'authorized'; invoice.authorizedAt = c.now; invoice.authorizedBy = c.actor.id;
+    // From here on the books take it by themselves. Invoices without this mark wait for the owner's word.
+    invoice.ledger = { ...invoice.ledger, entry: 'automatic' };
     invoice.original = structuredClone({ ...invoice, version: invoice.version + 1 });
   } else if (type === 'invoice.cancel') {
     if (!['draft', 'reviewed'].includes(invoice.status)) fail('INVOICE_IMMUTABLE', 'Authorized invoices are corrected by a linked credit or unpaid void.');

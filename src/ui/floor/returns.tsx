@@ -18,6 +18,14 @@ export function Returns({ state, run, busy, error }: { state: PierState; run: Ru
   const bins = records(state, 'locations').filter(b => b.kind === 'bin'), returned = records(state, 'returns').slice().reverse()
   const books = records(state, 'bookConnections').find(b => b.enabled), reasonCodes = books?.writeOffReasons ?? []
   const inspect = ['owner', 'warehouse'].includes(state.actor.role)
+  // Goods billed on an invoice written in Pier are credited on that invoice, never by Books itself.
+  function creditState(r: RecordData) {
+    if (r.books?.creditStatus) return r.books.creditStatus
+    const note = records(state, 'invoiceCredits').find(c => c.returnId === r.id && c.status === 'authorized')
+    const shipment = records(state, 'shipments').find(s => s.id === r.shipmentId)
+    const invoice = records(state, 'invoices').find(i => i.status === 'authorized' && i.orderId === shipment?.orderId && (!i.shipmentId || i.shipmentId === r.shipmentId))
+    return note ? `Credit note ${note.reference}` : invoice ? `Needs a credit note on ${invoice.reference}` : books ? 'Awaiting sync' : 'Connect Books'
+  }
   const source = { items: records(state, 'items'), orders: records(state, 'orders'), shipments: records(state, 'shipments'), returns: returned.slice().reverse(), parties: records(state, 'parties'), traceIdentities:records(state,'traceIdentities'), traceEvents:records(state,'traceEvents') }
   async function chooseBin(code: string) {
     const found = bins.filter(bin => same(code, bin.barcode) || same(code, bin.name))
@@ -60,7 +68,7 @@ export function Returns({ state, run, busy, error }: { state: PierState; run: Ru
     </section>
     {pending && selected && <Form title="Confirm scanned return" submit="Confirm return" busy={busy} note={pending.isItem ? 'This confirms the scanned unit or case quantity with the inspection decision above.' : 'The label identifies the sale. Enter the exact number of physically returned base units.'} onSubmit={confirm}>{!pending.isItem && <Field label="Returned quantity (base units)" name="quantity" defaultValue="1" inputMode="decimal" />}<p>{candidates.find(row => row.id === selected)?.orderReference} · <ItemName state={state} id={candidates.find(row => row.id === selected)?.itemId || ''} /></p></Form>}
     {inspect && returned.filter(r => r.status === 'quarantine').map(r => <Review key={`${r.id}-${r.version}`} returned={r} state={state} run={run} busy={busy} />)}
-    <section className="panel"><h2>Return history</h2>{!returned.length ? <Empty>No returned stock has been received.</Empty> : <Table headings={['Received', 'Item', 'Quantity', 'Bin', 'Inspection', 'Credit']} numeric={[2]}>{returned.map(r => <tr key={r.id}><td>{when(r.createdAt)}<small>{reference(records(state, 'orders').find(o => o.id === r.orderId || records(state, 'shipments').some(sh => sh.id === r.shipmentId && sh.orderId === o.id)))}</small></td><td><ItemName state={state} id={r.itemId} /></td><td>{r.quantity} {unit(state, r.itemId)}</td><td>{label(bins, r.locationId)}</td><td><Badge>{r.status === 'writtenoff' ? 'Written off' : r.status === 'restocked' ? 'Restocked' : 'Quarantine'}</Badge><small>{r.writeOffReason?.code && `${r.writeOffReason.code} · `}{r.condition} · {r.inspectionReason || r.reason}</small></td><td>{r.books?.creditStatus || (records(state, 'bookConnections').some(b => b.enabled) ? 'Awaiting sync' : 'Connect Books')}<small><a href="#books">Review in Books</a></small></td></tr>)}</Table>}</section>
+    <section className="panel"><h2>Return history</h2>{!returned.length ? <Empty>No returned stock has been received.</Empty> : <Table headings={['Received', 'Item', 'Quantity', 'Bin', 'Inspection', 'Credit']} numeric={[2]}>{returned.map(r => <tr key={r.id}><td>{when(r.createdAt)}<small>{reference(records(state, 'orders').find(o => o.id === r.orderId || records(state, 'shipments').some(sh => sh.id === r.shipmentId && sh.orderId === o.id)))}</small></td><td><ItemName state={state} id={r.itemId} /></td><td>{r.quantity} {unit(state, r.itemId)}</td><td>{label(bins, r.locationId)}</td><td><Badge>{r.status === 'writtenoff' ? 'Written off' : r.status === 'restocked' ? 'Restocked' : 'Quarantine'}</Badge><small>{r.writeOffReason?.code && `${r.writeOffReason.code} · `}{r.condition} · {r.inspectionReason || r.reason}</small></td><td>{creditState(r)}<small><a href="#books">Review in Books</a></small></td></tr>)}</Table>}</section>
   </>
 }
 

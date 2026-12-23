@@ -127,7 +127,7 @@ export function draftInvoice(c: Context, p: any) {
     rateReview: structuredClone(order.rateReview ?? null),
     lines, charges, subtotal: money(net), tax, total: money(total),
     status: 'draft', review: null, priceReason: p.priceReason ? text(p.priceReason) : null,
-    ledger: { status: 'pending-external-posting', reason: 'No verified native invoice ledger adapter is connected.' },
+    ledger: { status: 'pending-external-posting' },
   });
   if (shipment) c.s.invoiceShipmentReviews = c.s.invoiceShipmentReviews.filter(r => r.shipmentId !== shipment.id);
   return invoice;

@@ -20,6 +20,7 @@ Pause, approvals, the audit of every call and revoking an agent.
 | `pier.receiving.post` | Record a delivery, short ones included | standard |
 | `pier.counts.manage` | Record a count or write-off with its reason, then post it | standard; *money* when posting changes the stock |
 | `pier.purchasing.plan` | Prepare a draft purchase order | standard |
+| `pier.books.read` | What has not reached Pantry, with the reason and what to do. Only for an owner's agent | standard |
 | `pier.questions.ask` | Pier's live questions, each with its evidence and uncertainty | standard |
 
 Every tool runs the command a person's screen runs, with the same checks,
@@ -57,6 +58,16 @@ An agent prepares purchase orders; a person approves and commits them in
 Purchasing. Invoices, credits, writing off damaged returns, transfers,
 items, bins, roles, settings and messages to suppliers and customers stay in
 Pier's screens.
+
+## The books
+
+`pier.books.read` answers "is everything in the books?". It lists every sale,
+cost, credit note and payment that Pantry does not hold yet, by the name of its
+invoice, order or parcel, with the reason and what to do. That includes goods
+that left without an invoice and invoices written before Pier sent them, which
+wait for the owner's word. The agent changes nothing there: the owner decides on
+the **Books** screen. An agent acting for anyone but an owner is refused, as
+that person's own screen is.
 
 ## Cancelling and returns
 

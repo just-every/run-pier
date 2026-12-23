@@ -85,6 +85,7 @@ import { syncChannels } from './channels/sync';
 import { supplierBills, supplierBillViews } from "./books/supplier-bills";
 import { receiptBookViews } from "./books/receipt-closure";
 import { books } from "./books/commands";
+import { bookDocument } from "./books/jobs";
 import { pantryAccounts } from './books/pantry-accounts';
 import { bookConnectionViews } from './books/connection-state';
 import { readShopifyLocations } from './channels/setup';
@@ -385,7 +386,7 @@ export async function execute(
 export async function followUp(env: Bindings, outcome: { replayed?: boolean }, execution?: Pick<ExecutionContext, 'waitUntil'>) {
   // Settled replays recover their durable result. Uncertain ledger work
   // still reconciles, while explicit and scheduled syncs always read back.
-  const booksPending = !outcome.replayed || (await load(env.DB)).bookJobs.some(job => job.document && !['posted','reconciled','skipped'].includes(job.status));
+  const booksPending = !outcome.replayed || (await load(env.DB)).bookJobs.some(job => bookDocument(job) && !['posted','reconciled','skipped'].includes(job.status));
   const work = Promise.all([syncChannels(env), ...(booksPending ? [syncBooks(env)] : [])]);
   if (execution) execution.waitUntil(work);
   else await work;

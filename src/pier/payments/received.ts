@@ -27,7 +27,7 @@ function record(c: Context, p: any): Row {
   if (value > balance) fail('PAYMENT_AMOUNT', `Only ${invoice.currency} ${money(balance).slice(0, -10)} is open on ${invoice.reference}. Record that much here and the rest against the customer's other invoices.`);
   if (records(c.s, 'invoicePayments').some(r => r.invoiceId === invoice.id && r.status === 'succeeded' && r.provider === 'recorded' && r.receivedOn === receivedOn && amount(r.amount) === value && r.reference.toLowerCase() === reference.toLowerCase()))
     fail('PAYMENT_DUPLICATE', `This payment is already recorded on ${invoice.reference}.`);
-  const payment = append(c, 'invoicePayments', { invoiceId: invoice.id, customerId: invoice.customerId, provider: 'recorded', paymentMethod: p.method, reference, receivedOn, status: 'succeeded', amount: money(value), currency: invoice.currency, paidAt: `${receivedOn}T00:00:00.000Z`, recordedBy: c.actor.id, ledger: { status: 'pending-external-reconciliation' } });
+  const payment = append(c, 'invoicePayments', { invoiceId: invoice.id, customerId: invoice.customerId, provider: 'recorded', paymentMethod: p.method, reference, receivedOn, status: 'succeeded', amount: money(value), currency: invoice.currency, paidAt: `${receivedOn}T00:00:00.000Z`, recordedBy: c.actor.id, ledger: { status: 'pending-external-reconciliation', entry: 'automatic' } });
   invoice.version++;
   if (value === balance) expireLinks(c, invoice.id, 'paid');
   return payment;

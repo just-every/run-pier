@@ -62,7 +62,7 @@ export function anonymizeSubject(c: Context, kind: string, id: string, native?: 
         }
         if (collection === 'bookJobs') {
           if (next.document?.attachment) next.document.attachment = null;
-          if (!next.attempted) { next.status = 'skipped'; next.document = null; }
+          if (!next.attempted) { next.status = 'skipped'; next.document = null; if (next.settlement) next.settlement = null; }
         }
         if (collection === 'roles') { next.role = 'viewer'; next.permissions = null; next.preparationGrant = null; delete next.customerGrant; }
       }

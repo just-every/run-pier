@@ -11,10 +11,14 @@ export const PANTRY_CREDENTIAL=/^pantry_integration_[A-Za-z0-9_-]+$/;
 /** Pantry's scoped integration API: a revocable bearer credential, never a person's session. */
 export function pantryClient(config: BooksAdapterConfig) {
   const origin=new URL(config.baseUrl).origin;
+  /** True once Pantry holds something this client created, other than the contact. */
+  let sent=false;
   const request=async(path:string,body?:unknown,idempotencyKey?:string) => {
     const response=await (config.fetch ?? fetch)(origin+'/api/pantry/integration/v1/'+path,{method:body===undefined?'GET':'POST',redirect:'manual',headers:{authorization:`Bearer ${config.credentials.integrationToken}`,origin,'content-type':'application/json',...(idempotencyKey?{'idempotency-key':idempotencyKey}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)});
     const value:any=await response.json().catch(()=>({}));
+    if(response.status===429) throw Object.assign(new PantryRefusal('Pantry takes a limited number of requests a minute. Pier goes on with the rest on its next sync.',429),{safeCreationRefusal:!sent});
     if(!response.ok) throw new PantryRefusal(`Pantry refused this request (HTTP ${response.status}). Check its business setup and permissions.`,response.status);
+    if(body!==undefined&&path!=='contacts')sent=true;
     return value;
   };
   const post=async(path:string,body:unknown,doc:BookDocument,operation:string)=>{
@@ -22,7 +26,7 @@ export function pantryClient(config: BooksAdapterConfig) {
     // keeps the same identity after response loss, reconnect or restore.
     const key=`pier:${sha256(doc.key)}:${operation}`;
     try{return await request(path,body,key);}catch(error){
-      if(error instanceof PantryRefusal&&['contacts','invoices','bills','journals','documents','vendor-credits'].includes(path))error.safeCreationRefusal=true;
+      if(error instanceof PantryRefusal&&error.status!==429&&['contacts','invoices','bills','journals','documents','vendor-credits'].includes(path))error.safeCreationRefusal=true;
       throw error;
     }
   };

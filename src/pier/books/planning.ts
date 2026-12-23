@@ -1,4 +1,4 @@
-import type { Context, Row } from '../model';
+import type { Context } from '../model';
 import { amount, money } from '../money';
 import { valuationLedger } from '../valuation-ledger';
 import { bookReference as ref, jobPlanner } from './jobs';
@@ -7,9 +7,11 @@ import { planSupplierBills } from './supplier-bills';
 import { planSupplierReturns } from './supplier-return-planning';
 import { planReturnBooks } from './return-planning';
 import { repairLandedCents } from '../landed-cost';
-import { invoicePolicy, usesChannelInvoicing } from '../invoices/draft';
 import { dollars } from './dollars';
+import { planMissingInvoices } from './missing-invoices';
+import { planNativeInvoices } from './native-invoices';
 import { shipmentInvoice } from './shipment-invoices';
+import { parcelInvoiceSent, writtenInPier } from './written-in-pier';
 
 export function planBooks(c: Context) {
   const connection = c.s.bookConnections.find(r => r.enabled);
@@ -19,7 +21,7 @@ export function planBooks(c: Context) {
   // Unsent receipt-generated proposals are replaced by reviewed supplier invoices.
   // Already-attempted obligations retain their immutable identity and readback.
   c.s.bookJobs = c.s.bookJobs.filter(j => !(j.sourceKind === 'receipt' && j.key === `bill:${j.sourceId}` && j.kind === 'bill' && !j.attempted));
-  const { add, leave } = jobPlanner(c, connection);
+  const planner = jobPlanner(c, connection), { add, leave } = planner;
   for (const i of c.s.items) add(`item:${i.id}:${i.version}`,'item',i,'item',ref('ITEM',i.id),() => ({ key:`item:${i.id}:${i.version}`,kind:'item',date:c.now.slice(0,10),reference:ref('ITEM',i.id),lines:[{itemId:i.id,description:`${i.sku} · ${i.name}`,quantity:'1',amount:'0.00',account:''}],total:'0.00',attachment:{name:`${ref('ITEM',i.id)}-v${i.version}.txt`,content:JSON.stringify({sku:i.sku,name:i.name,unit:i.unit,packSize:i.packSize,barcode:i.barcode,archived:i.archived??false},null,2)} }));
   // Keep already-sent receipt obligations readable; all new bills require invoice matching.
   for (const receipt of c.s.receipts.filter(r => r.status === 'posted' && c.s.bookJobs.some(j => j.key === `bill:${r.id}` && j.attempted))) {
@@ -73,14 +75,11 @@ export function planBooks(c: Context) {
       return { key: `late-cost:${bill.id}`, kind: 'journal', date: bill.createdAt.slice(0, 10), reference: ref('LATECOST', bill.id), total, lines };
     });
   }
-  const nativeInvoiceOrder = (order: Row) => c.s.invoices.some(i => i.orderId === order.id)
-    || (!usesChannelInvoicing(order) && Boolean(invoicePolicy(c, order)));
-  c.s.bookJobs=c.s.bookJobs.filter(job=>!(job.kind==='invoice'&&!job.attempted&&!job.remoteId&&c.s.orders.some(order=>order.id===job.sourceId&&nativeInvoiceOrder(order))));
   const ledger = valuationLedger(c.s,c.now);
   for (const shipment of c.s.shipments) {
     const order = c.s.orders.find(o => o.id === shipment.orderId)!;
     if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Entered from Stall’s sales export.', 'stall');
-    else if(!nativeInvoiceOrder(order)) add(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), () => shipmentInvoice(c, connection, order, shipment));
+    else if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) add(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), () => shipmentInvoice(c, connection, order, shipment));
     add(`cogs:${shipment.id}`,'journal',shipment,'order',ref('COGS',shipment.id),() => {
       const layers = [...new Set<string>(shipment.lines.flatMap((l:any)=>(l.components ?? [{ itemId:l.itemId }]).map((part:any)=>part.itemId)))].flatMap(itemId => ledger.consumed.get(`${shipment.id}:${itemId}`) ?? []);
       if (!layers.length || layers.some(l=>l.value===null)) throw new Error('This shipment contains stock without a reviewed USD cost. Resolve the stock valuation before posting cost of goods.');
@@ -89,7 +88,10 @@ export function planBooks(c: Context) {
       return {key:`cogs:${shipment.id}`,kind:'journal',date:shipment.createdAt.slice(0,10),reference:ref('COGS',shipment.id),total,lines:[{description:'Cost of goods shipped',quantity:'1',amount:total,account:connection.cogsAccountId,debit:total},{description:'Inventory shipped',quantity:'1',amount:total,account:connection.inventoryAccountId,credit:total}]};
     });
   }
-  planReturnBooks(c, connection, add, leave, dollars);
+  planNativeInvoices(c, connection, planner);
+  planReturnBooks(c, connection, planner);
+  planMissingInvoices(c, connection, planner);
+  planner.sweep(['invoice:', 'credit:', 'native-', 'unbilled:', 'uncredited:']);
   planSupplierReturns(c, connection, add, dollars);
   const frontier = c.s.movements.at(-1)?.sequence;
   const costRevision = c.s.receipts.reduce((n, r) => n + (r.lateBills?.length ?? 0), 0);

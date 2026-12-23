@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { basics, buy, installation } from './harness.mjs';
+import { basics, buy, installation, receive } from './harness.mjs';
 import { agentClient, installerKey, invented } from './agent-fixture.mjs';
 
 async function shop(t) {
@@ -189,7 +189,7 @@ export async function agentReturns(t) {
 
 /** PIER-004: an agent that reads the queue learns that a shop is not being read, and what the owner must do. */
 export async function agentShopTrouble(t) {
-  const { h, call } = await shop(t);
+  const { h, b, call } = await shop(t);
   assert.ok(!('shopTrouble' in done(await call('pier.orders.read'))));
   await h.command('channel.save', { name: 'Closed shop', provider: 'woocommerce', baseUrl: 'https://closed.example.test', warehouse: 'North', credentials: { consumerKey: 'synthetic-key', consumerSecret: 'synthetic-secret', webhookSecret: 'synthetic-hook-secret' } });
   await h.command('channel.sync', {});
@@ -199,6 +199,20 @@ export async function agentShopTrouble(t) {
     assert.match(trouble.problem, /^Orders and listings were not read\./);
     assert.doesNotMatch(JSON.stringify(trouble), /synthetic/);
   }
+  // Goods sent without an invoice leave a cost and no sale; an agent asked about the books says so. Nothing listens at this Pantry.
+  const po = await buy(h, b);
+  assert.equal(done(await call('pier.books.read')).connected, false);
+  await receive(h, b, po, '10');
+  await h.command('invoice.policy', { customerId: b.customer.id, mode: 'shipment', reason: 'Invoices are written in Pier' });
+  const order = await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '1', price: '9' }] });
+  await h.command('dispatch.create', { orderId: order.id, shipmentReference: 'OUT-9', lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+  await h.command('book.connect', { baseUrl: 'http://127.0.0.1:9', integrationToken: 'pantry_integration_synthetic', inventoryAccountId: 'inventory', cogsAccountId: 'cogs', revenueAccountId: 'sales', taxCode: 'exempt' });
+  await h.command('book.sync', {});
+  const books = done(await call('pier.books.read')), unbilled = books.missing.find(row => row.kind === 'invoice');
+  assert.deepEqual([books.connected, unbilled.document, unbilled.status], [true, `${order.reference} · parcel OUT-9`, 'review'], JSON.stringify(books));
+  assert.match(unbilled.reason, /no invoice.*no sale/);
+  assert.match(unbilled.fix, /authorize|prepare the invoice/);
+  assert.doesNotMatch(JSON.stringify(books), /pantry_integration/);
   // The agent reads through its sponsor's own view, which shows shop connections to the owner alone.
   const entry = await h.request('/auth/dev/enter?as=member', { as: '', headers: { 'x-rer-dev-key': h.devKey } }), as = entry.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   const member = async () => (await h.request('/api/pier/state', { as })).json();

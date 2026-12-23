@@ -206,8 +206,11 @@ async function verifyChannelInvoicesStayInBooks(t) {
   assert.deepEqual(state.invoiceShipmentReviews, []);
   const response = await h.request('/api/pier/books/export.csv');
   assert.equal(response.status, 200);
-  const invoices = (await response.text()).split('\r\n').filter(line => line.startsWith('"invoice"'));
-  assert.equal(invoices.length, 2, 'Books exports the channel invoice total and its single line');
+  const lines = (await response.text()).split('\r\n').filter(line => line.startsWith('"invoice"'));
+  const [invoices, unbilled] = [true, false].map(billed => lines.filter(line => line.includes('PIER-INV-') === billed));
+  assert.equal(unbilled.length, 1, 'goods that left without an authorized invoice are named, not dropped');
+  assert.equal(invoices.length, 2,'Books exports the channel invoice total and its single line');
   const reference = id => `PIER-INV-${id.replaceAll('-', '').slice(0, 24)}`;
   assert.ok(invoices.every(line => line.includes(reference(channelShipment.id))));
+  assert.match(unbilled.join(), new RegExp(`Goods of ${nativeOrder.reference} left with Native shipment, but their invoice ${state.invoices[0].reference} is not authorized yet`));
 }

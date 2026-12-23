@@ -22,6 +22,8 @@ If you run Pier without connected books, the owner approves each write-off with 
 
 Books sends a native Pantry credit against the original dispatch invoice, using the original sales price and the exact returned quantity. It saves a credit draft, approves it and issues it through Pantry's normal invoice commands. The credit reduces the unpaid invoice; any unapplied credit remains in Pantry. This workflow does not move a bank refund.
 
+When you wrote the invoice for the goods in Pier yourself, Books makes no credit of its own. Prepare a linked credit for the return under **Sales orders → Customer invoices and credits**; once authorized, it goes to Pantry against that invoice. Until then the return stands in the Books review queue.
+
 Books also reverses the returned units' original dispatch cost from COGS into inventory. A write-off posts the removed stock value from inventory to the mapped damaged-stock expense account. The source quantity, reason, inspector, movements and credit reference remain readable. The Books queue exposes missing prices, unknown USD costs, fractions of a cent, locked periods, remote refusals and uncertain outcomes. An uncertain create is checked against its source reference before any further write.
 
 The connection currently requires explicitly tax-exempt USD wholesale sales and a Pantry connection made with its integration credential ([Books](books.md)). Credits, journals and balances use the real Pantry Worker API; the integration test runs both Pier and Pantry with D1. That local proof does not establish acceptance in an owner's hosted Pantry company or on a physical scanner. Direct QBO/Xero credit posting, taxable returns, provider refunds and printer acceptance remain separate boundaries.

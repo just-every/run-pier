@@ -131,7 +131,9 @@ export function operationalEvidence(c: Context, record: Row) {
   } else {
     const order = c.s.orders.find(r => r.id === record.sourceId);
     const shipments = c.s.shipments.filter(r => r.orderId === order?.id);
-    const jobs = c.s.bookJobs.filter(job => job.sourceKind === 'order' && job.sourceId === order?.id && job.kind === 'invoice' || job.kind === 'journal' && shipments.some(sh => job.key === `cogs:${sh.id}`));
+    const written = new Set(c.s.invoices.filter(i => i.orderId === order?.id && i.status === 'authorized').map(i => i.id));
+    const sale = (job: Row) => job.sourceKind === 'order' && job.sourceId === order?.id || job.sourceKind === 'invoice' && written.has(job.sourceId) || job.status !== 'skipped' && shipments.some(sh => job.key === `unbilled:${sh.id}`);
+    const jobs = c.s.bookJobs.filter(job => job.kind === 'invoice' && sale(job) || job.kind === 'journal' && shipments.some(sh => job.key === `cogs:${sh.id}`));
     const complete = !!order && order.lines.every((line: Row) => decimal(line.dispatched) >= decimal(line.quantity));
     const returned = c.s.returns.some(r => shipments.some(sh => sh.id === r.shipmentId));
     ready = complete && shipments.length > 0 && !returned && current(jobs) && jobs.some(r => r.kind === 'invoice') && jobs.filter(r => r.kind === 'invoice').every(r => r.status === 'reconciled' && r.open === '0.00') && shipments.every(sh => jobs.some(j => j.kind === 'journal' && j.key === `cogs:${sh.id}`));

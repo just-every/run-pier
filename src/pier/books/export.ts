@@ -7,8 +7,9 @@ const clean=(value:unknown)=>String(value??'').replace(/[\t\r\n]/g,' ');
 export function booksExport(state:State,format:'csv'|'iif'){
   const s=structuredClone(state);
   // Sales entered from Stall's own export stay out here too, so the accountant never gets them twice.
-  s.bookJobs=s.bookJobs.filter(j=>j.enteredBy==='stall');
-  s.bookConnections=[{id:'export',version:1,enabled:true,stallPeriods:state.bookConnections[0]?.stallPeriods,inventoryAccountId:'Inventory Asset',cogsAccountId:'Cost of Goods Sold',revenueAccountId:'Sales',landedCostAccountId:state.bookConnections.some(c=>c.enabled&&c.landedCostAccountId)?'Freight and duty':undefined}];
+  // So does the owner's word that goods need no invoice or credit note.
+  s.bookJobs=s.bookJobs.filter(j=>j.enteredBy==='stall'||j.status==='skipped'&&/^(unbilled|uncredited):/.test(j.key));
+  s.bookConnections=[{id:'export',version:1,enabled:true,forExport:true,sentKeys:state.bookJobs.filter(j=>j.kind==='invoice'&&j.attempted).map(j=>j.key),stallPeriods:state.bookConnections[0]?.stallPeriods,inventoryAccountId:'Inventory Asset',cogsAccountId:'Cost of Goods Sold',revenueAccountId:'Sales',landedCostAccountId:state.bookConnections.some(c=>c.enabled&&c.landedCostAccountId)?'Freight and duty':undefined}];
   planBooks({s,now:new Date().toISOString(),commandId:'export',actor:{id:'',name:'',role:'viewer',sessionId:'',operatorVersion:0}});
   const jobs=s.bookJobs.filter(j=>j.status!=='skipped'&&['invoice','credit','bill','journal'].includes(j.kind));
   if(format==='csv'){
@@ -23,10 +24,10 @@ export function booksExport(state:State,format:'csv'|'iif'){
     }
     return rows.map(r=>r.map(csv).join(',')).join('\r\n')+'\r\n';
   }
-  const refused=jobs.filter(j=>!j.document);
+  const posted=jobs.filter(j=>j.wait!=='notice'),refused=posted.filter(j=>!j.document);
   if(refused.length)throw new Error(`Resolve ${refused.length} unpriced or unvalued financial document(s) before exporting IIF. The CSV lists the reasons.`);
   const rows=['!TRNS\tTRNSID\tTRNSTYPE\tDATE\tACCNT\tNAME\tAMOUNT\tDOCNUM\tMEMO','!SPL\tSPLID\tTRNSTYPE\tDATE\tACCNT\tNAME\tAMOUNT\tDOCNUM\tMEMO','!ENDTRNS'];
-  for(const job of jobs){
+  for(const job of posted){
     const d=job.document,party=d.party?.name??'',date=d.date.slice(5,7)+'/'+d.date.slice(8,10)+'/'+d.date.slice(0,4);
     const lines=d.kind==='journal'?d.lines.map((l:any)=>({account:l.account,value:l.debit??`-${l.credit}`,description:l.description})):d.kind==='invoice'?[{account:'Accounts Receivable',value:d.total,description:'Invoice total'},...d.lines.map((l:any)=>({account:l.account,value:`-${l.amount}`,description:l.description}))]:d.kind==='credit'?(d.vendorCreditForReference?[{account:'Accounts Payable',value:d.total,description:'Supplier credit total'},...d.lines.map((l:any)=>({account:l.account,value:`-${l.amount}`,description:l.description}))]:[{account:'Accounts Receivable',value:`-${d.total}`,description:'Return credit total'},...d.lines.map((l:any)=>({account:l.account,value:l.amount,description:l.description}))]):[...d.lines.map((l:any)=>({account:l.account,value:l.amount,description:l.description})),{account:'Accounts Payable',value:`-${d.total}`,description:'Bill total'}];
     if(lines.reduce((n:bigint,l:any)=>n+amount(l.value),0n)!==0n)throw new Error('Export entries do not balance. Review the source document.');

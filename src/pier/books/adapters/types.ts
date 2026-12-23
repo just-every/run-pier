@@ -1,6 +1,6 @@
 export type BookDocument = {
   key: string;
-  kind: 'item' | 'invoice' | 'credit' | 'bill' | 'journal' | 'receipt';
+  kind: 'item' | 'invoice' | 'credit' | 'bill' | 'journal' | 'receipt' | 'payment';
   date: string;
   dueDate?: string;
   reference: string;
@@ -22,8 +22,12 @@ export type BookDocument = {
   receiptState?: { received: boolean; readyToPay: boolean; attachment: { name: string; content: string } };
   creditForReference?: string;
   vendorCreditForReference?: string;
-  /** The number and note under which Pantry may already hold this sale from another record of it. */
-  enteredAs?: { number: string; note: string };
+  /** The number, and for a sale from another tool the note, under which Pantry may already hold this sale. */
+  enteredAs?: { number: string; note?: string };
+  /** Which invoice a received payment settles, and the account that holds the money. */
+  settles?: { invoiceReference: string; bankAccountId: string; method?: string };
+  /** The payment was withdrawn in Pier after it was sent. */
+  withdrawn?: boolean;
   payment?: { reference: string; sourceReference: string; amount: string; date: string; bankAccountId: string };
   /** UTF-8 source evidence; binary files require a future explicit encoding contract. */
   attachment?: { name: string; content: string };
