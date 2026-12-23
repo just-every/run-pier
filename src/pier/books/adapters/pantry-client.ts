@@ -45,7 +45,7 @@ export function pantryClient(config: BooksAdapterConfig) {
   };
   const contact=async(doc:BookDocument) => {
     const kind=doc.party!.kind==='supplier'?'vendor':'customer';
-    return post('contacts',{externalId:doc.party!.id,kind,name:doc.party!.name,termsDays:30},doc,'contact');
+    return post('contacts',{externalId:doc.party!.id,kind,name:doc.party!.name},doc,'contact');
   };
   const payments=async(kind:'bill'|'invoice',id:string) => {
     const rows:any[]=[],seen=new Set<string>();

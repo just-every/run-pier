@@ -7,6 +7,7 @@ import { planSupplierReturns } from './supplier-return-planning';
 import { planReturnBooks } from './return-planning';
 import { repairLandedCents } from '../landed-cost';
 import { invoicePolicy, usesChannelInvoicing } from '../invoices/draft';
+import { agreedDueDate } from './invoice-due';
 
 /** No silent rounding at the financial boundary. Source precision stays in evidence. */
 export function dollars(value: string): string {
@@ -101,7 +102,8 @@ export function planBooks(c: Context) {
         if (amount(total) === 0n) throw new Error('A zero-price shipment needs an accountant decision before invoicing.');
         return {itemId:l.itemId,description:`${c.s.items.find(i=>i.id===l.itemId)?.sku} · shipped ${l.quantity} · ${shipment.reference}`,quantity:'1',unitPrice:total,amount:total,account:connection.revenueAccountId};
       });
-      return {key:`invoice:${shipment.id}`,kind:'invoice',date:shipment.createdAt.slice(0,10),reference:ref('INV',shipment.id),party:{id:customer.id,name:customer.name,kind:'customer'},lines,total:dollars(money(lines.reduce((n:bigint,l:any)=>n+amount(l.amount),0n)))};
+      const date = shipment.createdAt.slice(0,10), due = lines.reduce((n:bigint,l:any)=>n+amount(l.amount),0n);
+      return {key:`invoice:${shipment.id}`,kind:'invoice',date,...agreedDueDate(customer,date,due),reference:ref('INV',shipment.id),party:{id:customer.id,name:customer.name,kind:'customer'},lines,total:dollars(money(due))};
     });
     add(`cogs:${shipment.id}`,'journal',shipment,'order',ref('COGS',shipment.id),() => {
       const layers = [...new Set<string>(shipment.lines.flatMap((l:any)=>(l.components ?? [{ itemId:l.itemId }]).map((part:any)=>part.itemId)))].flatMap(itemId => ledger.consumed.get(`${shipment.id}:${itemId}`) ?? []);

@@ -33,9 +33,11 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   const connection = { baseUrl: pantry.origin, integrationToken: credential.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: chart.accounts.find(a => a.code === '4000').id, stripeBankAccountId: bank.id, taxCode: 'exempt' };
   const accounts = await pier.command('book.accounts', connection); assert.ok(accounts.bankAccounts.some(a => a.id === bank.id));
   await pier.command('book.connect', connection);
-  const first = await pier.command('dispatch.create', { orderId: order.id, shipmentReference: 'SHOP-FIRST', lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+  await pier.command('customer.profile', { customerId: b.customer.id, version: b.customer.version, contacts: [], addresses: [], paymentTerms: { kind: 'net15' }, reason: 'Agreed terms' });
+  const first = await pier.command('dispatch.create',{ orderId: order.id, shipmentReference: 'SHOP-FIRST', lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
   await pier.command('book.sync', {}); await pier.command('book.sync', {});
   let sales = await pantry.view('sales'); assert.equal(sales.invoices.length, 1); assert.equal(sales.invoices[0].open_cents, 0);
+  assert.equal(Date.parse(sales.invoices[0].due_date) - Date.parse(sales.invoices[0].issue_date), 15 * 86400000, 'the terms agreed with the customer reach the ledger');
   let state = await pier.state(); assert.equal(state.bookJobs.find(j => j.key === `invoice:${first.id}`).status, 'reconciled');
   await pier.command('dispatch.create', { orderId: order.id, shipmentReference: 'SHOP-SECOND', lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
   await pier.command('book.sync', {}); await pier.command('book.sync', {});

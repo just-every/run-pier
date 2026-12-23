@@ -2,6 +2,7 @@ export type BookDocument = {
   key: string;
   kind: 'item' | 'invoice' | 'credit' | 'bill' | 'journal' | 'receipt';
   date: string;
+  dueDate?: string;
   reference: string;
   party?: { id: string; name: string; kind: 'customer' | 'supplier' };
   lines: {
