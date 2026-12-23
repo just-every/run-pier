@@ -100,9 +100,9 @@ In Pier, open **Imports → Move from your inventory system → Zoho Inventory**
 
 ## Split a large move
 
-One batch holds its files, their mapped rows and the preview in a single record of at most 2,000,000 bytes. A few hundred products with their lots can exceed that, and Pier then answers `IMPORT_SIZE` and posts nothing. Split the move by product:
+One batch holds its files, their mapped rows and the preview in a single record of at most 2,000,000 bytes. What counts is the number of stock rows more than the number of products: 220 products with two stock rows each can fit, and 220 products with four lots each do not. Pier then answers `IMPORT_SIZE` and posts nothing. Split the move by product:
 
-1. Make one part for each group of products. Each part contains the product rows, all stock rows of those products and a stock check for exactly those rows.
+1. Make one part for each group of products, for example 100 products and at most 400 stock rows. Each part contains the product rows, all stock rows of those products and a stock check for exactly those rows. If a part still answers `IMPORT_SIZE`, halve it.
 2. Make a last part with customers, suppliers, open sales orders and open purchase orders. Add the product rows named on those orders, and a stock check with one bin and unit at zero.
 3. Use the same source namespace for every part, and preview, review and commit one part before you preview the next. A part previewed earlier answers `STALE_IMPORT` once another part has posted stock.
 4. After the last part, compare total quantity and value in Pier with the old system.
