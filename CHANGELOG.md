@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.1.9 — 2026-12-23
+
+A company can move in from inFlow Inventory with its lots and expiry dates, prices, customer orders and terms, and an outdated invoice PDF is no longer emailed. There are no migrations.
+
+- **Stock in lots.** Each lot opens with its number, expiry date, quantity and cost, in its own bin. The lot that expires first is reserved first, also for open orders in the same move. A row without its lot, or a lot with two expiry dates, is refused with its file and row.
+- **Open customer orders from inFlow.** They bring the agreed price, the customer's PO number and the ship-to address, so their shipments can be invoiced. A discounted line opens at its exact net price or is refused.
+- **Customers and suppliers.** Customers bring email, billing address and payment terms, and a credit limit if you keep one in a custom field. Suppliers bring the email that purchase orders go to.
+- **One general sales price.** Set a price for every customer under **Customer pricing**, or bring it from inFlow. A customer's own price always comes first.
+- **Invoice and statement PDFs.** Pier refuses to email a PDF once the open balance it shows has changed, also when the invoice has been paid in full since. Generate a new one. Documents print the price of the unit they show.
+- **Products without a description** come along under their product name, and finished order lines can be set aside together.
+- **Undo an import.** The form says which general prices go with it and names those you changed since. If another imported record was edited, Pier names it and undoes nothing, instead of asking you to try again.
+- **Importing the same file again** keeps a general price you changed in Pier, unless the price in the file changed too. A changed lot number or expiry date is refused in words.
+- **Leaving.** The plain lists and the native CSV snapshot carry stock by lot. The lists also have invoice lines, credit notes and shipped lots.
+- **Guides.** The import guide explains the source namespace, the source version and the mapping revision, and how to split a large move. A large catalogue opens faster.
+
+What owners will notice after upgrading:
+
+- An import that was previewed but not yet approved has to be previewed again.
+- An inFlow file already moved in on 0.1.8 asks for a review of its changed rows when it is imported again.
+
+Known limits:
+
+- The move from inFlow was tried with invented records, not yet with a real company's export. Compare the stock and the orders with inFlow before you approve.
+- One move holds about 100 products with up to 400 stock rows. The guide shows how to split a larger one; Pier does not split it for you.
+- A product already opened without lots cannot get them later. Count its stock out first.
+- Serial numbers, Cin7 Core batches and a discount for a whole customer do not move.
+- A blank PO number, ship-to address or email in a later file keeps the earlier value.
+- The native CSV snapshot does not keep the lot setting of a product without stock.
+
+Going back to 0.1.8 works on the same database and loses no record, with these differences:
+
+- **Reports show no stock value while lots from a move are in stock.** The lots can still be shipped, and the value returns with 0.1.9.
+- General prices are kept but not used for new orders.
+- An outdated invoice PDF without a payment link can be emailed again.
+- An import with lots or general prices can be undone on either version. On 0.1.8 an edited price prevents it.
+
 ## 0.1.8 — 2026-12-23
 
 A shop that charges postage stays connected, a company can move in from Cin7 Core and keep working, and an owner's yes still counts when other work went on meanwhile. There are no migrations.
