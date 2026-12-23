@@ -94,6 +94,7 @@ function chooseWarehouse(c: Context, o: Row, named: unknown) {
   }
   if (named !== undefined && o.warehouse !== named) fail('ORDER_WAREHOUSE', o.warehouse
     ? `${o.reference} ships from ${o.warehouse}. Nothing was changed. The owner reroutes it in Sales orders.`
+    : !o.routing ? `${o.reference} was moved in without a warehouse and takes its goods from wherever they stand. Nothing was changed. Reserve it without naming a warehouse.`
     : `The owner's routing rule chooses the warehouse for ${o.reference}, and it has none for this order. Nothing was changed. The owner corrects the rule or the address in Sales orders.`);
 }
 /** A connected shop releases only an order it entered itself, and only while nothing on it has left. */

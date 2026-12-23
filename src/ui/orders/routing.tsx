@@ -368,7 +368,7 @@ export function OrderRouting({
         ]}
       />
       <p>{route.reason}</p>
-      {route.status === "waiting" && !route.ruleId && (
+      {route.status === "waiting" && !route.ruleId && order.lines.some((line: RecordData) => line.backorder !== "0") && (
         <Form
           key={`warehouse-${order.id}-${order.version}`}
           title="Choose the warehouse"
