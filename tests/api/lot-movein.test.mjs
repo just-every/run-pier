@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installation } from './harness.mjs';
 
-const products = 'ProductName,SKU,Uom,Cost,TrackLots,TrackExpiry\nSencha,SEN,ea,2.35,TRUE,TRUE\nRooibos,ROO,ea,1.1,TRUE,TRUE\nTin,TIN,ea,0.5,FALSE,FALSE\n';
+const products = 'ProductName,SKU,Uom,Cost,TrackLots,TrackExpiry,UnitPrice\nSencha,SEN,ea,2.35,TRUE,TRUE,4.1\nRooibos,ROO,ea,1.1,TRUE,TRUE,2\nTin,TIN,ea,0.5,FALSE,FALSE,\n';
 const stock = 'ProductName,Location,Sublocation,LotNumber,ExpiryDate,Quantity\nSencha,Main,A1,S-1,6/30/2027,10\nSencha,Main,A1,S-2,3/31/2027,5\nSencha,Shop,F1,S-1,6/30/2027,4\nTin,Main,A1,,,7\n';
 const controls = 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,22,38.75\nShop,F1,ea,4,9.4\n';
 const input = (changes = {}) => ({
   provider: 'inflow', namespace: 'inflow:synthetic-tea', sourceVersion: 'lot export', mappingRevision: '1', exportedAt: '2026-12-23T00:00:00Z', cutoffTimezone: 'America/Los_Angeles', currency: 'USD',
   files: [
-    { name: 'products.csv', kind: 'items', csv: products, columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost', lotTracking: 'TrackLots' }, constants: { packSize: '1' }, archivedColumns: { TrackExpiry: 'Expiry dates move with each lot.' } },
+    { name: 'products.csv', kind: 'items', csv: products, columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost', lotTracking: 'TrackLots', salesPrice: 'UnitPrice' }, constants: { packSize: '1' }, archivedColumns: { TrackExpiry: 'Expiry dates move with each lot.' } },
     { name: 'stock.csv', kind: 'positions', csv: stock, columns: { itemKey: 'ProductName', warehouse: 'Location', bin: 'Sublocation', quantity: 'Quantity', lot: 'LotNumber', expiry: 'ExpiryDate' }, constants: { status: 'sellable' }, dateFormat: 'M/D/YYYY', ...changes.stock },
     { name: 'check.csv', kind: 'controls', csv: controls, columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
     { name: 'customers.csv', kind: 'customers', csv: 'Name\nMaple Pantry\n', columns: { key: 'Name', name: 'Name' } },
@@ -78,6 +78,6 @@ test('MIGRATE-001: stock kept in lots opens with each lot, expiry date and cost,
   const again = await approve(second, await second.command('import.stage', input()));
   await second.command('import.undo', { batchId: again.id, version: again.version, reason: 'Withdraw an untouched move' });
   state = await second.invariant();
-  for (const kind of ['items', 'locations', 'orders', 'positions', 'traceIdentities', 'traceEvents', 'traceReservations']) assert.deepEqual(state[kind] ?? [], [], kind);
+  for (const kind of ['items', 'locations', 'orders', 'positions', 'traceIdentities', 'traceEvents', 'traceReservations', 'priceLists']) assert.deepEqual(state[kind] ?? [], [], kind);
   await approve(second, await second.command('import.stage', input()));
 });

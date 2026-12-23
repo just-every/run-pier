@@ -14,7 +14,7 @@ Copper Pantry,,,,,,,,
 const input = (csv, customers = contacts) => ({
   provider: 'inflow', namespace: 'inflow:synthetic-shops', sourceVersion: 'open orders', mappingRevision: '1', exportedAt: '2026-12-23T00:00:00Z', cutoffTimezone: 'America/Los_Angeles', currency: 'USD',
   files: [
-    { name: 'products.csv', kind: 'items', csv: 'ProductName,SKU,Uom,Cost\nSencha,SEN,ea,2.35\nTin,TIN,ea,0.5\n', columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost' }, constants: { packSize: '1' } },
+    { name: 'products.csv', kind: 'items', csv: 'ProductName,SKU,Uom,Cost,UnitPrice\nSencha,SEN,ea,2.35,5.60\nTin,TIN,ea,0.5,0\n', columns: { key: 'ProductName', sku: 'SKU', name: 'ProductName', unit: 'Uom', openingCost: 'Cost', salesPrice: 'UnitPrice' }, constants: { packSize: '1' } },
     { name: 'stock.csv', kind: 'positions', csv: 'Product,Warehouse,Bin,Quantity\nSencha,Main,A1,20\nTin,Main,A1,20\n', columns: { itemKey: 'Product', warehouse: 'Warehouse', bin: 'Bin', quantity: 'Quantity' }, constants: { status: 'sellable' } },
     { name: 'check.csv', kind: 'controls', csv: 'Warehouse,Bin,Unit,Quantity,Value\nMain,A1,ea,40,57\n', columns: { warehouse: 'Warehouse', bin: 'Bin', unit: 'Unit', quantity: 'Quantity', value: 'Value' } },
     { name: 'customers.csv', kind: 'customers', csv: customers, columns: { key: 'Name', name: 'Name', email: 'Email', contact: 'ContactName', phone: 'Phone', address1: 'BillingAddress1', city: 'BillingCity', state: 'BillingState', paymentTerms: 'DefaultPaymentTerms', creditLimit: 'Custom1' } },
@@ -46,6 +46,14 @@ test('MIGRATE-001: open orders keep their agreed prices, ship-to and old number,
   assert.deepEqual(first.shipTo, { address1: '100 Main St', city: 'Salem', state: 'OR', country: 'US' });
   // A price the source does not state stays unknown.
   assert.deepEqual([open('SO-2').total, open('SO-2').pricingStatus, open('SO-2').lines[0].price], [null, 'unpriced', null]);
+
+  // New orders take the general price, unless the customer has a price of their own. A zero price was no price.
+  const itemId = sku => state.items.find(i => i.sku === sku).id;
+  const priced = async () => (await h.command('order.create', { customerId: first.customerId, lines: [{ itemId: itemId('SEN'), quantity: '2' }, { itemId: itemId('TIN'), quantity: '1' }] })).lines.map(line => line.price);
+  assert.deepEqual(await priced(), ['5.6', null]);
+  await h.command('priceList.save', { customerId: null, itemId: itemId('SEN'), minimumQuantity: '2', price: '5.4' });
+  await h.command('priceList.save', { customerId: first.customerId, itemId: itemId('SEN'), price: '5.5' });
+  assert.deepEqual(await priced(), ['5.5', null]);
 
   await h.command('sales.taxTable', { state: 'OR', rate: '0', reason: 'No sales tax in Oregon' });
   const shipment = await h.command('dispatch.create', { orderId: first.id, shipmentReference: 'First', lines: first.lines.map(line => ({ orderLineId: line.id, quantity: line.quantity })) });

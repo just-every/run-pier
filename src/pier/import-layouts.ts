@@ -2,7 +2,7 @@ import { fail } from './model';
 import { zohoInventory } from './import-zoho';
 /** Reviewed target fields; vendor column names are explicit inputs, never guessed. */
 export const moveInFields: Record<string, string[]> = {
-  items: ['key', 'sku', 'name', 'barcode', 'unit', 'packSize', 'openingCost', 'lotTracking'],
+  items: ['key', 'sku', 'name', 'barcode', 'unit', 'packSize', 'openingCost', 'lotTracking', 'salesPrice'],
   locations: ['key', 'name', 'warehouse', 'kind'],
   suppliers: ['key', 'name'],
   customers: ['key', 'name', 'email', 'contact', 'phone', 'address1', 'address2', 'city', 'state', 'postalCode', 'country', 'paymentTerms', 'creditLimit'],
