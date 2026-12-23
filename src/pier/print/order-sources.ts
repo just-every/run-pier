@@ -6,12 +6,14 @@ import type { BusinessPDFInput } from './pdf-types';
 export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['lines'][number] {
   const item=get(c.s,'items',line.itemId),quantity=line.quantity ?? '0',pack=decimal(line.packSize??item.packSize,true);
   const commercial=line.commercialQuantity??(decimal(quantity)%pack===0n?format(decimal(quantity)*1000000n/pack):quantity);
-  const unit=line.commercialUnit??(decimal(quantity)%pack===0n?'case':item.unit);
+  // An item sold singly has no case, and nothing to convert back to its base unit.
+  const single=pack===1000000n;
+  const unit=line.commercialUnit??(!single&&decimal(quantity)%pack===0n?'case':item.unit);
   const codes=(item.references??[]).filter((r:any)=>r.partyId===partyId).map((r:any)=>r.code);
   const identities=(line.trace??[]).map((t:any)=>c.s.traceIdentities.find(i=>i.id===t.identityId)).filter(Boolean).map((i:any)=>[i.lot&&`Lot ${i.lot}`,i.serial&&`Serial ${i.serial}`,i.expiry&&`Expiry ${i.expiry}`].filter(Boolean).join(' / '));
   const price=line.price??line.unitPrice;
-  return {description:`${item.sku} · ${item.name}${line.description?` · ${line.description}`:''}`,itemCode:codes.join(', '),quantity:commercial,unit,baseQuantity:`${quantity} ${item.unit}`,price:price??undefined,
-    total:line.amount??line.lineTotal??(price?money(toCents(decimal(quantity)*decimal(price))):undefined),lotSerial:identities.join('; '),customFields:item.customFields?businessParticulars(item.customFields):undefined};
+  return {description:`${item.sku} · ${item.name}${line.description&&line.description!==item.name?` · ${line.description}`:''}`,itemCode:codes.join(', ')||undefined,quantity:commercial,unit,baseQuantity:single?undefined:`${quantity} ${item.unit}`,price:price??undefined,
+    total:line.amount??line.lineTotal??(price?money(toCents(decimal(quantity)*decimal(price))):undefined),lotSerial:identities.join('; ')||undefined,customFields:item.customFields?businessParticulars(item.customFields):undefined};
 }
 export function orderSource(c:Context,kind:string,sourceId:string):DocumentSource|undefined{
   if(['quote','order-confirmation','pick-list'].includes(kind)){

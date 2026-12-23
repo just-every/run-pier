@@ -1,6 +1,7 @@
 import { PDFDocument, PDFString, rgb, type PDFPage } from "pdf-lib";
 import { businessFont, assertBusinessText, wrapText } from "./font";
 import { pierLogoPaths } from "./assets/logo";
+import { amountText } from "../money";
 import type { BusinessPDFInput } from "./pdf-types";
 
 export type { BusinessPDFInput } from "./pdf-types";
@@ -12,6 +13,9 @@ const RULE = rgb(0.84, 0.87, 0.90);
 const BLUE = rgb(0.11, 0.31, 0.86);
 type Line = BusinessPDFInput["lines"][number];
 type Column = { label: string; key: keyof Line; width: number; right?: boolean };
+
+/** Records keep twelve places; a reader sees dollars and cents. Words such as "Pending" stay words. */
+const shownAmount = (value: string) => /^-?\d+(\.\d+)?$/.test(value) ? amountText(value) : value;
 
 /** Generate once; callers retain these exact bytes for immutable reprints. */
 export async function businessPDF(input: BusinessPDFInput): Promise<string> {
@@ -89,7 +93,7 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
     text(input.recipient);
     gap();
   }
-  if (input.company.remitTo !== undefined) {
+  if (input.company.remitTo) {
     text("Remit to", 8, width, MUTED);
     text(input.company.remitTo);
     gap();
@@ -122,9 +126,9 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
     tableHeader();
   }
   for (const line of input.lines) {
-    const cells = columns.map((column) => wrapText(font, line[column.key] ?? "", 9, column.width - 12));
+    const cells = columns.map((column) => wrapText(font, column.key === "price" || column.key === "total" ? shownAmount(line[column.key] ?? "") : line[column.key] ?? "", 9, column.width - 12));
     const details: string[] = [];
-    if (line.quantity !== undefined && line.unit !== undefined) details.push(`Commercial quantity: ${line.quantity} ${line.unit}`);
+    if (line.baseQuantity !== undefined && line.quantity !== undefined && line.unit !== undefined) details.push(`Commercial quantity: ${line.quantity} ${line.unit}`);
     if (line.itemCode !== undefined) details.push(`Item code: ${line.itemCode}`);
     if (line.baseQuantity !== undefined) details.push(`Base quantity: ${line.baseQuantity}`);
     if (line.lotSerial !== undefined) details.push(`Lot / serial: ${line.lotSerial}`);
@@ -159,7 +163,7 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
     gap(5);
     rule(false);
   }
-  for (const total of input.totals ?? []) text(`${total.label}: ${total.value}`, 11);
+  for (const total of input.totals ?? []) text(`${total.label}: ${shownAmount(total.value)}`, 11);
   if (input.totals?.length) gap();
   if (input.payNowUrl !== undefined) {
     const url = new URL(input.payNowUrl);

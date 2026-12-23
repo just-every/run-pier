@@ -77,7 +77,9 @@ async function verifyBusinessDocuments(t) {
     if(kind==='quote'){assert.match(text,/HH-FITTING/);assert.match(text,/Commercial quantity: 2 case/);assert.match(text,/Base quantity: 24 each/);}
     if(kind==='packing-slip'){assert.match(text,/Carton 1/);assert.match(text,/Base quantity: 2 each/);assert.doesNotMatch(text,/Base quantity: 4 each/);}
     if(['packing-slip','shipment-manifest','bill-of-lading'].includes(kind))assert.equal(doc.rendered.lines[0].total,'4.000000000000');
-    if(kind==='invoice'){assert.match(text,/Commercial quantity: 2 each/);assert.match(text,/Base quantity: 2 each/);assert.doesNotMatch(text,/Commercial quantity: 4/);}
+    if(kind==='invoice'){assert.match(text,/Commercial quantity: 2 each/);assert.match(text,/Base quantity: 2 each/);assert.doesNotMatch(text,/Commercial quantity: 4/);
+      // What a customer needs to match and pay it, in dollars and cents.
+      assert.ok(text.includes(`Order: ${order.reference}`));assert.match(text,/Total USD: \d+\.\d\d(?!\d)/);assert.doesNotMatch(text,/\d\.\d{7}/);assert.doesNotMatch(text,/Not a quote|USD value/);}
     if(kind==='purchase-order')assert.match(text,/SUP-FITTING/);
     if(kind==='bill-of-lading'){assert.match(text,/CUSTOMER ORDER INFORMATION/);assert.match(text,/CARRIER INFORMATION/);assert.match(text,/HARB/);assert.match(text,/SHIPPER SIGNATURE/);}
     if(process.env.PIER_PDF_OUTPUT){const{mkdir,writeFile}=await import('node:fs/promises');await mkdir(process.env.PIER_PDF_OUTPUT,{recursive:true});await writeFile(`${process.env.PIER_PDF_OUTPUT}/${kind}.pdf`,bytes);}
