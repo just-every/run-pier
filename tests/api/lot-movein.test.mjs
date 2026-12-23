@@ -56,6 +56,9 @@ test('MIGRATE-001: stock kept in lots opens with each lot, expiry date and cost,
   // The way out carries each lot too, with a recalled lot still held.
   await h.command('trace.quarantine', { identityId: state.traceIdentities.find(i => i.lot === 'S-1').id, reason: 'Supplier recall' });
   const snapshot = await (await h.request('/api/pier/native-export')).json();
+  const list = async (source, name) => (await (await source.request(`/api/pier/lists/${name}.csv`)).text()).trim().split('\r\n').slice(1).sort();
+  assert.deepEqual(await list(h, 'stock'), ['"SEN","Sencha","Main","A1","quarantine","S-1","","2027-06-30","yes","7","ea","16.45","0"', '"SEN","Sencha","Shop","F1","quarantine","S-1","","2027-06-30","yes","4","ea","9.40","0"', '"TIN","Tin","Main","A1","sellable","","","","","7","ea","3.50","0"']);
+  assert.deepEqual((await list(h, 'lots-shipped')).map(row => row.replace(/^("Maple Pantry",)"[\d-]+"/, '$1')), ['S-1', 'S-2'].map((lot, index) => `"Maple Pantry",,"First","${order.reference}","SEN","Sencha","${lot}","","${index ? '2027-03-31' : '2027-06-30'}","${index ? 5 : 3}","0","ea"`));
   const elsewhere = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => elsewhere.close());
   await approve(elsewhere, await elsewhere.command('import.stage', snapshot));
   const moved = await elsewhere.invariant(), placed = s => s.tracePositions.filter(p => p.quantity !== '0').map(p => [p.lot, p.expiry, p.status, p.quantity]).sort();
@@ -71,6 +74,7 @@ test('MIGRATE-001: stock kept in lots opens with each lot, expiry date and cost,
   assert.deepEqual(opened.moveIn.controls.map(c => [c.matched, c.unvaluedQuantity]), [[true, '7'], [true, undefined]]);
   const valuation = (await (await unpriced.request('/api/pier/reports')).json()).valuation;
   assert.deepEqual([valuation.total, valuation.unvaluedQuantity], [null, '7']);
+  assert.ok((await list(unpriced, 'stock')).some(row => row.endsWith('"7","ea","","7"')));
   const named = input(); named.files[0].csv = products.replace('TIN,ea,0.5', 'TIN,ea,free');
   assert.ok((await unpriced.command('import.stage', named)).errors.some(e => e.code === 'COST'));
 

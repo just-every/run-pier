@@ -19,6 +19,24 @@ const wholesaler = async (t, options = {}) => {
   return { h, b, order };
 };
 
+test('PIER-012: an owner takes invoices, credits, payments and open work to another service as plain tables', async t => {
+  const { h, b, order } = await wholesaler(t);
+  const invoice = await authorize(h, order, 'First', '2');
+  let credit = await h.command('invoice.credit.draft', { invoiceId: invoice.id, kind: 'price', reason: '=Agreed, "short" measure', lines: [{ invoiceLineId: invoice.lines[0].id, amount: '4.50' }] });
+  credit = await h.command('invoice.credit.review', { creditId: credit.id, version: credit.version });
+  await h.command('invoice.credit.authorize', { creditId: credit.id, version: credit.version });
+  const { version } = (await h.state()).invoices.find(row => row.id === invoice.id);
+  await h.command('payment.received', { invoiceId: invoice.id, version, amount: '5.25', method: 'bank', reference: 'STATEMENT-7', receivedOn: '2026-11-06' });
+  const list = async (name, options) => (await h.request(`/api/pier/lists/${name}.csv`, options)).text();
+  const rows = async name => (await list(name)).trim().split('\r\n').slice(1);
+  assert.deepEqual(await rows('invoices'), [`"${invoice.reference}","${b.customer.name}","${order.reference}","2026-11-06","2026-12-06","authorized","USD","20.00","4.50","5.25","10.25"`]);
+  assert.match((await rows('credits'))[0], /"'=Agreed, ""short"" measure","4\.50","USD"$/);
+  assert.match((await rows('payments'))[0], /"2026-11-06","bank","STATEMENT-7","5\.25","USD","succeeded"$/);
+  assert.match((await rows('open-orders'))[0], /"3","each","10","USD"$/);
+  assert.equal((await h.request('/api/pier/lists/everything.csv')).status, 409);
+  assert.notEqual((await h.request('/api/pier/lists/invoices.csv', { as: '' })).status, 200);
+});
+
 test('PRINT-001: an owner without a payment connection emails invoices and statements that say where to pay', async t => {
   const mail = [];
   const { h, b, order } = await wholesaler(t, {

@@ -48,3 +48,15 @@ Before taking new orders, look over balances, reservations, the remaining quanti
 ## A spreadsheet copy
 
 **Export records, costs and provenance** in Activity, and **Export complete business records** on Imports, download your records for reading elsewhere. They are not a backup: only `rer export` restores a complete installation.
+
+## Take your records to another service
+
+On **Imports**, open **Download records as spreadsheets**. The owner can download a CSV for products and prices, stock by bin and lot, customers, suppliers, open orders, purchases to come, invoices with what is still owed, invoice lines, credit notes, payments, and which lot went to which customer.
+
+1. Stop work in Pier, so that no record changes between two files. Make a backup as well.
+2. Download every list, and **Export complete business records** for the history.
+3. Compare the totals with **Reports** and count a few bins.
+4. Load the lists into the other service in its own order: products, customers and suppliers first, stock last.
+5. Block recalled lots there by hand. The stock list marks them, but another service may not have such a mark.
+
+The lists leave out who approved what, the mails and documents you sent and the stock movements behind each balance. Those are in the complete export. Keep document PDFs you need, and a backup, before you stop using Pier.

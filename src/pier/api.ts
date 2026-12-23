@@ -90,6 +90,7 @@ import { newStallKey, stallKeyHash, stallLink } from './channels/stall-link';
 import { syncBooks } from "./books/sync";
 import { booksExport } from "./books/export";
 import { nativeExport } from "./native-export";
+import { recordListCsv } from "./record-lists";
 import { catalogue } from "./catalogue";
 import { catalogueBulk, previewCatalogue } from "./catalogue-bulk";
 import { orders, orderView } from "./orders";
@@ -530,6 +531,11 @@ export async function pierResponse(
       if (["/api/pier/books/export.csv","/api/pier/books/export.iif"].includes(url.pathname)) {
         const format = url.pathname.endsWith(".iif") ? "iif" : "csv";
         try { return new Response(booksExport(s, format), {headers:{"content-type":format === "csv" ? "text/csv; charset=utf-8" : "text/plain; charset=utf-8","content-disposition":`attachment; filename="pier-books.${format}"`,"cache-control":"no-store"}}); } catch(error) { fail("BOOK_EXPORT", error instanceof Error ? error.message : "Review the financial documents before exporting."); }
+      }
+      const recordList = /^\/api\/pier\/lists\/([a-z-]+)\.csv$/.exec(url.pathname);
+      if (recordList) {
+        if (actor.role !== 'owner') throw new Problem('FORBIDDEN', 'Only an owner can download the business records as spreadsheets.', null, 403);
+        return new Response(recordListCsv(s, recordList[1]), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="pier-${recordList[1]}.csv"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
       }
       if (url.pathname === "/api/pier/native-export") {
         if (actor.role !== 'owner' && privateFields) throw new Problem('FORBIDDEN','Only an owner can export private custom-field CSV originals.',null,403);
