@@ -1,5 +1,5 @@
 import type { Bindings } from '../../auth.server';
-import { available, decimal, fail, format, fresh, get, id, item, min, requireRole, row, text, type Context, type Row } from '../model';
+import { available, decimal, fail, format, fresh, get, id, item, min, Problem, requireRole, row, text, type Context, type Row } from '../model';
 import { activeRule } from '../routing';
 import { orders, orderView } from '../orders';
 import { preparePublication, publicationTargets } from './publications';
@@ -14,37 +14,69 @@ function match(c: Context, listing: Row) {
   const found = c.s.items.filter(i => !i.archived && i.sku === listing.sku);
   if (found.length === 1) { listing.itemId = found[0].id; listing.matchedBy = 'SKU'; }
 }
-function importOrders(c: Context, channel: Row) {
-  for (const incoming of c.s.channelOrders.filter(o => o.channelId === channel.id && !o.orderId)) {
-    const source = incoming.source as ChannelOrder;
-    if (source.reservationId) {
-      const existing = c.s.orders.find(o => o.id === source.reservationId);
-      if (!existing) { incoming.problem = 'Stall reserved this order in another Pier installation. Reconnect the original stock system.'; continue; }
-      // Stall reserves one line in two when its discount does not divide evenly.
-      const reserved = (sku?: string) => existing.lines.filter((x: any) => c.s.items.find(i => i.id === x.itemId)?.sku === sku).reduce((n: bigint, x: any) => n + decimal(x.quantity), 0n);
-      if (!source.lines.every(l => reserved(l.sku) === decimal(l.quantity))) { incoming.problem = 'The Stall reservation lines need review.'; continue; }
-      Object.assign(existing, { channel: channel.provider, channelId: channel.id, channelOrderId: source.externalId, channelReference: source.reference });
-      // A reservation made before Stall sent prices takes the prices Stall charged.
-      const charged = existing.lines.filter((x: any) => x.price === null).flatMap((x: any) => {
-        const price = source.lines.find(l => c.s.items.find(i => i.id === x.itemId)?.sku === l.sku)?.price;
-        return price === undefined ? [] : [{ orderLineId: x.id, price }];
-      });
-      if (charged.length) priceUnpricedLines(c, existing, charged, 'channel');
-      recordChannelCharges(c, existing, source);
-      incoming.orderId = existing.id; incoming.reservedAt = existing.createdAt; incoming.problem = null; incoming.version++; continue;
-    }
-    const lines = source.lines.map(line => ({ ...line, listing: orderListing(c.s, channel.id, line) }));
-    incoming.problem = source.currency !== 'USD' ? 'Currency needs review: only USD orders can reserve stock.' : lines.some(l => !l.listing?.itemId) ? 'Awaiting SKU match. Each order line needs one unambiguous listing before stock can be reserved.' : null;
-    if (incoming.problem) continue;
-    let customer = c.s.parties.find(p => p.channelId === channel.id && p.channelCustomer === source.customer);
-    if (!customer) customer = row(c, 'parties', { name: source.customer || channel.name, kind: 'customer', channelId: channel.id, channelCustomer: source.customer });
-    const stock = lines.map(line => intakeStock(c.s, channel, line.listing!, source.channelLocation));
-    const order = orders(c, 'order.create', { customerId: customer.id, warehouse: channel.warehouse, channelId:channel.id,shipTo:source.shipTo,channelLocation:source.channelLocation, currency: 'USD', channel: channel.provider, lines: lines.map(l => ({ itemId: l.listing!.itemId, quantity: l.quantity, ...(l.price !== undefined ? { price: l.price } : {}) })) })!;
-    const saved = get(c.s, 'orders', order.id);
-    Object.assign(saved, { channelId: channel.id, channelOrderId: source.externalId, channelReference: source.reference });
-    incoming.stockAtIntake = stockAtIntake(stock, orderView(c, saved).lines, saved.routing?.reserveWarehouses ?? []);
-    incoming.orderId = order.id;incoming.problem=saved.routing?.status==='waiting'?saved.routing.reason:null; incoming.reservedAt = c.now; incoming.version++;
+/** What keeps this order from a Pier order, or null once it has one. `keep` is called before anything changes. */
+function importOrder(c: Context, channel: Row, incoming: Row, keep: () => void): string | null {
+  const source = incoming.source as ChannelOrder;
+  if (!source.lines.length) return 'The channel sent this order without any lines.';
+  for (const line of source.lines) {
+    try { decimal(line.quantity, true); if (line.price !== undefined) decimal(line.price); }
+    catch { return `Pier cannot use the quantity ${line.quantity}${line.price === undefined ? '' : ` at price ${line.price}`} sent for ${line.sku || line.externalId}.`; }
   }
+  if (source.reservationId) {
+    const existing = c.s.orders.find(o => o.id === source.reservationId);
+    if (!existing) return 'Stall reserved this order in another Pier installation. Reconnect the original stock system.';
+    const sku = (line: any) => c.s.items.find(i => i.id === line.itemId)?.sku;
+    for (const line of source.lines) {
+      // Stall reserves one line in two when its discount does not divide evenly.
+      const reserved = existing.lines.filter((x: any) => sku(x) === line.sku).reduce((n: bigint, x: any) => n + decimal(x.quantity), 0n);
+      if (reserved !== decimal(line.quantity)) return `Stall sold ${line.quantity} of ${line.sku}, but its order in Pier holds ${format(reserved)}.`;
+    }
+    keep();
+    Object.assign(existing, { channel: channel.provider, channelId: channel.id, channelOrderId: source.externalId, channelReference: source.reference });
+    // A reservation made before Stall sent prices takes the prices Stall charged.
+    const charged = existing.lines.filter((x: any) => x.price === null).flatMap((x: any) => {
+      const price = source.lines.find(l => l.sku === sku(x))?.price;
+      return price === undefined ? [] : [{ orderLineId: x.id, price }];
+    });
+    if (charged.length) priceUnpricedLines(c, existing, charged, 'channel');
+    recordChannelCharges(c, existing, source);
+    incoming.orderId = existing.id; incoming.reservedAt = existing.createdAt; incoming.version++;
+    return null;
+  }
+  const lines = source.lines.map(line => ({ ...line, listing: orderListing(c.s, channel.id, line) }));
+  if (source.currency !== 'USD') return 'Currency needs review: only USD orders can reserve stock.';
+  if (lines.some(l => !l.listing?.itemId)) return 'Awaiting SKU match. Each order line needs one unambiguous listing before stock can be reserved.';
+  keep();
+  let customer = c.s.parties.find(p => p.channelId === channel.id && p.channelCustomer === source.customer);
+  if (!customer) customer = row(c, 'parties', { name: source.customer || channel.name, kind: 'customer', channelId: channel.id, channelCustomer: source.customer });
+  const stock = lines.map(line => intakeStock(c.s, channel, line.listing!, source.channelLocation));
+  const order = orders(c, 'order.create', { customerId: customer.id, warehouse: channel.warehouse, channelId:channel.id,shipTo:source.shipTo,channelLocation:source.channelLocation, currency: 'USD', channel: channel.provider, lines: lines.map(l => ({ itemId: l.listing!.itemId, quantity: l.quantity, ...(l.price !== undefined ? { price: l.price } : {}) })) })!;
+  const saved = get(c.s, 'orders', order.id);
+  Object.assign(saved, { channelId: channel.id, channelOrderId: source.externalId, channelReference: source.reference });
+  incoming.stockAtIntake = stockAtIntake(stock, orderView(c, saved).lines, saved.routing?.reserveWarehouses ?? []);
+  incoming.orderId = order.id; incoming.reservedAt = c.now; incoming.version++;
+  return waitingRoute(saved);
+}
+const waitingRoute = (order: Row): string | null => order.routing?.status === 'waiting' ? order.routing.reason : null;
+/** Each waiting order stands alone: one that Pier refuses leaves nothing behind, keeps its
+ * reason and is tried again on the next read. Rows read before this call may be replaced. */
+function importOrders(c: Context, channelId: string) {
+  let before: Context['s'] | undefined;
+  const waiting = c.s.channelOrders.filter(o => o.channelId === channelId && !o.orderId).map(o => o.id), refused = new Map<string, string>();
+  for (let next = 0; next < waiting.length; next++) {
+    const orderId = waiting[next];
+    if (refused.has(orderId)) continue;
+    const incoming = get(c.s, 'channelOrders', orderId);
+    if (incoming.orderId) continue;
+    try { incoming.problem = importOrder(c, get(c.s, 'channels', channelId), incoming, () => { before ??= structuredClone(c.s); }); }
+    catch (error) {
+      if (!(error instanceof Problem)) throw error;
+      refused.set(orderId, error.message);
+      // Start again from the state before the first import, without the refused order.
+      Object.assign(c.s, structuredClone(before)); next = -1;
+    }
+  }
+  for (const [orderId, reason] of refused) get(c.s, 'channelOrders', orderId).problem = reason;
 }
 export async function channels(c: Context, type: string, p: any, env: Bindings): Promise<Row | undefined> {
   if (!type.startsWith('channel.')) return;
@@ -91,7 +123,7 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
       : (o.source as ChannelOrder).lines.some(l => (l.listingExternalId ?? l.externalId) === listing.externalId || (!l.listingExternalId && l.sku && l.sku === listing.sku)))))
       fail('CHANNEL_MATCH', 'An imported order already uses this listing. Keep its established SKU mapping.');
     listing.itemId = item(c.s, p.itemId).id; listing.matchedBy = 'Owner'; listing.version++;
-    importOrders(c, channel); return listing;
+    importOrders(c, channel.id); return get(c.s, 'channelListings', listing.id);
   }
   if (type === 'channel.resync') {
     requireRole(c, []);
@@ -127,26 +159,32 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
     }
     for (const source of p.orders as ChannelOrder[]) {
       const prior = c.s.channelOrders.find(o => o.channelId === channel.id && o.externalId === source.externalId);
-      if (prior) {
-        if (channel.provider === 'stall' && source.payment && prior.orderId) {
+      if (prior?.orderId) {
+        if (channel.provider === 'stall' && source.payment) {
           const order = get(c.s, 'orders', prior.orderId);
-          if (source.reservationId !== order.id) fail('CHANNEL_PAYMENT', 'The shop payment points to a different reservation.');
-          recordChannelCharges(c, order, source);
-        } else if (!prior.orderId) prior.source = source;
+          try {
+            if (source.reservationId !== order.id) fail('CHANNEL_PAYMENT', 'The shop payment points to a different reservation.');
+            recordChannelCharges(c, order, source);
+            prior.problem = waitingRoute(order);
+          } catch (error) {
+            if (!(error instanceof Problem)) throw error;
+            prior.problem = error.message;
+          }
+        }
         continue;
       }
-      if (!source.lines.length) fail('CHANNEL_ORDER', 'The channel returned an order without lines.');
-      for (const line of source.lines) { decimal(line.quantity, true); if (line.price !== undefined) decimal(line.price); }
       for (const line of source.lines) {
         const externalId = line.listingExternalId ?? line.externalId;
         if (!c.s.channelListings.some(l => l.channelId === channel.id && (l.externalId === externalId || (!line.listingExternalId && l.sku && l.sku === line.sku)))) {
           row(c, 'channelListings', { channelId: channel.id, externalId, sku: line.sku, title: `Order ${source.reference} line`, itemId: null, publishedQuantity: null, pendingSince: c.now, orderOnly: true });
         }
       }
-      row(c, 'channelOrders', { channelId: channel.id, externalId: text(source.externalId), reference: text(source.reference), source, orderId: null });
+      // An order still waiting is tried again with what the channel says now.
+      if (prior) prior.source = source;
+      else row(c, 'channelOrders', { channelId: channel.id, externalId: text(source.externalId), reference: text(source.reference), source, orderId: null });
     }
-    importOrders(c, channel);
-    channel.lastReceivedAt = c.now; channel.problem = null; return channel;
+    importOrders(c, channel.id);
+    return Object.assign(get(c.s, 'channels', channel.id), { lastReceivedAt: c.now, problem: null });
   }
   if (type === 'channel.publicationPrepare') {
     const listing = get(c.s, 'channelListings', p.listingId);

@@ -82,6 +82,22 @@ test('channel order reserves once and publishes net stock to every channel withi
   assert.equal(linked.channelPayment.amount, '12.50');
   assert.deepEqual(linked.channelCharges, { goods: '15.00', discount: '2.50', downloads: '0.00', postage: '6.25', tax: '1.10', total: '19.85' });
   assert.equal(s.channels.find(c => c.provider === 'stall').problem, null);
+  // A payment that does not match names its own order; the order behind it is still linked.
+  const shopOrder = async (id, totalCents) => {
+    const reserved = await h.command('order.create', { customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '1' }] });
+    edge.stallOrders.push({ id, currency: 'usd', customerEmail: 'buyer@example.test', totalCents, shippingCents: 625, payment: { intentId: `pi_${id}`, paidAt: reserved.createdAt }, reservation: { id: reserved.id }, lines: [{ sku: 'CASE-BLUE', quantity: 1, unitCents: 1250 }] });
+    return reserved.id;
+  };
+  const disputed = await shopOrder('disputed', 2000), behind = await shopOrder('behind', 1875);
+  await h.command('channel.sync', {}); s = await h.state();
+  const seen = id => s.channelOrders.find(o => o.externalId === id), pierOrders = s.orders.length;
+  assert.equal(seen('disputed').orderId, null);
+  assert.equal(seen('disputed').problem, "The customer paid USD 20.00, but this order's goods, postage and tax less its discount come to USD 18.75.");
+  assert.equal(s.orders.find(o => o.id === disputed).pricingStatus, 'unpriced', 'A refused order changes nothing in Pier');
+  assert.deepEqual([seen('behind').orderId, seen('behind').problem], [behind, null]);
+  assert.equal(s.channels.find(c => c.provider === 'stall').problem, null);
+  edge.stallOrders[0].totalCents = 1875; await h.command('channel.sync', {}); s = await h.state();
+  assert.deepEqual([seen('disputed').orderId, seen('disputed').problem, s.orders.length], [disputed, null, pierOrders]);
   // Any other unpriced order is priced once from its order page; saved prices never change.
   const unpriced = await h.command('order.create', { customerId: b.customer.id, lines: [{ itemId: ruby.id, quantity: '2' }] });
   const priced = await h.command('order.price', { orderId: unpriced.id, version: unpriced.version, lines: [{ orderLineId: unpriced.lines[0].id, price: '9.75' }] });

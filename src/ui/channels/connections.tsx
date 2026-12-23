@@ -16,11 +16,13 @@ export function ConnectionCards({ state, run, busy, connect }: Props) {
     return connected.map(row => {
       const accepted = stock.filter(listing => listing.channelId === row.id && listing.acceptedAt).sort((a, b) => String(b.acceptedAt).localeCompare(String(a.acceptedAt)))[0]
       const imported = orders.filter(order => order.channelId === row.id && order.reservedAt).sort((a, b) => String(b.reservedAt).localeCompare(String(a.reservedAt)))[0]
+      const review = orders.filter(order => order.channelId === row.id && order.problem).length
       return <article className="channel-card" key={row.id}>
         <ChannelBrand provider={row.provider} /><div className="channel-card-content"><h2>{row.name}</h2><p className="channel-provider">{providerName(row.provider)} <span className={`channel-status ${row.problem ? 'channel-status-problem' : row.enabled ? 'channel-status-enabled' : ''}`}>{row.problem ? 'Needs attention' : row.enabled ? 'Enabled' : 'Paused'}</span></p>
           <dl><dt>Warehouse · buffer</dt><dd>{row.warehouse} · {row.buffer} base units</dd><dt>Last order import</dt><dd>{imported?.reservedAt ? when(imported.reservedAt) : 'No orders imported'}</dd><dt>Last stock accepted</dt><dd>{accepted ? <>{when(accepted.acceptedAt)}{accepted.multiLocation ? accepted.publicationLocations?.map(target => <small key={target.locationId}>{target.warehouses.join(', ')} · {target.publication?.status === 'accepted' ? `${target.publication.quantity} base units accepted` : 'not confirmed'}</small>) : <small>{accepted.sku || accepted.externalId} · {accepted.publishedQuantity ?? 'Unconfirmed'} base units</small>}</> : 'Not yet accepted'}</dd></dl>
           {row.lastReceivedAt && <small>Last received {when(row.lastReceivedAt)}</small>}
           {row.problem && <p className="channel-problem">{row.problem}</p>}
+          {review > 0 && <p className="channel-problem">{review === 1 ? '1 order needs' : `${review} orders need`} review. Channel orders gives the reason.</p>}
           {row.provider === 'stall' && state.actor.role === 'owner' && <StallLink state={state} run={run} busy={busy} row={row} />}
           {row.provider === 'woocommerce' && <details className="channel-webhook"><summary>Order webhook address</summary><code>{typeof window === 'undefined' ? '' : window.location.origin}/api/pier/channels/{encodeURIComponent(row.id)}/webhook</code><small>Use this address and the saved signing secret in WooCommerce.</small></details>}
         </div>

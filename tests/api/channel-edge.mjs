@@ -4,9 +4,9 @@ const fixture = async name => JSON.parse(await readFile(`tests/fixtures/channels
 
 /** Only the network edge is synthetic. Business state is always read over HTTP. */
 export function channelEdge() {
-  const publications = [], extraOrders = [], wooInventory = new Map();
+  const publications = [], extraOrders = [], stallOrders = [], wooInventory = new Map();
   let readState, stallReservation;
-  return { publications, extraOrders, setState: fn => { readState = fn; }, setStallOrder: order => { stallReservation = order; },
+  return { publications, extraOrders, stallOrders, setState: fn => { readState = fn; }, setStallOrder: order => { stallReservation = order; },
     async outbound(request) {
       const url = new URL(request.url), page = url.searchParams.get('page') ?? '1';
       const reply = (body, headers = {}) => Response.json(body, { headers });
@@ -51,7 +51,7 @@ export function channelEdge() {
         }
       }
       if (url.hostname === 'stall.example.test') {
-        if (url.pathname.endsWith('/state')) return reply({ products: [{ id: 'CASE-BLUE', value: { sku: 'CASE-BLUE', name: 'Blue case', active: true } }], orders: stallReservation ? [{ id: 'stall-paid-one', currency: 'usd', customerEmail: 'buyer@example.test', totalCents: 1985, shippingCents: 625, promotion: { lineDiscounts: [{ sku: 'CASE-BLUE', discountCents: 250 }] }, tax: { taxCents: 110 }, payment: { sessionId: 'cs_paid_session', intentId: 'pi_channel_fixture', paidAt: stallReservation.createdAt }, reservation: { id: stallReservation.id }, lines: [{ sku: 'CASE-BLUE', quantity: 1, unitCents: 1500 }] }] : [] });
+        if (url.pathname.endsWith('/state')) return reply({ products: [{ id: 'CASE-BLUE', value: { sku: 'CASE-BLUE', name: 'Blue case', active: true } }], orders: stallReservation ? [...stallOrders, { id: 'stall-paid-one', currency: 'usd', customerEmail: 'buyer@example.test', totalCents: 1985, shippingCents: 625, promotion: { lineDiscounts: [{ sku: 'CASE-BLUE', discountCents: 250 }] }, tax: { taxCents: 110 }, payment: { sessionId: 'cs_paid_session', intentId: 'pi_channel_fixture', paidAt: stallReservation.createdAt }, reservation: { id: stallReservation.id }, lines: [{ sku: 'CASE-BLUE', quantity: 1, unitCents: 1500 }] }] : [] });
         if (url.pathname.endsWith('/catalogue')) {
           const state = await readState(), item = state.items.find(i => i.sku === 'CASE-BLUE');
           const available = state.positions.filter(p => p.itemId === item.id && p.status === 'sellable').reduce((n, p) => n + Number(p.available), 0);

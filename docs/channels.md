@@ -15,7 +15,7 @@ Create your Pier warehouse bins before connecting. The warehouse and stock buffe
 
 ## Orders and availability
 
-Pier reads live fulfilment demand through WooCommerce REST `wc/v3`, Shopify Admin GraphQL `2026-10` and Amazon SP-API Orders `2026-01-01`. Products and variants keep their existing provider identities. Matching uses an existing mapping first and then an exact SKU; an unknown SKU waits for the owner to select an existing Pier item. Mapping creates no provider listing. An order with an unknown line or unsupported currency waits without reserving any of its lines. Pier currently accepts USD orders only.
+Pier reads live fulfilment demand through WooCommerce REST `wc/v3`, Shopify Admin GraphQL `2026-10` and Amazon SP-API Orders `2026-01-01`. Products and variants keep their existing provider identities. Matching uses an existing mapping first and then an exact SKU; an unknown SKU waits for the owner to select an existing Pier item. Mapping creates no provider listing. An order with an unknown line or unsupported currency waits without reserving any of its lines. Pier currently accepts USD orders only. An order Pier cannot accept keeps its number and the reason under **Channel orders** and is tried again on every read; the other orders continue.
 
 Imported demand follows its active source routing rule, or the connection's selected warehouse when no rule exists and uses Pier's normal atomic reservation command. Repeated notifications and reconciliation link the same channel order to the same Pier order. Click the order reference to inspect its reserved and backordered lines. Listings found only on an order can be matched for that order, but stock cannot be published until the provider returns an actual listing.
 
