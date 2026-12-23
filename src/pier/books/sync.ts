@@ -70,13 +70,21 @@ export async function syncBooks(env:Bindings){
     // The adapter may make several effects per document. Admit each actual
     // request as well as retaining the final verified document outcome.
     let requests=0;
+    // Documents that may have reached Pantry. A contact alone books nothing, and a request over the limit was not taken.
+    let writes=0;
     const transport=(state:State,job?:Row):typeof fetch=>async(input,init)=>{
       requests++;
       const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
       const method=(init?.method??'GET').toUpperCase(),resource=url.pathname.split('/').filter(Boolean)[4];
       const kind=['contacts','invoices','bills','journals','documents','payments','reports'].includes(resource)?resource:'record';
       const key=new Headers(init?.headers).get('idempotency-key')??undefined;
-      return providerOperation(env.DB,audit(state,job,`book.request.${kind}`,method==='GET'?'inbound':'outbound',key),()=>fetch(input,init),response=>({
+      return providerOperation(env.DB,audit(state,job,`book.request.${kind}`,method==='GET'?'inbound':'outbound',key),async()=>{
+        const write=method!=='GET'&&kind!=='contacts';
+        if(write)writes++;
+        const response=await fetch(input,init);
+        if(write&&response.status===429)writes--;
+        return response;
+      },response=>({
         outcome:response.ok?'accepted':response.status>=400&&response.status<500?'refused':'uncertain',
       }));
     };
@@ -105,6 +113,7 @@ export async function syncBooks(env:Bindings){
       const shopOrder=job.kind==='invoice'&&job.sourceKind==='order'&&state.orders.find(o=>o.id===job.sourceId);
       if(shopOrder)Object.assign(doc,stallSaleInBooks(state,shopOrder));
       let creating=false;
+      const written=writes;
       try{
         doc=withPartyEmail(state,withShopPayment(state,job.sourceId,current,doc));
         const config={baseUrl:connection.baseUrl,credentials:secret,fetch:transport(state,job)};
@@ -133,15 +142,14 @@ export async function syncBooks(env:Bindings){
         if(error instanceof PantryRefusal&&error.enteredBy){
           await record('book.record',{jobId:job.id,result:{attempted:false,document:null,total:null,status:'skipped',reason:'',fix:'',resolution:error.message,enteredBy:error.enteredBy}});continue;
         }
-        if(error instanceof PantryRefusal&&error.status===429){
-          // Nothing is wrong with this document. One that was not sent simply waits; one that may have been is looked up next time.
-          full=true;
-          if(creating&&error.safeCreationRefusal&&!doc.remoteId&&!job.attempted)await record('book.record',{jobId:job.id,result:{attempted:false,status:'pending',reason:'',fix:''}});
-          break;
-        }
+        full=error instanceof PantryRefusal&&error.status===429;
+        const refused=error instanceof PantryRefusal&&error.status>=400&&error.status<500;
+        // Nothing left Pier for this document: the limit was reached, a lookup got no answer, or its source changed
+        // just now. It simply waits for the next sync. One that may have been sent is looked up first.
+        if(creating&&(full||!refused)&&writes===written&&!doc.remoteId&&!job.attempted){await record('book.record',{jobId:job.id,result:{attempted:false,status:'pending',reason:'',fix:''}});continue;}
+        if(full)break;
         if(error instanceof PantryRefusal&&error.status===401)connectionProblem=BROKEN;
         if(error instanceof PantryRefusal&&error.status===403)connectionProblem=`Pantry refused part of Pier's work: ${error.message}. In Pantry, create a new integration credential for Pier with every permission listed in Books settings, then reconnect here.`;
-        const refused=error instanceof PantryRefusal&&error.status>=400&&error.status<500;
         await record('book.record',{jobId:job.id,result:{...(error instanceof PantryRefusal?error.readback:{}),status:refused||(!creating&&!job.attempted)?'review':'uncertain',...(refused&&error.safeCreationRefusal&&creating&&!doc.remoteId&&!job.attempted?{attempted:false,...(error.withheld?{document:null}:{})}:{}),reason:refused?error.message:'Pantry did not confirm the request. The connection may have stopped after it saved. Pier will check for the source reference before any further write.',fix:refused?error.fix??'Resolve this in Pantry or reconnect with a new integration credential, then retry.':'Check Pantry for the source reference, then check again. An uncertain create will never be repeated automatically.'}});
       }
       // A revoked or under-permitted credential refuses every job alike; the next turn stops rather than marking each one.

@@ -11,10 +11,11 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   const chart = await pantry.view('state');
   const bank = await pantry.command('bank-account.save', { name: 'Stripe clearing', institution: 'Stripe', accountId: chart.accounts.find(a => a.code === '1000').id, numberLast4: '4242', openingDate: '2026-01-01', openingBalance: '0.00' });
   const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
-  let losePaymentReply = true;
+  let losePaymentReply = true, duringContact;
   const pier = await installation({ async outboundService(request) {
     if (new URL(request.url).hostname === 'shop.example.test') return Response.json({ products: [], orders: [] });
     const response = await fetch(request.url, { method: request.method, headers: Object.fromEntries([...request.headers].filter(([key]) => !['transfer-encoding', 'content-length', 'host', 'connection'].includes(key))), ...(request.method === 'GET' ? {} : { body: await request.arrayBuffer() }) });
+    if (duringContact && request.method === 'POST' && request.url.endsWith('/contacts')) { const change = duringContact; duringContact = null; await change(); }
     if (losePaymentReply && request.method === 'POST' && request.url.endsWith('/payments')) { losePaymentReply = false; await response.text(); throw new Error('Network response lost after Pantry recorded payment'); }
     return response;
   } }); t.after(() => pier.close());
@@ -51,6 +52,7 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   assert.ok(state.bookJobs.some(j => j.kind === 'invoice' && j.status === 'review' && /reversed in Pantry/.test(j.reason)));
   assert.equal((await pantry.view('sales')).payments.length, 2, 'a reversal never creates another payment');
   await tradeInvoices({ pantry, pier, b, connection });
+  await changedWhileSending({ pantry, pier, b, during: change => { duringContact = change; } });
   await shopSalesOnce({ pantry, pier, shop, b, connection });
   await writtenInPierOnce({ pantry, pier, b, connection: { ...connection, receivedBankAccountId: bank.id }, loseReply: () => { losePaymentReply = true; } });
   // Restoring public business state without its secret must be visible before syncing.
@@ -61,6 +63,20 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
 async function record(pantry, connection, path, body) {
   const response = await fetch(`${pantry.origin}/api/pantry/integration/v1/${path}`, { method: 'POST', headers: { authorization: `Bearer ${connection.integrationToken}`, origin: pantry.origin, 'content-type': 'application/json', 'idempotency-key': `${path}-${body.name ?? body.number}` }, body: JSON.stringify(body) });
   const value = await response.json(); assert.ok(response.ok, JSON.stringify(value)); return value;
+}
+
+/** Someone changes the order in the moment its sale is about to leave: nothing was sent, so the next sync enters it by itself. */
+async function changedWhileSending({ pantry, pier, b, during }) {
+  await receive(pier, b, await buy(pier, b, '1'), '1');
+  const order = await pier.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '1', price: '9.00' }] });
+  await pier.command('book.sync', {});
+  let changed = false;
+  during(async () => { changed = (await pier.db.prepare("UPDATE pier_records SET version=version+1,data=json_set(data,'$.version',version+1) WHERE kind='orders' AND id=?").bind(order.id).run()).meta.changes; });
+  const parcel = await pier.command('dispatch.create', { orderId: order.id, shipmentReference: 'CHANGED-MEANWHILE', lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+  await pier.command('book.sync', {}); await pier.command('book.sync', {});
+  const job = (await pier.state()).bookJobs.find(j => j.key === `invoice:${parcel.id}`);
+  assert.deepEqual([changed, job.status], [1, 'posted']);
+  assert.equal((await pantry.view('sales')).invoices.filter(i => i.number === job.reference).length, 1);
 }
 
 /** A trade invoice carries the customer's own order number and reaches a customer Pantry can write to. */
