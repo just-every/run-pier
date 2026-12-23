@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.11 — 2026-12-23
+
+Your agent can add items, and a connected shop can set stock aside while a buyer pays and free it when an order is cancelled. There are no migrations.
+
+- **Add an item, for your agent.** It can enter a new item or correct one, under your rules and approvals. The same item asked for twice is entered once, and a correction keeps what the agent did not name. A new item starts without stock.
+- **Stock held during a checkout.** With its key, a shop holds every line of a basket or none, for 1 minute to 24 hours. Two buyers for the last piece: one gets it, the other hears so before paying. The paid order takes the held pieces over without a gap, and a hold nobody pays for ends by itself. Open checkouts are listed under **Channels → Checkout holds**.
+- **Cancelled in the shop, free in Pier.** The shop's key can cancel an order the shop entered, as long as nothing on it has left. It cannot touch any other order.
+- **Orders without a warehouse.** If you have only one warehouse, the order uses it and says so. Otherwise the order says that nothing is set aside and what is missing, to you and to your agent, and you choose the warehouse on the order's page.
+- **Held has its own column in Stock.** Reserved now counts orders only. Pieces kept for a buyer who is paying or for a transfer stand under Held.
+- **Picking goes on after a cancellation.** A cancelled order leaves the pick list, which says what to put back. Before, its open line stopped the orders behind it.
+- **Repeated requests.** An agent whose access was renewed gets the first answer again when it repeats a request. Before, it was told of a conflict although the work was done.
+- **Guides** name buttons and lists as the screens show them.
+
+Known limits:
+
+- Stall does not hold stock in Pier or cancel there yet. It needs a later version of Stall.
+- A payment that arrives in time but is saved after the end of its hold can lose its pieces to another buyer. The order then says that they were not kept and shows the backorder. Hold a few minutes longer than your payment page stays open.
+- You cannot end a hold early in Pier. It ends when the shop releases it or its time is over, after 24 hours at most. Until then the held pieces cannot be moved or written off.
+- An order that was already picked when it is cancelled still shows at the pack station. Put its pieces back in their bin.
+
+Going back to 0.1.10 works on the same database and loses no record. That version does not know checkout holds: pieces in an open checkout go back on sale and can be sold to somebody else. After the next update such a hold ends, and the buyer's order says that nothing was kept.
+
 ## 0.1.10 — 2026-12-23
 
 A company that uses Stall, Pier and Pantry has each sale, cost, credit and payment in its books once, also for invoices written in Pier. An agent can cancel an order and record a return.
