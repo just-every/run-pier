@@ -12,7 +12,7 @@ Pause, approvals, the audit of every call and revoking an agent.
 | `pier.stock.read` | Items, bins and positions. For each item: on hand, reserved (set aside), available (free to promise), expected, and waiting (ordered but not yet set aside) | standard |
 | `pier.dispatch.post` | Record a parcel with its tracking number | standard |
 | `pier.orders.create` | Enter an order and set aside what is free | standard |
-| `pier.orders.reserve` | Set stock aside for an order that was still short | standard |
+| `pier.orders.reserve` | Set stock aside for an order that was still short, or that had no warehouse yet | standard |
 | `pier.orders.cancel` | Cancel what has not left and free its stock. Moves no money | standard |
 | `pier.returns.manage` | Record goods that came back: sellable ones return to the shelf, damaged ones stay apart. Moves no money | standard |
 | `pier.catalog.update` | Add an item or correct one. It starts without stock | standard |
@@ -59,6 +59,15 @@ An agent prepares purchase orders; a person approves and commits them in
 Purchasing. Invoices, credits, writing off damaged returns, transfers,
 archiving an item, bins, roles, settings and messages to suppliers and customers
 stay in Pier's screens.
+
+## An order without a warehouse
+
+An order entered without a warehouse ships from the one your routing rule
+chooses, or from the only one you have; `warehouseReason` in the answer says
+which. With several and no rule, nothing is set aside: `nothingSetAside` says so,
+lists the warehouses and names the next step, both in the answer and whenever
+the order is read. The agent then names one with `pier.orders.reserve`. An
+argument a tool does not know is refused by name; nothing is dropped.
 
 ## A new item
 

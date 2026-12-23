@@ -368,6 +368,32 @@ export function OrderRouting({
         ]}
       />
       <p>{route.reason}</p>
+      {route.status === "waiting" && !route.ruleId && (
+        <Form
+          key={`warehouse-${order.id}-${order.version}`}
+          title="Choose the warehouse"
+          submit="Use this warehouse and reserve"
+          busy={busy}
+          onSubmit={(d) =>
+            run("order.reserve", {
+              orderId: order.id,
+              warehouse: text(d, "warehouse"),
+            })
+          }
+        >
+          <Select
+            label="Warehouse that ships this order"
+            name="warehouse"
+            rows={choices([
+              ...new Set(
+                records(state, "locations")
+                  .filter((l) => l.kind === "bin")
+                  .map((l) => l.warehouse),
+              ),
+            ])}
+          />
+        </Form>
+      )}
       {state.actor.role === "owner" && (
         <>
           <Form

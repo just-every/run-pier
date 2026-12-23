@@ -28,7 +28,7 @@ export const activeRule = (s: State, source: string) =>
   s.routingRules
     .filter((r) => r.source === source && r.activeAt)
     .sort((a, b) => b.revision - a.revision)[0];
-const warehouses = (s: State) =>
+export const warehouses = (s: State): Set<string> =>
   new Set(s.locations.filter((l) => l.kind === "bin").map((l) => l.warehouse));
 
 export const customerAllowsSplit = (s: State, order: Row) =>
@@ -86,7 +86,11 @@ export function route(
   override?: Row,
 ) {
   const rule = override ?? activeRule(s, source);
-  if (!rule)
+  if (!rule) {
+    // One warehouse leaves nothing to choose. With several, only a person or a rule chooses.
+    const all = [...warehouses(s)],
+      only = !fallback && all.length === 1 ? all[0] : null,
+      chosen = fallback || only;
     return {
       source,
       mode: "fixed",
@@ -94,12 +98,17 @@ export function route(
       revision: null,
       zone: null,
       shortage: "hold",
-      eligible: fallback ? [fallback] : [],
-      status: fallback ? "routed" : "waiting",
-      reason: fallback
-        ? "Explicit fixed warehouse"
-        : "No routing rule or fixed warehouse is configured.",
+      eligible: chosen ? [chosen] : [],
+      status: chosen ? "routed" : "waiting",
+      reason: only
+        ? `No warehouse was named. ${only} is the only one, so the order ships from there.`
+        : fallback
+          ? "Explicit fixed warehouse"
+          : all.length
+            ? "No stock is set aside: no warehouse was named, and no routing rule chooses one."
+            : "No stock is set aside: there is no warehouse yet. Add a bin first.",
     };
+  }
   let chosen: string[] = [],
     zone: string | null = null;
   if (rule.mode === "fixed") chosen = rule.eligible;

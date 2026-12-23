@@ -194,6 +194,26 @@ export async function agentReturns(t) {
   assert.equal((await stockOf(call, b.item.id)).available, '7');
   assert.ok((await call('pier.dispatch.post', { orderId: off.id, trackingNumber: 'OUT-3' })).code);
   await h.invariant();
+  await noWarehouseNamed({ h, b, call, customer, entry });
+}
+
+/** PIER-004: an order nobody gave a warehouse holds nothing and says what is missing; the only warehouse there is needs no question. */
+async function noWarehouseNamed({ h, b, call, customer, entry }) {
+  await h.db.prepare("DELETE FROM pier_records WHERE kind='routingRules'").run(); // This shop set no routing rule.
+  const blank = async name => done(await entry(await customer(name), '1', { warehouse: undefined })).order, held = order => [order.warehouse, order.lines[0].reserved];
+  const cleo = await blank('Cleo Hart'), dov = await blank('Dov Lange');
+  assert.deepEqual([...held(cleo), cleo.nothingSetAside.missing, cleo.nothingSetAside.warehouses], [null, '0', 'warehouse', ['North', 'South']]);
+  assert.deepEqual(done(await call('pier.orders.read', { orderId: cleo.id })).orders[0].nothingSetAside, cleo.nothingSetAside);
+  const reserve = (order, more = {}) => call('pier.orders.reserve', { orderId: order.id, ...more });
+  assert.deepEqual(held(done(await reserve(cleo)).order), [null, '0']);
+  assert.equal((await reserve(cleo, { warehouse: 'Nowhere' })).code, 'warehouse');
+  const placed = done(await reserve(cleo, { warehouse: 'North' })).order;
+  assert.deepEqual([...held(placed), placed.nothingSetAside], ['North', '1', undefined]);
+  assert.equal((await reserve(cleo, { warehouse: 'South' })).code, 'order_warehouse');
+  await h.command('location.save', { id: b.destination.id, version: b.destination.version, name: 'B1', warehouse: 'North', kind: 'bin' });
+  for (const order of [done(await reserve(dov)).order, await blank('Eli Moss')]) { assert.deepEqual(held(order), ['North', '1']); assert.match(order.warehouseReason, /North is the only one/); }
+  assert.deepEqual((await reserve(dov, { bin: 'A1' })).arguments, ['bin']);
+  await h.invariant();
 }
 
 /** PIER-004: an agent that reads the queue learns that a shop is not being read, and what the owner must do. */

@@ -1,6 +1,6 @@
 import { repDefaults } from './customers';
 import { creditHold, isCreditHeld } from './customers/credit';
-import { canReviewReroute, customerAllowsSplit, route, sourceKey, routingFrontier } from './routing';
+import { canReviewReroute, customerAllowsSplit, route, sourceKey, routingFrontier, warehouses } from './routing';
 import { quoteLines, quoteTerms, currentQuote, isoDay } from './sales-quotes';
 import { requireQuoteApproval } from './quote-approval';
 import { reserveTracked } from './trace';
@@ -82,6 +82,18 @@ export function routeOrder(c:Context,o:Row,p:any,override?:Row) {
   }
   decision.reserveWarehouses=split?decision.eligible:o.warehouse?[o.warehouse]:[];
   decision.selectedWarehouse=o.warehouse;decision.split=split;
+}
+/** An order still waiting for a warehouse takes the only one there is, or the one named now. A routing rule keeps the choice. */
+function chooseWarehouse(c: Context, o: Row, named: unknown) {
+  if (named !== undefined && !warehouses(c.s).has(String(named))) fail('WAREHOUSE', 'Choose an existing warehouse.');
+  if (o.routing?.status === 'waiting') {
+    routeOrder(c, o, { routingSource: o.routing.source, shipTo: o.shipTo, channelLocation: o.channelLocation, warehouse: named });
+    if (o.warehouse && o.tax?.estimatedTotal !== undefined) retainOrderTax(c, o);
+    for (const incoming of c.s.channelOrders.filter(row => row.orderId === o.id)) incoming.problem = o.routing.status === 'waiting' ? o.routing.reason : null;
+  }
+  if (named !== undefined && o.warehouse !== named) fail('ORDER_WAREHOUSE', o.warehouse
+    ? `${o.reference} ships from ${o.warehouse}. Nothing was changed. The owner reroutes it in Sales orders.`
+    : `The owner's routing rule chooses the warehouse for ${o.reference}, and it has none for this order. Nothing was changed. The owner corrects the rule or the address in Sales orders.`);
 }
 /** A connected shop releases only an order it entered itself, and only while nothing on it has left. */
 function shopMayCancel(c: Context, o: Row) {
@@ -357,6 +369,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
   if (type === "order.reserve") {
     const o = get(c.s, "orders", p.orderId);
     if (isCreditHeld(o)) fail("CREDIT_HOLD", "An owner must review this order’s credit hold before stock can be reserved.");
+    chooseWarehouse(c, o, p.warehouse);
     reserve(c, o);
     return orderView(c, o);
   }

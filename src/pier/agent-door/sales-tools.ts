@@ -12,7 +12,9 @@ const address = object({ address1: text, city: text, state: text, postalCode: te
 /** What a held order needs a reader to know: what is set aside, what is short and whether it can go now. */
 export const afterOrder = async (host: DoorHost, ctx: ToolContext, orderId: unknown) => {
   const s = await records(host, ctx), current = orderOf(s, orderId)
-  return { order: current ? withoutNames(orderRow(s, current, new Date(ctx.now()).toISOString().slice(0, 10))) : { id: String(orderId) } }
+  if (!current) return { order: { id: String(orderId) } }
+  const chosen = current.routing?.status === 'routed' ? { warehouseReason: current.routing.reason } : {}
+  return { order: { ...withoutNames(orderRow(s, current, new Date(ctx.now()).toISOString().slice(0, 10))), ...chosen } }
 }
 // A write's answer is kept for exact retries, so it names the customer by id only.
 const withoutNames = ({ customer, ...order }: ReturnType<typeof orderRow>) => ({ ...order, ...(customer ? { customerId: (customer as Row).id } : {}) })
@@ -36,7 +38,7 @@ export function salesTools(host: DoorHost): ToolDefinition[] {
     }),
     write(host, {
       name: 'pier.orders.create', title: 'Enter a sales order', clauses: ['PIER-004'],
-      description: 'Enters a sales order and sets aside what is free, exactly as the New sales order form does. Name the warehouse that ships it: without one, and without a routing rule, nothing is set aside. The answer shows what is reserved and what is short (backorder); promise a customer only what is reserved. The same goods for the same customer within two days, or a customerPO that customer already has an order for, are refused as a repeat unless again is true.',
+      description: 'Enters a sales order and sets aside what is free, exactly as the New sales order form does. Name the warehouse that ships it. Without one, the owner\'s routing rule or the only warehouse there is decides, and warehouseReason says so; with several and no rule nothing is set aside, and nothingSetAside says what is missing. The answer shows what is reserved and what is short (backorder); promise a customer only what is reserved. The same goods for the same customer within two days, or a customerPO that customer already has an order for, are refused as a repeat unless again is true.',
       inputSchema: object({ customerId: text, customerPO: { ...text, description: 'The customer\'s own order number. It is entered once for a customer.' }, lines: lines(itemLines), promiseDate: day, requestedDate: day, warehouse: text, channel: text, shipTo: address, freight: quantity, handling: quantity, again }, ['customerId', 'lines']),
       measure: args => (args.lines as Row[]).length,
       // Whoever approves it sees the prices and their currency; a later change of currency asks them again.
@@ -50,9 +52,9 @@ export function salesTools(host: DoorHost): ToolDefinition[] {
     }),
     write(host, {
       name: 'pier.orders.reserve', title: 'Set stock aside for a waiting order', clauses: ['PIER-004'],
-      description: 'Sets aside free stock for an order that is still short, for example after a delivery. Serve the oldest waiting order first.',
-      inputSchema: object({ orderId: text }, ['orderId']),
-      summary: async (args, ctx) => ({ items: [`Set stock aside for ${orderOf(await records(host, ctx), args.orderId)?.reference ?? args.orderId}`] }),
+      description: 'Sets aside free stock for an order that is still short, for example after a delivery. Serve the oldest waiting order first. Name the warehouse for an order that has none yet; an order that has one is rerouted by the owner.',
+      inputSchema: object({ orderId: text, warehouse: text }, ['orderId']),
+      summary: async (args, ctx) => ({ items: [`Set stock aside for ${orderOf(await records(host, ctx), args.orderId)?.reference ?? args.orderId}${args.warehouse ? ` from ${args.warehouse}` : ''}`] }),
       run: async (args, ctx) => afterOrder(host, ctx, (await command(host, ctx, 'order.reserve', args)).id),
     }),
     write(host, {
