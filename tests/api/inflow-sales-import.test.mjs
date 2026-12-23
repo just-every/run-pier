@@ -222,6 +222,17 @@ async function verifyLotMoveIn(t) {
   assert.deepEqual(lotsOf(state, sencha.id), [['S-1', '2027-06-30', 'A1', '7'], ['S-1', '2027-06-30', 'F1', '4']]);
   await h.command('import.undo', { batchId: posted.id, version: posted.version, reason: 'Already shipped from it' }, { error: 'IMPORT_DEPENDENCY' });
 
+  // The way out carries each lot too, with its own cost and a recalled lot still held.
+  await h.command('trace.quarantine', { identityId: state.traceIdentities.find(i => i.lot === 'S-1').id, reason: 'Supplier recall' });
+  const snapshot = await (await h.request('/api/pier/native-export')).json();
+  const elsewhere = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => elsewhere.close());
+  await commit(elsewhere, await elsewhere.command('import.stage', snapshot));
+  const moved = await elsewhere.invariant(), placed = s => s.tracePositions.filter(p => p.quantity !== '0').map(p => [p.lot, p.expiry, p.status, p.quantity]).sort();
+  assert.deepEqual(placed(moved), [['S-1', '2027-06-30', 'quarantine', '4'], ['S-1', '2027-06-30', 'quarantine', '7']]);
+  assert.deepEqual(placed(moved), placed(await h.state()));
+  const valued = async source => (await (await source.request('/api/pier/reports')).json()).valuation.total;
+  assert.equal(await valued(elsewhere), await valued(h));
+
   const second = await installation({ now: '2026-12-23T12:00:00.000Z' }); t.after(() => second.close());
   const again = await commit(second, await second.command('import.stage', teaMove()));
   await second.command('import.undo', { batchId: again.id, version: again.version, reason: 'Withdraw an untouched move' });

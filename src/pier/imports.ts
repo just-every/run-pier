@@ -69,6 +69,8 @@ export const headers: Record<string, string[]> = {
 export { parseCSV } from "./import-csv";
 // Kinds whose rows carry an amount may add a trailing currency column.
 const priced = ["positions", "purchaseOrders"];
+// Stock kept in lots names its lot, and its expiry date (YYYY-MM-DD) when the lot has one.
+const lotColumns = ["lot", "expiry"];
 export function sourceFor(p: any): SourceBundle {
   const batchCurrency = p.provider ? "USD" : currencyCode(p.currency ?? "USD", "The batch");
   if (!Array.isArray(p.files) || !p.files.length || p.files.length > 20)
@@ -89,12 +91,12 @@ export function sourceFor(p: any): SourceBundle {
       name = text(file.name),
       rows = parseCSV(file.csv);
     const header = rows.shift()?.join(","),
-      expected = [base, ...(priced.includes(file.kind) ? [[...base,"currency"]] : []), ...(["items","parties","orders"].includes(file.kind) ? [[...base,"metadata"]] : [])].find(columns=>header===columns.join(",")) ?? base;
+      expected = [base, ...(priced.includes(file.kind) ? [[...base,"currency"]] : []), ...(file.kind === "positions" ? [[...base,...lotColumns], [...base,"currency",...lotColumns]] : []), ...(["items","parties","orders"].includes(file.kind) ? [[...base,"metadata"]] : [])].find(columns=>header===columns.join(",")) ?? base;
     if (header !== expected.join(","))
       fail("CSV_HEADERS", "Use the exact native CSV headers.", {
         kind: file.kind,
         headers: base,
-        ...(priced.includes(file.kind) ? { optional: ["currency"] } : {}),
+        ...(priced.includes(file.kind) ? { optional: ["currency", ...(file.kind === "positions" ? lotColumns : [])] } : {}),
       });
     source.artifacts.push({
       name,
@@ -133,6 +135,7 @@ export function sourceFor(p: any): SourceBundle {
           payload.itemKey,
           payload.locationKey,
           payload.status,
+          ...(payload.lot ? [payload.lot] : []),
         ]);
         if (positions.has(position))
           source.diagnostics.push({

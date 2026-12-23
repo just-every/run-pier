@@ -190,6 +190,7 @@ export function applyImport(c: Context, b: Row) {
             );
         }
         const q = decimal(p.quantity) - decimal(prev?.payload.quantity ?? "0");
+        if (p.expiry && !p.lot) fail("TRACE_LOT", "This row has an expiry date but no lot. Give the stock its lot in the source.", r.location);
         if (p.lot) openingLots(c, itemId);
         else if (q && policyFor(c.s, itemId)) fail("TRACE_LOT", `${p.itemKey} is kept in lots. Give this row the lot printed on the stock.`, r.location);
         result = move(c, {
@@ -204,7 +205,7 @@ export function applyImport(c: Context, b: Row) {
           importId: b.id,
           reversalId: prev?.id ?? null,
         });
-        if (p.lot) traceOpening(c, result, p.lot, p.expiry);
+        if (p.lot) traceOpening(c, result, p.lot, p.expiry || undefined);
         b.costEvidence ??= [];
         b.costEvidence.push({
           sourceKey: r.sourceId,
@@ -214,7 +215,7 @@ export function applyImport(c: Context, b: Row) {
           // A blank cost is unknown, never zero: the stock counts and stays unvalued.
           cost: p.cost === "" ? null : format(decimal(p.cost)),
           ...(p.currency ? { currency: p.currency } : {}),
-          ...(p.lot ? { lot: p.lot, expiry: p.expiry ?? null } : {}),
+          ...(p.lot ? { lot: p.lot, expiry: p.expiry || null } : {}),
         });
       } else {
         const documentKey = r.kind === "orders" ? p.orderKey : p.poKey;

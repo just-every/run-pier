@@ -14,7 +14,7 @@ const nativeHeaders: Record<string, string> = {
   items: 'key,sku,name,barcode,unit,packSize',
   locations: 'key,name,warehouse,kind',
   parties: 'key,name,kind',
-  positions: 'key,itemKey,locationKey,status,quantity,unit,cost[,currency]',
+  positions: 'key,itemKey,locationKey,status,quantity,unit,cost[,currency][,lot,expiry]',
   orders: 'key,orderKey,customerKey,itemKey,quantity,unit,promiseDate',
   purchaseOrders: 'key,poKey,supplierKey,itemKey,quantity,unit,price,promiseDate[,currency]',
   reservations: 'key,orderLineKey,locationKey,quantity,unit',
