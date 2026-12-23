@@ -196,7 +196,7 @@ export function incumbentSource(p: any) {
               ? inflowSalesPromiseDate(file, row.values, payload.promiseDate ?? '')
               : sourcePromiseDate(payload.promiseDate ?? '', file.dateFormat);
           }
-          if (file.kind === 'customers') customerTerms(payload);
+          if (file.kind === 'customers' || file.kind === 'suppliers') customerTerms(payload);
           if (file.kind === 'orders') {
             openOrderTerms(payload);
             if (inflowSale) inflowNetPrice(payload, row.values);
