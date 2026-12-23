@@ -102,6 +102,10 @@ For an approved supplier short shipment, native CSV exports the remaining quanti
 
 Use the complete archive to retain customer credit policies, order hold snapshots and override history. Native CSV omits these fields and refuses to export an active credit hold because a zero reservation in CSV would restore as an ordinary backorder that staff could allocate.
 
+## Lists for another program
+
+To go on elsewhere, open **Imports → Take your records to another program**. It gives the owner ordinary CSV files that open in a spreadsheet and use your own order, invoice and product numbers: products, stock by bin with its cost, customers with terms and certificates, customer prices, suppliers, open sales orders, open purchase orders, invoices with what is paid and still open, and payments received (`GET /api/pier/lists/<name>.csv`, names as in the links). An empty cell means that Pier does not know the value. They hold the state at the moment of download, so take them again on the day you leave, and check the totals against Reports. Supplier bills are in your books, and the full history is in **Export complete business records**. Returning to Pier itself uses the snapshot below or the complete archive.
+
 ## Native exit snapshot
 
 `GET /api/pier/native-export` returns the six established CSV kinds plus `reservations.csv`, optional `customFieldDefinitions.csv` and cutover metadata. Its generated metadata currently uses namespace `pier-exit`, source version `pier-native-v1`, mapping revision `1`, currency `USD` and cutoff timezone `Australia/Brisbane`. The CSV headers are the ones listed above, with the optional final metadata cells on items, parties and orders. Item, location and party keys are record IDs; position keys combine item ID, location ID and status; order and PO row keys are line IDs, grouped by document IDs; reservation rows identify the order line and bin.

@@ -111,6 +111,22 @@ async function verifyOpeningInvoice(h, customerId, warehouse) {
   await h.command('print.generate', { kind: 'customer-statement', sourceId: customerId });
   await h.command('payment.received', { invoiceId: old.id, version: (await row()).version, amount: '352.00', receivedOn: '2026-11-06', method: 'bank-transfer', reference: 'Transfer 8901' });
   assert.equal((await row()).balance, '0.000000000000');
+  await verifyPlainLists(h, warehouse);
+}
+
+/** The way out: what is owed, paid and still open, under the numbers people use. */
+async function verifyPlainLists(h, warehouse) {
+  const list = async (name, as) => { const response = await h.request(`/api/pier/lists/${name}.csv`, as && { as }); return [response.status, await response.text()]; };
+  assert.equal((await list('invoices', warehouse))[0], 403);
+  assert.equal((await list('constructor'))[0], 404);
+  const state = await h.state(), order = state.orders[0], customer = state.parties.find(p => p.id === order.customerId);
+  const invoices = (await list('invoices'))[1].split('\r\n');
+  assert.equal(invoices.find(line => line.startsWith('"INV-03029"')), `"INV-03029","${customer.name}","","","2026-09-20","2026-10-20","USD","352.00","","0.00","352.00","0.00","issued"`);
+  const short = state.invoices.find(i => i.balance === '1.600000000000');
+  assert.match(invoices.find(line => line.startsWith(`"${short.reference}","${customer.name}","${order.reference}",`)), /"20\.00","1\.60","issued"$/);
+  assert.match((await list('payments'))[1], /"2026-11-06","[^"]+","INV-03029","352\.00","USD","bank-transfer","Transfer 8901"/);
+  assert.doesNotMatch((await list('payments'))[1], /Transfer 8850/);
+  for (const name of ['products', 'stock', 'customers', 'customer-prices', 'suppliers', 'open-sales-orders', 'open-purchase-orders']) assert.equal((await list(name))[0], 200, name);
 }
 
 async function verifyShipmentInvoiceReview(t) {
