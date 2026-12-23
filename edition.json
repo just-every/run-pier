@@ -220,16 +220,22 @@
       "source": {
         "kind": "local",
         "paths": [
+          "src/mail.server.d.mts",
           "src/mail.server.mjs"
         ],
         "origin": {
           "repository": "https://github.com/runeditrun/base.git",
           "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
           "paths": [
+            "foundation/template/src/mail.server.d.mts",
             "foundation/template/src/mail.server.mjs"
           ]
         },
         "mappings": [
+          {
+            "path": "src/mail.server.d.mts",
+            "originPath": "foundation/template/src/mail.server.d.mts"
+          },
           {
             "path": "src/mail.server.mjs",
             "originPath": "foundation/template/src/mail.server.mjs"
