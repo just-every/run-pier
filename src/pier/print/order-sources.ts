@@ -1,6 +1,7 @@
 import type { DocumentSource } from "./source";
 import { businessParticulars } from "./display";
-import { decimal, format, get, type Context, type Row } from '../model';
+import { shownAmount } from "./shown-amount";
+import { decimal, format, get, SCALE, type Context, type Row } from '../model';
 import { amount, money, toCents } from '../money';
 import type { BusinessPDFInput } from './pdf-types';
 export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['lines'][number] {
@@ -11,9 +12,11 @@ export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['l
   const unit=line.commercialUnit??(!single&&decimal(quantity)%pack===0n?'case':item.unit);
   const codes=(item.references??[]).filter((r:any)=>r.partyId===partyId).map((r:any)=>r.code);
   const identities=(line.trace??[]).map((t:any)=>c.s.traceIdentities.find(i=>i.id===t.identityId)).filter(Boolean).map((i:any)=>[i.lot&&`Lot ${i.lot}`,i.serial&&`Serial ${i.serial}`,i.expiry&&`Expiry ${i.expiry}`].filter(Boolean).join(' / '));
-  const price=line.price??line.unitPrice;
+  // Records keep the price of one base unit. Print the price of the unit in the quantity column.
+  const basePrice=line.price??line.unitPrice,printed=decimal(commercial);
+  const price=basePrice&&printed&&printed!==decimal(quantity)?money(decimal(quantity)*decimal(basePrice)*SCALE/printed):basePrice;
   return {description:`${item.sku} · ${item.name}${line.description&&line.description!==item.name?` · ${line.description}`:''}`,itemCode:codes.join(', ')||undefined,quantity:commercial,unit,baseQuantity:single?undefined:`${quantity} ${item.unit}`,price:price??undefined,
-    total:line.amount??line.lineTotal??(price?money(toCents(decimal(quantity)*decimal(price))):undefined),lotSerial:identities.join('; ')||undefined,customFields:item.customFields?businessParticulars(item.customFields):undefined};
+    total:line.amount??line.lineTotal??(basePrice?money(toCents(decimal(quantity)*decimal(basePrice))):undefined),lotSerial:identities.join('; ')||undefined,customFields:item.customFields?businessParticulars(item.customFields):undefined};
 }
 export function orderSource(c:Context,kind:string,sourceId:string):DocumentSource|undefined{
   if(['quote','order-confirmation','pick-list'].includes(kind)){
@@ -29,7 +32,7 @@ export function orderSource(c:Context,kind:string,sourceId:string):DocumentSourc
     const subtotal = manualTax ? manualTax.subtotal : order.total && (order.subtotal ?? order.total);
     const total = manualTax ? manualTax.estimatedTotal : order.total;
     return {source:order,sourceKind:'orders',reference:order.reference,recipient:customer.name,lines,
-      fields:[{label:'Destination',value:businessParticulars(order.shipTo)},{label:'Customer PO',value:order.customerPO??'Not supplied'},{label:'Currency',value:order.currency??'USD'},...((order.currency??'USD')!=='USD'?[{label:`USD per ${order.currency}`,value:order.usdRate},{label:'USD value',value:order.usdTotal??'Unpriced'}]:[]),...(order.tax?[{label:'Tax source',value:`${order.tax.source} · ${order.tax.status} · provider not configured`},{label:'Tax table',value:order.tax.table?`${order.tax.table.state} version ${order.tax.table.version}`:'Not configured'}]:[])],
+      fields:[{label:'Destination',value:businessParticulars(order.shipTo)},{label:'Customer PO',value:order.customerPO??'Not supplied'},{label:'Currency',value:order.currency??'USD'},...((order.currency??'USD')!=='USD'?[{label:`USD per ${order.currency}`,value:order.usdRate},{label:'USD value',value:shownAmount(order.usdTotal??'Unpriced')}]:[]),...(order.tax?[{label:'Tax source',value:`${order.tax.source} · ${order.tax.status} · provider not configured`},{label:'Tax table',value:order.tax.table?`${order.tax.table.state} version ${order.tax.table.version}`:'Not configured'}]:[])],
       totals:subtotal?[{label:'Subtotal',value:subtotal},{label:'Tax estimate',value:order.tax?.amount??'Pending'},{label:manualTax?'Estimated total':'Total',value:total??'Pending'}]:[]};
   }
   if(kind==='packing-slip'){
