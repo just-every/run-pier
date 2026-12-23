@@ -1,17 +1,20 @@
 import type { DocumentSource } from "./source";
 import { businessParticulars } from "./display";
-import { decimal, format, get, type Context, type Row } from '../model';
+import { decimal, format, get, SCALE, type Context, type Row } from '../model';
 import { amount, money, toCents } from '../money';
 import type { BusinessPDFInput } from './pdf-types';
 export function itemLine(c:Context,line:any,partyId?:string):BusinessPDFInput['lines'][number] {
   const item=get(c.s,'items',line.itemId),quantity=line.quantity ?? '0',pack=decimal(line.packSize??item.packSize,true);
-  const commercial=line.commercialQuantity??(decimal(quantity)%pack===0n?format(decimal(quantity)*1000000n/pack):quantity);
-  const unit=line.commercialUnit??(decimal(quantity)%pack===0n?'case':item.unit);
+  const cased=pack>SCALE&&decimal(quantity)%pack===0n;
+  const commercial=line.commercialQuantity??(cased?format(decimal(quantity)*SCALE/pack):quantity);
+  const unit=line.commercialUnit??(cased?'case':item.unit);
   const codes=(item.references??[]).filter((r:any)=>r.partyId===partyId).map((r:any)=>r.code);
   const identities=(line.trace??[]).map((t:any)=>c.s.traceIdentities.find(i=>i.id===t.identityId)).filter(Boolean).map((i:any)=>[i.lot&&`Lot ${i.lot}`,i.serial&&`Serial ${i.serial}`,i.expiry&&`Expiry ${i.expiry}`].filter(Boolean).join(' / '));
-  const price=line.price??line.unitPrice;
-  return {description:`${item.sku} · ${item.name}${line.description?` · ${line.description}`:''}`,itemCode:codes.join(', '),quantity:commercial,unit,baseQuantity:`${quantity} ${item.unit}`,price:price??undefined,
-    total:line.amount??line.lineTotal??(price?money(toCents(decimal(quantity)*decimal(price))):undefined),lotSerial:identities.join('; '),customFields:item.customFields?businessParticulars(item.customFields):undefined};
+  // Records keep the price of one base unit. Print the price of the unit in the quantity column.
+  const basePrice=line.price??line.unitPrice,printed=decimal(commercial);
+  const price=basePrice&&printed&&printed!==decimal(quantity)?money(decimal(quantity)*decimal(basePrice)*SCALE/printed):basePrice;
+  return {description:`${item.sku} · ${item.name}${line.description&&line.description!==item.name?` · ${line.description}`:''}`,itemCode:codes.join(', '),quantity:commercial,unit,baseQuantity:`${quantity} ${item.unit}`,price:price??undefined,
+    total:line.amount??line.lineTotal??(basePrice?money(toCents(decimal(quantity)*decimal(basePrice))):undefined),lotSerial:identities.join('; '),customFields:item.customFields?businessParticulars(item.customFields):undefined};
 }
 export function orderSource(c:Context,kind:string,sourceId:string):DocumentSource|undefined{
   if(['quote','order-confirmation','pick-list'].includes(kind)){

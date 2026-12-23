@@ -1,5 +1,6 @@
 import { PDFDocument, rgb, type PDFPage } from "pdf-lib";
 import { assertBusinessText, businessFont, wrapText } from "./font";
+import { readableAmount } from "./display";
 import { pierLogoPaths } from "./assets/logo";
 import type { BusinessPDFInput } from "./pdf-types";
 
@@ -144,8 +145,8 @@ export async function billOfLadingPDF(input: BusinessPDFInput): Promise<string> 
     line.baseQuantity !== undefined ? `Base quantity: ${line.baseQuantity}` : "",
     line.lotSerial !== undefined ? `Lot / serial: ${line.lotSerial}` : "",
     line.customFields !== undefined ? `Custom fields: ${line.customFields}` : "",
-    line.price !== undefined ? `Unit price: ${line.price}` : "",
-    line.total !== undefined ? `Amount: ${line.total}` : "",
+    line.price !== undefined ? `Unit price: ${readableAmount(line.price, true)}` : "",
+    line.total !== undefined ? `Amount: ${readableAmount(line.total)}` : "",
     line.payNowUrl !== undefined ? `Payment link: ${line.payNowUrl}` : "",
   ].filter(Boolean).join("\n"))].join("\n\n");
   const carrierValues = [handling, handlingType, packages, field("Package type"), `${gross} lb`, field("Hazardous material"), commodity, field("NMFC number"), field("NMFC freight class")];

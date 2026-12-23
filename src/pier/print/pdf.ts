@@ -1,5 +1,6 @@
 import { PDFDocument, PDFString, rgb, type PDFPage } from "pdf-lib";
 import { businessFont, assertBusinessText, wrapText } from "./font";
+import { readableAmount } from "./display";
 import { pierLogoPaths } from "./assets/logo";
 import type { BusinessPDFInput } from "./pdf-types";
 
@@ -95,7 +96,7 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
     gap();
   }
   for (const field of input.fields ?? []) {
-    text(`${field.label}: ${field.value}`);
+    text(`${field.label}: ${readableAmount(field.value)}`);
   }
   if (input.fields?.length) gap();
 
@@ -122,12 +123,12 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
     tableHeader();
   }
   for (const line of input.lines) {
-    const cells = columns.map((column) => wrapText(font, line[column.key] ?? "", 9, column.width - 12));
+    const cells = columns.map((column) => wrapText(font, readableAmount(line[column.key] ?? "", column.key === "price"), 9, column.width - 12));
     const details: string[] = [];
     if (line.quantity !== undefined && line.unit !== undefined) details.push(`Commercial quantity: ${line.quantity} ${line.unit}`);
-    if (line.itemCode !== undefined) details.push(`Item code: ${line.itemCode}`);
+    if (line.itemCode) details.push(`Item code: ${line.itemCode}`);
     if (line.baseQuantity !== undefined) details.push(`Base quantity: ${line.baseQuantity}`);
-    if (line.lotSerial !== undefined) details.push(`Lot / serial: ${line.lotSerial}`);
+    if (line.lotSerial) details.push(`Lot / serial: ${line.lotSerial}`);
     if (line.customFields !== undefined) details.push(`Custom fields: ${line.customFields}`);
     const detailLines = details.flatMap((detail) => wrapText(font, detail, 8, width - 12));
     const rows = Math.max(...cells.map((cell) => cell.length));
@@ -159,7 +160,7 @@ export async function businessPDF(input: BusinessPDFInput): Promise<string> {
     gap(5);
     rule(false);
   }
-  for (const total of input.totals ?? []) text(`${total.label}: ${total.value}`, 11);
+  for (const total of input.totals ?? []) text(`${total.label}: ${readableAmount(total.value)}`, 11);
   if (input.totals?.length) gap();
   if (input.payNowUrl !== undefined) {
     const url = new URL(input.payNowUrl);
