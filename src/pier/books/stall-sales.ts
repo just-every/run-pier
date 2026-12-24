@@ -1,4 +1,5 @@
 import { fail, type Row, type State } from '../model';
+import { saleOf } from '../outside-sales';
 
 /** Who enters Stall's paid sales in Pantry: Pier with each parcel, or Stall's own sales export. */
 const CHOICES = ['pier', 'stall-export'];
@@ -35,9 +36,11 @@ export function enteredFromStall(state: State, connection: Row, order: Row, ship
   return (connection.stallPeriods ?? []).some((p: Row) => (!p.from || day >= p.from) && (!p.until || day <= p.until));
 }
 
+/** An outside sale from before Pier kept sale ids: the command that priced it names it. */
+const earlierOutsideSale = (order: Row) => order.lines.map((line: Row) => saleOf(String(line.priceSnapshot?.commandId))).find(Boolean);
 /** How Pantry names a sale it took from Stall's export: the first part of the order's id, with the whole id in its note. */
 export function stallSaleInBooks(state: State, order: Row) {
-  const id = fromStall(state, order) && (order.channelPayment?.orderReference ?? order.channelOrderId);
+  const id = fromStall(state, order) && (order.channelPayment?.orderReference ?? order.channelOrderId ?? earlierOutsideSale(order));
   if (!id) return {};
   // Two shops that sell at the same place under the same number have one sale id between them.
   const shared = Boolean(order.outsideSale) && state.orders.some(o => o.id !== order.id && o.outsideSale?.id === id);
