@@ -27,7 +27,7 @@ export function jobPlanner(c: Context, connection: Row): JobPlanner {
   const find = (key: string) => { planned.add(key); return c.s.bookJobs.find(j => j.key === key); };
   const save = (key: string, old: Row | undefined, fields: Record<string, unknown>) => {
     if (!old) c.s.bookJobs.push({ id: crypto.randomUUID(), version: 1, key, connectionId: connection.id, ...fields, createdAt: c.now, attempted: false });
-    else if (fields.status === 'skipped' || old.reason !== fields.reason || old.wait !== fields.wait || ['document', 'settlement'].some(name => JSON.stringify(old[name]) !== JSON.stringify(fields[name]))) Object.assign(old, fields, { version: old.version + 1 });
+    else if (fields.status === 'skipped' || old.reason !== fields.reason || old.fix !== fields.fix || old.wait !== fields.wait || ['document', 'settlement'].some(name => JSON.stringify(old[name]) !== JSON.stringify(fields[name]))) Object.assign(old, fields, { version: old.version + 1 });
   };
   const base = (kind: string, source: Row, sourceKind: string, reference: string) => ({ kind, sourceId: sourceKind === 'order' ? source.orderId : source.id, sourceKind, reference, currency: 'USD' });
   return {

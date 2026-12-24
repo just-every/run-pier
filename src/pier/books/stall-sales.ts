@@ -10,7 +10,8 @@ export const fromStall = (state: State, order: Row) => state.channels.some(chann
   && [order.channelId, order.routing?.source].some(source => source === channel.id || source === `channel:${channel.id}`));
 const saleJobs = (state: State, order: Row) => state.bookJobs.filter(j => j.kind === 'invoice' && j.sourceKind === 'order' && j.sourceId === order.id);
 
-/** The day an order was paid decides who enters it, so changing the choice books no order twice and misses none. */
+/** The day an order was paid decides who enters it, so changing the choice books no order twice and misses none.
+ * The export starts after the last sale that Pier sent or a person settled in the review queue: that person may have entered it by hand. */
 export function chooseStallSales(state: State, choice: unknown, old: Row | undefined, today: string) {
   const stallSales = String(choice || old?.stallSales || 'pier');
   if (!CHOICES.includes(stallSales)) fail('BOOK_STALL_SALES', 'Choose whether Pier enters Stall sales in Pantry, or they are entered from Stall’s own sales export.');
@@ -20,8 +21,8 @@ export function chooseStallSales(state: State, choice: unknown, old: Row | undef
     stallPeriods.at(-1).until = today;
     return { stallSales, stallPeriods };
   }
-  const sent = state.orders.filter(order => fromStall(state, order) && saleJobs(state, order).some(j => j.attempted)).map(paidDay).sort().at(-1);
-  stallPeriods.push({ from: sent ? nextDay(sent) : null, until: null });
+  const settled = state.orders.filter(order => fromStall(state, order) && saleJobs(state, order).some(j => j.attempted || j.resolvedBy)).map(paidDay).sort().at(-1);
+  stallPeriods.push({ from: settled ? nextDay(settled) : null, until: null });
   return { stallSales, stallPeriods };
 }
 

@@ -72,8 +72,16 @@ async function company(t, stallSales) {
 
 // Both choices of who enters the shop's sales, each in its own Pier and Pantry.
 test('An outside sale takes its stock once and reaches Pantry once, at the amount paid, whether Pier or Stall’s export enters it', async t => {
-  await enteredByPier(t); await enteredByExport(t);
+  await enteredByPier(t); await enteredByExport(t); await settledByAPerson(t);
 });
+
+// A person settled a waiting sale in the review queue, then the owner lets the export enter sales: it must not bring that one again.
+async function settledByAPerson(t) {
+  const w = await company(t, 'pier'), etsy = await w.shop('Kiln'), order = await etsy.say(...etsy.older('Etsy 1', [[w.plain, '1']])); await etsy.send('Etsy 1', order); await w.sync();
+  const [job] = await w.invoice(order); assert.equal(job.status, 'review'); await w.pier.command('book.resolve', { jobId: job.id, version: job.version, action: 'skip', reason: 'Entered in Pantry by hand' });
+  const { stallPeriods } = await w.pier.command('book.connect', { ...w.connection, stallSales: 'stall-export' });
+  assert.deepEqual(stallPeriods, [{ from: new Date(Date.parse(day()) + 86400000).toISOString().slice(0, 10), until: null }]);
+}
 
 async function enteredByPier(t) {
   const w = await company(t, 'pier'), { listed, plain, paid, sync, stock, invoice, ledger, show, net, pier, b } = w, etsy = await w.shop('Kiln');
