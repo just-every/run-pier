@@ -6,7 +6,7 @@ A sale your shop made in another place enters your books once, at the amount the
 
 Do this first:
 
-- **Look at Books → Review queue.** Shop sales that took a price from your price list and are not in Pantry yet now wait there. Enter each in Pantry yourself and choose **Skip**, or have Stall tell the amount once it can.
+- **Look at Books → Review queue.** Shop sales that took a price from your price list and are not in Pantry yet now wait there. The queue names the invoice number that Stall's export gives the sale: look for it in Pantry first. If it is there, choose **Skip** and enter nothing. If not, enter the sale in Pantry yourself once and choose **Skip**, or have Stall tell the amount once it can.
 - **Check what is already in Pantry.** Earlier versions could enter your list price for a sale made in another place, or for an order paid in another currency than USD. Those entries stay as they are. Add up all invoices of the order, compare them with what the buyer paid, postage included, and correct the difference once. If Stall's export was recorded in Pantry too, the same sale can stand there twice, once at your list price and once at the amount paid. Keep the export's entry and void Pier's. The guide for selling with Stall (`docs/stall.md`) says how.
 
 What is new:

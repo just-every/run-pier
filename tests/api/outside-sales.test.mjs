@@ -98,7 +98,7 @@ async function enteredByPier(t) {
     assert.equal((await etsy.ask(...etsy.tell(label, orders[label], paid(item, '22.00', { currency: 'AUD' })))).replayed, true);
   }
   await sync();
-  for (const [label] of olds) { const [job] = await invoice(orders[label]); assert.deepEqual([job.status, job.document], ['review', null]); assert.match(job.reason, /AUD 22\.00 was paid/); await show(`${label} after AUD 22.00 was told`, orders[label]); }
+  for (const [label] of olds) { const [job] = await invoice(orders[label]); assert.deepEqual([job.status, job.document], ['review', null]); assert.match(job.reason, /AUD 22\.00 was paid/); assert.ok(job.fix.includes(sale(label).saleId.slice(0, 18)), 'names the export’s invoice, so nobody enters the sale beside it'); await show(`${label} after AUD 22.00 was told`, orders[label]); }
   assert.equal((await ledger()).sales, 0);
   await pier.command('order.price', { orderId: orders['Etsy 1001'].id, version: (await etsy.own(orders['Etsy 1001'])).version, lines: [{ orderLineId: orders['Etsy 1001'].lines[0].id, price: '24.50' }] }, { error: 'SALE_AMOUNT_TOLD' });
 

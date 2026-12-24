@@ -5,26 +5,33 @@ import { fromPriceList } from '../outside-sales';
 import type { BookDocument } from './adapters/types';
 import { dollars } from './dollars';
 import { bookReference, Held, type JobPlanner } from './jobs';
-import { enteredFromStall, fromStall } from './stall-sales';
+import { enteredFromStall, fromStall, stallSaleInBooks } from './stall-sales';
 import { parcelInvoiceSent, writtenInPier } from './written-in-pier';
 
-const TELL = 'Say in Stall what was paid; Pier prepares the entry again on the next sync.', BY_HAND = 'enter the sale in Pantry yourself, then choose Skip.';
+const TELL = 'Say in Stall what was paid; Pier prepares the entry again on the next sync.';
+
+/** What a person does about a sale that waits. Pier has nothing to send for it, so it has not looked in Pantry: Stall's export may have entered the sale there already. */
+function byHand(c: Context, order: Row) {
+  const number = stallSaleInBooks(c.s, order).enteredAs?.number, parcels = c.s.shipments.filter(s => s.orderId === order.id).length;
+  return `look in Pantry first${number ? ` for invoice ${number}` : ''}. If Stall’s export has already entered this sale, choose Skip. If not, look up in Stall what was paid, enter it in Pantry yourself and choose Skip.${parcels > 1 ? ' One entry is for the whole sale, not for each parcel.' : ''}`;
+}
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** A shop leaves the price out of an order from its own checkout when the buyer paid in another currency than USD. Earlier versions of Pier put the list price there. */
 const priceNotNamed = (c: Context, order: Row) => !order.outsideSale && fromStall(c.s, order) && order.lines.some((line: Row) => line.price === null || line.priceSnapshot?.source === 'priceList');
 
 /** Why Pier does not enter this shop sale by itself: nobody said what was paid, or it was paid in another currency. */
 export function heldSale(c: Context, order: Row) {
-  if (fromPriceList(order)) throw new Held(`${order.reference} was sold outside the shop and took its price from your price list. Nobody has said what was paid.`, `${TELL} If Stall cannot tell Pier, ${BY_HAND}`);
+  if (fromPriceList(order)) throw new Held(`${order.reference} was sold outside the shop and took its price from your price list. Nobody has said what was paid.`, `${TELL} If Stall cannot tell Pier, ${byHand(c, order)}`);
   if (priceNotNamed(c, order)) {
     const currency = c.s.channelOrders.find(o => o.orderId === order.id)?.source.currency ?? 'another currency than USD';
-    throw new Held(`The buyer of ${order.reference} paid the shop in ${currency}. Pier enters only USD sales. It does not convert this one or use your price list for it.`, `Look up in Stall what was paid and ${BY_HAND}`);
+    throw new Held(`The buyer of ${order.reference} paid the shop in ${currency}. Pier enters only USD sales. It does not convert this one or use your price list for it.`, sentence(byHand(c, order)));
   }
   const sale = order.outsideSale;
   if (!sale) return;
   // A person who priced the order answered for it.
   if (!sale.amounts && order.total === null) throw new Held(`Nobody has said what was paid for ${order.reference}, which was sold outside the shop. Pier does not use the price list for it.`, `${TELL} Or open the sales order and choose Price this order.`);
-  if (sale.amounts && sale.amounts.currency !== 'USD') throw new Held(`${sale.amounts.currency} ${amountText(sale.amounts.total)} was paid for ${order.reference}. Pier enters only USD sales and does not convert this one.`, `Please ${BY_HAND}`);
+  if (sale.amounts && sale.amounts.currency !== 'USD') throw new Held(`${sale.amounts.currency} ${amountText(sale.amounts.total)} was paid for ${order.reference}. Pier enters only USD sales and does not convert this one.`, sentence(byHand(c, order)));
 }
 
 /** A parcel's part of what was paid for the whole sale. The parts of all parcels come to exactly that, with the postage in the first. */
@@ -87,7 +94,7 @@ function refundCredit(c: Context, connection: Row, order: Row, parcel: Row, refu
 
 /** Goods came back whose price in Pier is not what the buyer paid, so it is not what the buyer got back either. */
 export function heldReturn(c: Context, order: Row) {
-  if (priceNotNamed(c, order)) throw new Held(`Goods of ${order.reference} came back. Its price in Pier is not what the buyer paid, so Pier credits nothing.`, 'If the buyer got money back, credit it in Pantry. Then choose Skip.');
+  if (priceNotNamed(c, order)) throw new Held(`Goods of ${order.reference} came back. Its price in Pier is not what the buyer paid, so Pier credits nothing.`, 'If the buyer got money back and Pantry has no credit for it yet, credit it there. Then choose Skip.');
 }
 
 /** Goods of an outside sale came back. Their cost returns to stock; the money waits for the shop's word. */
@@ -98,6 +105,6 @@ export function planOutsideReturn(c: Context, order: Row, returned: Row, referen
   const place = waiting.findIndex(r => r.id === returned.id), { amounts, refunds } = order.outsideSale;
   if (place < 0 || place < refunds.length || amounts && !amount(amounts.total)) return;
   add(`uncredited:${returned.id}`, 'credit', returned, 'return', reference, () => {
-    throw new Held(`Goods of ${order.reference}, sold outside the shop, came back. Nobody has said that money was paid back, so the sale stays whole.`, 'If the buyer got money back, record the refund in Stall, or credit it in Pantry and choose Skip. If not, choose Skip.', 'notice');
+    throw new Held(`Goods of ${order.reference}, sold outside the shop, came back. Nobody has said that money was paid back, so the sale stays whole.`, 'If the buyer got money back, record the refund in Stall. Or credit it in Pantry, if it has no credit for it yet, and choose Skip. If nothing was paid back, choose Skip.', 'notice');
   });
 }
