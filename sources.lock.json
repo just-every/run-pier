@@ -6289,7 +6289,7 @@
       "executable": false
     },
     "tests/api/shipment-invoices.test.mjs": {
-      "sha256": "e0deb36ed593e8b313a818717372afc642c286a690479089f2b77f2e25aeeee8",
+      "sha256": "02fd26f5106725f7882c4ca5b034357c2a408df298a8e7ee055e09cc95ecb0d5",
       "executable": false
     },
     "tests/api/shipping-edge.mjs": {
