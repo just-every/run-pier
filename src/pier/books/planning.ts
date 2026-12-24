@@ -10,7 +10,7 @@ import { repairLandedCents } from '../landed-cost';
 import { dollars } from './dollars';
 import { planMissingInvoices } from './missing-invoices';
 import { planNativeInvoices } from './native-invoices';
-import { nothingPaid, planOutsideRefunds } from './outside-sales';
+import { nothingPaid, planShopRefunds } from './outside-sales';
 import { shipmentInvoice } from './shipment-invoices';
 import { parcelInvoiceSent, writtenInPier } from './written-in-pier';
 
@@ -92,9 +92,9 @@ export function planBooks(c: Context) {
   }
   planNativeInvoices(c, connection, planner);
   planReturnBooks(c, connection, planner);
-  planOutsideRefunds(c, connection, planner);
+  planShopRefunds(c, connection, planner);
   planMissingInvoices(c, connection, planner);
-  planner.sweep(['invoice:', 'credit:', 'native-', 'unbilled:', 'uncredited:']);
+  planner.sweep(['invoice:', 'credit:', 'native-', 'unbilled:', 'uncredited:', 'failed:']);
   planSupplierReturns(c, connection, add, dollars);
   const frontier = c.s.movements.at(-1)?.sequence;
   const costRevision = c.s.receipts.reduce((n, r) => n + (r.lateBills?.length ?? 0), 0);

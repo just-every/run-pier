@@ -7,6 +7,7 @@ import { createPantryAdapter } from './adapters/pantry';
 import { withdrawnOutcome } from './adapters/pantry-received';
 import { bookDocument } from './jobs';
 import { stallSaleInBooks } from './stall-sales';
+import { readBookCurrency } from './book-currency';
 import { pantryClient, PantryRefusal, PANTRY_CREDENTIAL } from './adapters/pantry-client';
 
 const BROKEN='Pantry no longer accepts Pier\'s credential: it was revoked or replaced in Pantry. Nothing more is sent until you reconnect. In Pantry open People & settings → Integration credentials, create a new credential for Pier, then choose Reconnect Pantry here and paste it.';
@@ -41,18 +42,19 @@ export async function syncBooks(env:Bindings){
     const actor={id:connection.approvedBy,role:'owner',name:op.display_name,operatorVersion:op.version,sessionId:'books-policy'};
     const policy={collection:'bookConnections' as const,id:connection.id,version:connection.version};
     const record=(type:string,payload:object)=>execute(env,actor,`book-${crypto.randomUUID()}`,type,payload,undefined,policy);
-    await record('book.plan',{});
     let secret:Record<string,string>;
     try {
       secret=await credentials(env,'books:pantry');
       if(!PANTRY_CREDENTIAL.test(secret.integrationToken??''))throw new Error('Reconnect Pantry');
     } catch {
+      await record('book.plan',{});
       await record('book.reconcile',{actual:null,expected:null,movementSequence:movementFrontier(initial),problem:'Reconnect Pantry with a Pantry integration credential. Restored backups never carry connection credentials.'});
       await record('book.checked',{problem:MISSING});
       return {processed};
     }
     const audit=(state:State,job:Row|undefined,operation:string,direction:ProviderAudit['direction'],requestId?:string):ProviderAudit=>{
-      const sources:ProviderAudit['sources']=[{collection:'bookConnections',row:connection}];
+      // The plan of this run may have changed the row, never its version. Every other change ends this run.
+      const sources:ProviderAudit['sources']=[{collection:'bookConnections',row:state.bookConnections.find(row=>row.id===connection.id)??connection}];
       if(job){
         sources.push({collection:'bookJobs',row:job});
         for(const collection of ['items','orders','receipts','returns','supplierBills','invoices','invoiceCredits','invoicePayments'] as const){
@@ -88,6 +90,9 @@ export async function syncBooks(env:Bindings){
         outcome:response.ok?'accepted':response.status>=400&&response.status<500?'refused':'uncertain',
       }));
     };
+    // Without an answer the last known currency plans, and nothing is sent before Pantry says it.
+    const bookCurrency=await readBookCurrency(pantryClient({baseUrl:connection.baseUrl,credentials:secret,fetch:transport(initial)})).catch(()=>undefined);
+    await record('book.plan',bookCurrency===undefined?{}:{bookCurrency});
     // Stored rows with the same creation time have no insertion order. Credits
     // depend on their invoice or payable, which must be admitted first.
     // A payment comes last, once its invoice shows what the credits left open.
@@ -98,7 +103,7 @@ export async function syncBooks(env:Bindings){
     // are read again afterwards, the longest unread first: a reversal invalidates closure.
     const inReview=(job:Row)=>job.status==='review'&&job.attempted&&job.remoteId;
     const waiting=jobs.filter(j=>!settled(j)&&!inReview(j)).sort((a,b)=>rank(a)-rank(b)||checked(a,b));
-    const known=jobs.filter(j=>inReview(j)||settled(j)&&['invoice','bill','journal'].includes(j.kind)).sort(checked);
+    const known=jobs.filter(j=>inReview(j)||settled(j)&&(['invoice','bill','journal'].includes(j.kind)||j.kind==='credit'&&!j.document?.vendorCreditForReference)).sort(checked);
     let full=false;
     // Share a complete, current journal readback across jobs. One request per
     // posted journal on every command would exhaust Pantry's integration budget.

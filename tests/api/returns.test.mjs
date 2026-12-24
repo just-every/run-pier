@@ -25,9 +25,10 @@ test('one-scan returns restock, quarantine and write off actual dispatches with 
     await receive(pier, b, po, '12');
     const bill = await pier.command('supplierBill.save', { poId: po.id, reference: 'METALS-RETURN-STOCK', date: new Date().toISOString().slice(0, 10), quantityTolerancePercent: '0', priceTolerancePercent: '0', lines: [{ poLineId: po.lines[0].id, quantity: '12', unitPrice: '0.25' }] });
     await pier.command('supplierBill.approve', { id: bill.id, version: bill.version, receiptEvidence: bill.match.receiptEvidence });
-    const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'reports:read', 'post'] });
+    const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
     const accounts = { baseUrl: pantry.origin, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, writeOffAccountId: damage.id, taxCode: 'exempt' };
     const connected = await pier.command('book.connect', { ...accounts, integrationToken: credential.token });
+    await pantry.keepBoth(); await pier.command('book.sync', {});
     const defaultReason = { code: 'damaged', accountId: damage.id, approvalLimit: '0', approvedBy: connected.approvedBy, approvedAt: connected.writeOffReasons[0].approvedAt };
     assert.deepEqual(connected.writeOffReasons, [defaultReason]);
     assert.deepEqual((await pier.state()).bookConnections[0].writeOffReasons, [defaultReason]);

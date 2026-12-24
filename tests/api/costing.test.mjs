@@ -263,7 +263,7 @@ test('recurring orders apply price, stock and credit policy once per due day and
 });
 
 test('direct dropship demand retains supplier PO, confirmation, tracking, cost and bounded customer credit without warehouse stock',async t=>{
-  const pantry=await pantryInstallation({revision:'e987ba0a2270a81c62d399c44c6e05d3b504bb07'});t.after(()=>pantry.close());
+  const pantry=await pantryInstallation();t.after(()=>pantry.close());
   await pantry.command('chart.start',{});
   const inventory=await pantry.command('account.save',{code:'1300',name:'Inventory',type:'asset',subtype:'other'}),cogs=await pantry.command('account.save',{code:'5000',name:'Cost of goods',type:'expense',subtype:'other'}),revenue=(await pantry.view('state')).accounts.find(a=>a.code==='4000');
   let loseCredit=false;
@@ -280,7 +280,7 @@ test('direct dropship demand retains supplier PO, confirmation, tracking, cost a
   const payload={dropshipId:drop.id,version:drop.version,supplierReference:'synthetic-pier-2',carrier:'Supplier carrier',tracking:'synthetic-pier-3',shipDate:new Date().toISOString().slice(0,10),lines:[{orderLineId:drop.lines[0].orderLineId,quantity:'3'}]},commandId=randomUUID();await h.command('dropship.ship',{...payload,shipDate:new Date(Date.now()+86400000).toISOString().slice(0,10)},{error:'DATE'});await h.command('dropship.ship',{...payload,supplierReference:b.item.sku},{error:'DUPLICATE'});drop=await h.command('dropship.ship',payload,{commandId});assert.deepEqual(await h.command('dropship.ship',payload,{commandId}),drop);assert.equal(drop.shipments[0].lines[0].costTotal,'12.000000000000');
   const credit={dropshipId:drop.id,version:drop.version,shipmentId:drop.shipments[0].id,orderLineId:drop.lines[0].orderLineId,quantity:'2',reference:'synthetic-pier-4',reason:'Customer credit for supplier damage'};drop=await h.command('dropship.credit',credit);assert.equal(drop.credits[0].amount,'20.000000000000');assert.equal(drop.credits[0].posting,'not-posted');
   await h.command('dropship.credit',{...credit,version:drop.version,quantity:'2',reference:'synthetic-pier-5'},{error:'CREDIT_LIMIT'});assert.deepEqual(await stable(),before);
-  const credential=await pantry.command('integration.create',{name:'Pier',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','post']});
+  const credential=await pantry.command('integration.create',{name:'Pier',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read', 'payments:write', 'reports:read','post']});
   await h.command('book.connect',{baseUrl:pantry.origin,integrationToken:credential.token,inventoryAccountId:inventory.id,cogsAccountId:cogs.id,revenueAccountId:revenue.id,taxCode:'exempt'});
   assert.equal((await pantry.view('sales')).invoices.length,0,'retaining a credit alone does not authorize posting');
   const posting={dropshipId:drop.id,version:drop.version,creditId:drop.credits[0].id},postingId=randomUUID();loseCredit=true;

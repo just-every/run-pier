@@ -11,9 +11,9 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   const chart = await pantry.view('state');
   const bank = await pantry.command('bank-account.save', { name: 'Stripe clearing', institution: 'Stripe', accountId: chart.accounts.find(a => a.code === '1000').id, numberLast4: '4242', openingDate: '2026-01-01', openingBalance: '0.00' });
   const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
-  let losePaymentReply = true, duringContact;
+  const feed = []; let losePaymentReply = true, duringContact;
   const pier = await installation({ async outboundService(request) {
-    if (new URL(request.url).hostname === 'shop.example.test') return Response.json({ products: [], orders: [] });
+    if (new URL(request.url).hostname === 'shop.example.test') return Response.json({ products: [], orders: feed });
     const response = await fetch(request.url, { method: request.method, headers: Object.fromEntries([...request.headers].filter(([key]) => !['transfer-encoding', 'content-length', 'host', 'connection'].includes(key))), ...(request.method === 'GET' ? {} : { body: await request.arrayBuffer() }) });
     if (duringContact && request.method === 'POST' && request.url.endsWith('/contacts')) { const change = duringContact; duringContact = null; await change(); }
     if (losePaymentReply && request.method === 'POST' && request.url.endsWith('/payments')) { losePaymentReply = false; await response.text(); throw new Error('Network response lost after Pantry recorded payment'); }
@@ -26,6 +26,12 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
     const response = await fetch(pier.origin + '/api/pier/commands', { method: 'POST', headers: { origin: pier.origin, cookie: `pier_channel=${key.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ commandId, type, payload }) });
     const value = await response.json(); assert.equal(value.ok, true, JSON.stringify(value)); return value.result;
   }
+  /** The shop's own order, as Stall lists it: what the buyer paid for goods and postage, and what was paid back. */
+  async function listed(order, id, { quantity, unitCents = 1400, ...rest }) {
+    const told = { id, currency: 'usd', customerEmail: 'buyer@example.test', shippingCents: 0, reservation: { id: order.id }, lines: [{ sku: b.item.sku, quantity, unitCents }], payment: { intentId: null, paidAt: order.createdAt }, ...rest };
+    told.totalCents ??= quantity * unitCents + told.shippingCents + (told.tax?.taxCents ?? 0) - (told.promotion?.lineDiscounts[0].discountCents ?? 0);
+    feed.push(told); await pier.command('channel.sync', {}); return told;
+  }
   await shopReleases({ pier, b, key });
   await shopHolds({ pier, b, key });
   const order = await shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity: '2', price: '14.00' }] });
@@ -37,6 +43,7 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   const accounts = await pier.command('book.accounts', connection); assert.ok(accounts.bankAccounts.some(a => a.id === bank.id));
   await pier.command('book.connect', connection);
   await pier.command('customer.profile', { customerId: b.customer.id, version: b.customer.version, contacts: [], addresses: [], paymentTerms: { kind: 'net15' }, reason: 'Agreed terms' });
+  await listed(order, 'shop-123', { quantity: 2, payment: { intentId: evidence.reference, paidAt: evidence.paidAt } });
   const first = await pier.command('dispatch.create',{ orderId: order.id, shipmentReference: 'SHOP-FIRST', lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
   await pier.command('book.sync', {}); await pier.command('book.sync', {});
   let sales = await pantry.view('sales'); assert.equal(sales.invoices.length, 1); assert.equal(sales.invoices[0].open_cents, 0);
@@ -55,7 +62,8 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   assert.equal((await pantry.view('sales')).payments.length, 2, 'a reversal never creates another payment');
   await tradeInvoices({ pantry, pier, b, connection });
   await changedWhileSending({ pantry, pier, b, during: change => { duringContact = change; } });
-  await shopSalesOnce({ pantry, pier, shop, b, connection });
+  await paidWithPostage({ pantry, pier, shop, b, listed, connection });
+  await shopSalesOnce({ pantry, pier, shop, b, connection, listed });
   await writtenInPierOnce({ pantry, pier, b, connection: { ...connection, receivedBankAccountId: bank.id }, loseReply: () => { losePaymentReply = true; } });
   // Restoring public business state without its secret must be visible before syncing.
   await pier.db.prepare("DELETE FROM pier_channel_secrets WHERE channel_id='books:pantry'").run();
@@ -161,8 +169,39 @@ async function tradeInvoices({ pantry, pier, b, connection }) {
   assert.ok(!JSON.stringify((await pier.state()).bookJobs).includes('example.test'), 'no accounting job keeps the address');
 }
 
+/** A checkout sale stands in Pantry at all the buyer paid, once, less what the shop paid back; goods that return are no refund. */
+async function paidWithPostage({ pantry, pier, shop, b, listed, connection }) {
+  await receive(pier, b, await buy(pier, b, '5'), '5');
+  const sync = async () => { for (const _ of [1, 2]) { await pier.command('channel.sync', {}); await pier.command('book.sync', {}); } };
+  const job = async key => (await pier.state()).bookJobs.find(j => j.key.startsWith(key));
+  const net = async () => -Number((await pantry.view('reports/trial-balance')).rows.find(r => r.id === connection.revenueAccountId).net), before = await net();
+  const reserve = quantity => shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity, price: quantity === '3' ? '9.666667' : '14.00' }] });
+  const send = (order, quantity, name) => pier.command('dispatch.create', { orderId: order.id, shipmentReference: name, lines: [{ orderLineId: order.lines[0].id, quantity }] });
+  const order = await reserve('3'), first = await send(order, '1', 'POSTAGE-1'); await sync();
+  assert.deepEqual([(await job(`invoice:${first.id}`)).status, (await job(`invoice:${first.id}`)).document], ['review', null]); assert.match((await job(`invoice:${first.id}`)).reason, /has not read/);
+  // Three for 30.00 less 1.00, and 6.25 postage.
+  const told = await listed(order, 'order-with-postage', { quantity: 3, unitCents: 1000, shippingCents: 625, promotion: { lineDiscounts: [{ sku: b.item.sku, discountCents: 100 }] }, refunds: [] });
+  await sync(); const second = await send(order, '2', 'POSTAGE-2'); await sync();
+  assert.deepEqual([(await job(`invoice:${first.id}`)).total, (await job(`invoice:${second.id}`)).total, await net() - before], ['15.92', '19.33', 3525]);
+  const back = await pier.command('return.scan', { code: order.reference, shipmentId: second.id, shipmentLineId: second.lines[0].id, quantity: '1', locationId: b.source.id, reason: 'Too small', condition: 'sellable', disposition: 'restock' }); await sync();
+  assert.equal(await net() - before, 3525); assert.match((await job(`uncredited:${back.id}`)).fix, /refund it in Stall/);
+  // The money goes back in Stall, first on its way and then done. It counts once, however often Stall lists it.
+  told.refunds.push({ id: 'refund-1', kind: 'goods', amountCents: 1600, status: 'pending', startedAt: order.createdAt }); await sync();
+  assert.equal(await net() - before, 3525); assert.equal((await job('credit:refund-1')).wait, 'notice');
+  told.refunds[0].status = 'succeeded'; await sync(); await sync();
+  assert.equal(await net() - before, 3525 - 1600); assert.equal(await job('uncredited:'), undefined);
+  // Pantry keeps an invoice that a credit names, used or not. Both stay as they are, under their references.
+  const credits = (await pier.state()).bookJobs.filter(j => j.key.startsWith('credit:refund-1:')), named = (await pantry.view('sales')).invoices.find(i => i.number === credits[0].document.creditForReference);
+  assert.deepEqual(credits.map(j => [j.total, j.status]).sort(), [['0.08', 'posted'], ['15.92', 'posted']]);
+  const refused = await fetch(`${pantry.origin}/api/pantry/command/invoice.void`, { method: 'POST', headers: { origin: pantry.origin, cookie: pantry.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ id: named.id, revision: named.revision, reason: 'Entered twice', date: named.issue_date }) });
+  assert.match(JSON.stringify(await refused.json()), /credit/i); assert.ok(refused.status >= 400); assert.equal(await net() - before, 3525 - 1600);
+  // With tax in it, a person decides.
+  const taxed = await reserve('1'), sent = await send(taxed, '1', 'TAXED'); await listed(taxed, 'order-with-tax', { quantity: 1, tax: { taxCents: 120 } }); await sync();
+  assert.match((await job(`invoice:${sent.id}`)).reason, /USD 1\.20 sales tax/); assert.equal(await net() - before, 3525 - 1600);
+}
+
 /** The company also records the shop's own export in Pantry: each sale still stands there once. */
-async function shopSalesOnce({ pantry, pier, shop, b, connection }) {
+async function shopSalesOnce({ pantry, pier, shop, b, connection, listed }) {
   const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   const sync = async () => { await pier.command('book.sync', {}); await pier.command('book.sync', {}); };
   const job = async key => (await pier.state()).bookJobs.find(j => j.key === key);
@@ -170,6 +209,7 @@ async function shopSalesOnce({ pantry, pier, shop, b, connection }) {
   async function sold(reference, paidOn) {
     const order = await shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity: '2', price: '14.00' }] });
     await shop('order.channelPayment', { orderId: order.id, payment: { provider: 'stripe', reference: `pi_${reference.replaceAll('-', '')}`, amount: '28.00', currency: 'USD', paidAt: `${paidOn}T12:00:00.000Z`, orderReference: reference } });
+    await listed(order, reference, { quantity: 2, payment: { intentId: `pi_${reference.replaceAll('-', '')}`, paidAt: `${paidOn}T12:00:00.000Z` } });
     return { order, parcel: (quantity, name) => pier.command('dispatch.create', { orderId: order.id, shipmentReference: `${reference}-${name}`, lines: [{ orderLineId: order.lines[0].id, quantity }] }) };
   }
   const back = async shipment => {

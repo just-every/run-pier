@@ -7,7 +7,7 @@ import { ownerEntry } from './session'
 
 test('BUY-003: staff quarantine, authorize, dispatch and reconcile supplier evidence with connector recovery', async ({ page, context }) => {
   let mismatchCredit=false, creditCreates=0, mismatchedReads=0
-  const pantry=await pantryInstallation({revision:'e987ba0a2270a81c62d399c44c6e05d3b504bb07',async networkEdge(request:Request,response:Response){
+  const pantry=await pantryInstallation({async networkEdge(request:Request,response:Response){
     if(request.method==='POST'&&new URL(request.url).pathname.endsWith('/vendor-credits'))creditCreates++
     if(mismatchCredit&&response.ok&&new URL(request.url).pathname.endsWith('/vendor-credits')){
       const body=await response.json(),credits=request.method==='GET'?body.vendorCredits:[body]
@@ -43,11 +43,11 @@ test('BUY-003: staff quarantine, authorize, dispatch and reconcile supplier evid
     await command('po.approve', { poId: po.id, version: po.version })
     po = await command('po.commit', { poId: po.id, version: po.version })
     await command('receipt.create', { poId: po.id, supplierReference: `DEL-${width}`, landedCost:{freight:'0.80',duty:'0.08',insurance:'0.08',other:'0.08',allocation:'quantity'}, lines: [{ poLineId: po.lines[0].id, locationId: bin.id, quantity: '8', cost: '0.25' }] })
-    const credential=await pantry.command('integration.create',{name:`Pier returns ${width}`,scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','vendor-credits:read','vendor-credits:write','post']})
+    const credential=await pantry.command('integration.create',{name:`Pier returns ${width}`,scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','payments:write','reports:read','vendor-credits:read','vendor-credits:write','post']})
     await command('book.connect',{baseUrl:pantry.origin,integrationToken:credential.token,inventoryAccountId:inventory.id,cogsAccountId:cogs.id,revenueAccountId:revenue.id,landedCostAccountId:freight.id,taxCode:'exempt'})
     const bill=await command('supplierBill.save',{poId:po.id,reference:`synthetic-pier-${width}`,date:new Date().toISOString().slice(0,10),quantityTolerancePercent:'0',priceTolerancePercent:'0',lines:[{poLineId:po.lines[0].id,quantity:'8',unitPrice:'0.25'}]})
     await command('supplierBill.approve',{id:bill.id,version:bill.version,receiptEvidence:bill.match.receiptEvidence})
-    for(const doc of (await pantry.view('documents')).documents.filter((d:any)=>d.duplicate_of&&!d.duplicate_decision))await pantry.command('document.duplicate-decide',{id:doc.id,decision:'keep',reason:'Owner reviewed original invoice and separate receipt-state evidence'})
+    await pantry.keepBoth()
     await command('book.sync',{})
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(`${origin}/app#purchasing`); await page.reload()

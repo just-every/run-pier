@@ -14,6 +14,8 @@ export type OutsideSale = { id: string; explicit: boolean; lines: Row[]; amounts
 
 export const SALE_COMMAND = 'stall-elsewhere-';
 const COMMAND = /^stall-elsewhere-([a-f0-9]{32})[a-f0-9]{32}(?:@.*)?$/, SALE = /^E-([a-f0-9]{32})$/;
+/** The shop reserves the goods of an exchange with a command of this kind. */
+export const isExchangeCommand = (commandId: string) => commandId.startsWith('stall-exchange-');
 export const saleOf = (commandId: string) => { const known = COMMAND.exec(commandId)?.[1]; return known && `E-${known}`; };
 /** The start of every command id that belongs to this sale. */
 export const saleCommands = (saleId: unknown) => { const part = SALE.exec(String(saleId))?.[1]; return part && SALE_COMMAND + part; };
@@ -187,7 +189,7 @@ function recordRefund(c: Context, order: Row, refund: any): Row {
 export function shopSales(s: State, channel: Row) {
   const books = s.bookConnections.find(r => r.enabled), parcels = new Map(s.shipments.filter(sh => { const order = s.orders.find(o => o.id === sh.orderId); return order && enteredBy(order, channel); }).map(sh => [sh.id, sh]));
   return {
-    sales: { contract: 1, mayTellAmounts: mayTellAmounts(channel), enteredBy: books ? books.stallSales ?? 'pier' : null, exportDays: books?.stallPeriods ?? [] },
+    sales: { contract: 1, mayTellAmounts: mayTellAmounts(channel), enteredBy: books ? books.stallSales ?? 'pier' : null, bookCurrency: books?.bookCurrency ?? null, exportDays: books?.stallPeriods ?? [] },
     returns: s.returns.filter(r => parcels.has(r.shipmentId)).map(r => ({ id: r.id, orderId: parcels.get(r.shipmentId)!.orderId, shipmentId: r.shipmentId, itemId: r.itemId, quantity: r.quantity, status: r.status, createdAt: r.createdAt })),
   };
 }

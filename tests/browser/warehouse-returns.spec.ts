@@ -31,7 +31,7 @@ test('warehouse partial receiving, transfers, counts and authorized or quarantin
     const cogs = await pantry.command('account.save', { code: '5000', name: 'Cost of Goods Sold', type: 'expense', subtype: 'other' })
     const damage = await pantry.command('account.save', { code: '5100', name: 'Damaged stock', type: 'expense', subtype: 'other' })
     const revenue = (await pantry.view('state')).accounts.find((a: any) => a.code === '4000')
-    const grant = await pantry.command('integration.create', { name: 'Warehouse return journey', scopes: ['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','post'] })
+    const grant = await pantry.command('integration.create', { name: 'Warehouse return journey', scopes: ['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','payments:write','reports:read','post'] })
     // The runtime-issued integration grant remains in memory and is never logged.
     const connected = await context.request.post(`${origin}/api/pier/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type: 'book.connect', payload: { baseUrl: pantry.origin, integrationToken: grant.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, writeOffAccountId: damage.id, taxCode: 'exempt' } } })
     expect(connected.ok()).toBe(true)

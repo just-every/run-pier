@@ -64,7 +64,7 @@ test('landed receipts and late weight-allocated bills reconcile Pantry after par
     assert.deepEqual(receipt.lines.map(l => l.cost), ['3.17', '1.09']);
     const order = await pier.command('order.create', { customerId: b.customer.id, lines: [{ itemId: b.item.id, quantity: '3', price: '9' }, { itemId: bowl.id, quantity: '5', price: '4' }] });
     const shipment = await pier.command('dispatch.create', { orderId: order.id, shipmentReference: 'LANDED-1', lines: order.lines.map(l => ({ orderLineId: l.id, quantity: l.quantity })) });
-    const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'reports:read', 'post'] });
+    const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
     await pier.command('book.connect', { baseUrl: pantry.origin, integrationToken: credential.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, writeOffAccountId: damage.id, writeOffReasonCode: 'crushed', writeOffApprovalLimit: '0', taxCode: 'exempt' });
     const unbuilt = (await pier.state()).bookJobs.find(j => j.key === `landed:${receipt.id}`);
     assert.equal(unbuilt.status, 'review');
@@ -86,7 +86,7 @@ test('landed receipts and late weight-allocated bills reconcile Pantry after par
     assert.match(waiting.reason, /Purchase tax account/);
     assert.equal((await pantry.view('sales')).bills.length, 0);
     await pier.command('book.connect', { baseUrl: pantry.origin, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, landedCostAccountId: freightIn.id, writeOffAccountId: damage.id, writeOffReasonCode: 'crushed', writeOffApprovalLimit: '0', purchaseTaxAccountId: purchaseTax.id, taxCode: 'exempt' });
-    await pier.command('book.sync', {});
+    await pier.command('book.sync', {}); await pantry.keepBoth(); await pier.command('book.sync', {});
     state = await pier.state();
     assert.equal(state.bookJobs.find(j => j.sourceKind === 'supplierBill').status, 'posted');
     const payable = (await pantry.view('sales')).bills.find(x => x.reference === state.bookJobs.find(j => j.sourceKind === 'supplierBill').reference);
@@ -214,7 +214,7 @@ test('FIFO and moving-average late bill deltas reconcile exact Pantry inventory,
       const opening = await pantry.command('journal.save-draft', { date: new Date().toISOString().slice(0, 10), memo: 'synthetic-pier-219 reviewed opening cutover', lines: [{ accountId: inventory.id, debit: '2.00', memo: 'USD opening stock' }, { accountId: equity.id, credit: '2.00', memo: 'Opening equity' }] });
       await pantry.command('journal.post', { id: opening.id, revision: opening.revision });
       await pier.command('costing.method', { method, confirm: true, reason: 'Reviewed stock costing' });
-      const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'reports:read', 'post'] });
+      const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
       await pier.command('book.connect', { baseUrl: pantry.origin, integrationToken: credential.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, landedCostAccountId: freight.id, taxCode: 'exempt' });
       const receipts = [];
       for (const [quantity, price, reference] of [['6', '2', 'synthetic-pier-210'], ['4', '4', 'synthetic-pier-211']]) {

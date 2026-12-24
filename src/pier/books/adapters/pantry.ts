@@ -2,6 +2,7 @@ import { sha256 } from '../../import-kit';
 import { pantryClient, PantryRefusal } from './pantry-client';
 import { shopPaymentCurrent, postShopPayment } from './pantry-payment';
 import { postReceived, readReceived } from './pantry-received';
+import { requireBookCurrency } from '../book-currency';
 import type { BookDocument, BookResult, BooksAdapter, BooksAdapterConfig } from './types';
 const cents=(value:string)=>BigInt(value.replace('.',''));
 const dollars=(value:bigint)=>{
@@ -44,6 +45,7 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
       return;
     }
     if(doc.kind==='item')return;
+    if(doc.kind==='invoice'&&r.kind==='invoice'&&r.status==='void')throw new PantryRefusal(`Invoice ${doc.reference} was voided in Pantry. Pier does not enter this sale again.`,409,'If the sale is there under another number, or should not count, choose Skip. If it was voided by mistake, enter it in Pantry yourself, once, and choose Skip.');
     if((doc.kind==='journal'?r.entry_date:['invoice','credit'].includes(doc.kind)?r.issue_date:r.bill_date)!==doc.date || r.reversed_by_id) mismatch();
     if(doc.kind==='journal') {
       if(r.lines.length!==doc.lines.length)return mismatch();
@@ -65,6 +67,9 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
     if(doc.kind==='credit') {
       const target=await invoice(doc.creditForReference!);
       if(!target||target.kind!=='invoice'||r.credit_for!==target.id)throw new PantryRefusal('The return credit is linked to a different invoice. Review its dispatch reference in Pantry.',409);
+      // Pantry before 0.3.36 let an invoice go whose credit was still unused: the sale is then taken off twice.
+      if(target.status==='void'&&r.status==='issued'&&BigInt(r.open_cents)>0n)throw new PantryRefusal(`Invoice ${doc.creditForReference} is void in Pantry, but its credit ${doc.reference} still lowers your sales by ${dollars(BigInt(r.open_cents))}.`,409,
+        `Compare the whole order with the shop first: any replacement sale, refunds, credits and tax. If this credit counts twice, issue one invoice in Pantry to the same customer for ${dollars(BigInt(r.open_cents))} with the same account and tax, name ${doc.creditForReference} and ${doc.reference} in it, and apply the credit to it. Move no money and enter the sale no second time. Then choose Sync now.`);
     }
     const balance=doc.kind==='invoice'||doc.kind==='bill'?{
       paid:dollars(await paidOn(doc.kind,r.id)),
@@ -91,12 +96,12 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
         // Void, or credited in full with no payment left on it: Pier's copy no longer counts.
         if(r.status==='void'||BigInt(r.open_cents)===0n&&await paidOn('invoice',r.id)===0n)throw takenFromExport();
         throw new PantryRefusal(`This shop sale stands in Pantry twice: as ${doc.reference} from Pier and as ${doc.enteredAs.number} from Stall’s sales export.`,409,
-          `Keep one. To drop Pier’s, reverse its payment in Pantry and void ${doc.reference} there; if a return was already credited on it, apply that credit and credit the rest instead. Then choose Sync now. If Stall’s export enters your sales, also choose that under Paid Stall sales in Books settings.`);
+          `Keep one. To drop Pier’s, first look in Pantry for credits that name ${doc.reference}, used or not. Without any, reverse its payment and void it. With one, do not void it: reverse its payment, apply that credit to it and credit only what is still open. Then choose Sync now. If Stall’s export enters your sales, also choose that under Paid Stall sales in Books settings.`);
       }
       return result(doc,r);
     },
     async post(doc){
-      if(doc.kind==='payment')return postReceived(client,doc);
+      if(doc.kind==='payment'){await requireBookCurrency(client,doc);return postReceived(client,doc);}
       if(doc.kind==='receipt')throw new PantryRefusal('Attach the goods receipt to its posted supplier bill. A receipt never records a payment.',400);
       if(doc.kind==='item'){const r=await client.upload(doc);return{id:r.id,status:'posted'};}
       let r=await raw(doc);
@@ -120,7 +125,8 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
           target=await invoice(doc.creditForReference!);
           if(!target||target.kind!=='invoice'||target.status!=='issued'){
             // Refused before anything was sent: the credit can be created later without doubt.
-            const waiting=new PantryRefusal('The original dispatch invoice is not posted in Pantry yet. Pier posts the credit once that invoice is posted.',409);
+            const waiting=target?.status==='void'?new PantryRefusal(`Invoice ${doc.creditForReference} was voided in Pantry, so Pier enters no credit on it.`,409,'Compare the whole order with the shop: what stands in Pantry for it, less what was paid back. Correct only the difference, once, and choose Skip.')
+              :new PantryRefusal('The original dispatch invoice is not posted in Pantry yet. Pier posts the credit once that invoice is posted.',409);
             waiting.safeCreationRefusal=!r;throw waiting;
           }
           if(r&&r.credit_for!==target.id)throw new PantryRefusal('The return credit is linked to a different invoice. Review it in Pantry.',409);
@@ -133,6 +139,7 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
             throw Object.assign(byHand,{safeCreationRefusal:true,withheld:true});
           }
         }
+        if(!r||doc.payment)await requireBookCurrency(client,doc);
         if(!r){const party=await client.contact(doc);r=await client.post('invoices',{kind:doc.kind,...(target?{creditFor:target.id}:{}),customerId:party.id,number:doc.reference,issueDate:doc.date,...(doc.dueDate?{dueDate:doc.dueDate}:{}),memo:doc.note??doc.key,post:true,lines:doc.lines.map(l=>({description:l.description,quantity:l.quantity,rate:l.unitPrice,accountId:l.account,taxCode:config.credentials.taxCode}))},doc,'invoice');}
         validate(doc,r);
         if(r.status!=='issued')throw new PantryRefusal('Issue the existing invoice in Pantry, then sync again. Pier will not create a replacement for its draft.',409);

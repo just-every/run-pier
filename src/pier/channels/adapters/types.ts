@@ -22,9 +22,24 @@ export interface ChannelCharges {
   total: string
 }
 
+/** Money the shop sent back. `waiting` has not reached the buyer; `failed` never did, or came back. */
+export interface ChannelRefund {
+  id: string
+  amount: string
+  at?: string
+  status: 'paid' | 'waiting' | 'failed'
+  /** Made at the card provider itself. The shop's order does not know yet what it was for. */
+  unrecorded?: true
+}
+
 export interface ChannelOrder {
   externalId: string
   charges?: ChannelCharges
+  refunds?: ChannelRefund[]
+  /** Why no money came in here for this order, though the shop calls it paid. */
+  notPaidHere?: string
+  /** The prices already contain sales tax. */
+  taxInside?: true
   payment?: { provider: 'stripe'; reference: string; amount: string; currency: string; paidAt: string; orderReference: string }
   reservationId?: string
   shipTo?: {address1?:string;state?:string;postalCode?:string;country?:string}

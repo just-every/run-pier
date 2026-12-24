@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { installation, basics, buy, receive } from './harness.mjs';
 
 test('BUY-003: quarantine, supplier authority, once-only dispatch, credit and replacement evidence preserve receipt and outstanding PO', async t => {
-  const pantry=await pantryInstallation({revision:'e987ba0a2270a81c62d399c44c6e05d3b504bb07'});t.after(()=>pantry.close());
+  const pantry=await pantryInstallation();t.after(()=>pantry.close());
   await pantry.command('chart.start',{});
   const inventory=await pantry.command('account.save',{code:'1300',name:'Inventory',type:'asset',subtype:'other'}),cogs=await pantry.command('account.save',{code:'5000',name:'Cost of goods',type:'expense',subtype:'other'}),freight=await pantry.command('account.save',{code:'5100',name:'Freight and duty',type:'expense',subtype:'other'}),revenue=(await pantry.view('state')).accounts.find(a=>a.code==='4000');
   let loseCredit=false, mismatchCredit=false, mismatchedReads=0, creditCreates=0;
@@ -30,11 +30,10 @@ test('BUY-003: quarantine, supplier authority, once-only dispatch, credit and re
   const po = await buy(h, b, '10'), receipt = await h.command('receipt.create',{poId:po.id,supplierReference:'synthetic-pier-1',landedCost:{freight:'0.80',duty:'0.08',insurance:'0.08',other:'0.08',allocation:'quantity'},lines:[{poLineId:po.lines[0].id,locationId:b.source.id,quantity:'8',cost:'0.25'}]});
   const bill=await h.command('supplierBill.save',{poId:po.id,reference:'synthetic-pier-2',date:new Date().toISOString().slice(0,10),quantityTolerancePercent:'0',priceTolerancePercent:'0',lines:[{poLineId:po.lines[0].id,quantity:'8',unitPrice:'0.25'}]});
   await h.command('supplierBill.approve',{id:bill.id,version:bill.version,receiptEvidence:bill.match.receiptEvidence});
-  const credential=await pantry.command('integration.create',{name:'Pier returns',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','vendor-credits:read','vendor-credits:write','post']});
+  const credential=await pantry.command('integration.create',{name:'Pier returns',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read', 'payments:write', 'reports:read','vendor-credits:read','vendor-credits:write','post']});
   await h.command('book.connect',{baseUrl:pantry.origin,integrationToken:credential.token,inventoryAccountId:inventory.id,cogsAccountId:cogs.id,revenueAccountId:revenue.id,landedCostAccountId:freight.id,taxCode:'exempt'});
   const reviewEvidence=async()=>{
-    const pending=(await pantry.view('documents')).documents.filter(d=>d.duplicate_of&&!d.duplicate_decision);
-    for(const doc of pending)await pantry.command('document.duplicate-decide',{id:doc.id,decision:'keep',reason:'Owner reviewed the original invoice and separate receipt-state snapshot as distinct supporting evidence'});
+    await pantry.keepBoth();
     await h.command('book.sync',{});
   };
   assert.match((await h.state()).bookJobs.find(j=>j.kind==='bill').reason,/possible duplicate/);
@@ -138,7 +137,7 @@ test('BUY-003: quarantine, supplier authority, once-only dispatch, credit and re
   const b2=await basics(h2),po2=await buy(h2,b2,'2'),receipt2=await receive(h2,b2,po2,'2');
   const bill2=await h2.command('supplierBill.save',{poId:po2.id,reference:'synthetic-pier-3',date:new Date().toISOString().slice(0,10),quantityTolerancePercent:'0',priceTolerancePercent:'0',lines:[{poLineId:po2.lines[0].id,quantity:'2',unitPrice:'0.25'}]});
   await h2.command('supplierBill.approve',{id:bill2.id,version:bill2.version,receiptEvidence:bill2.match.receiptEvidence});
-  const credential2=await pantry.command('integration.create',{name:'Pier insufficient payable',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','vendor-credits:read','vendor-credits:write','post']});
+  const credential2=await pantry.command('integration.create',{name:'Pier insufficient payable',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read', 'payments:write', 'reports:read','vendor-credits:read','vendor-credits:write','post']});
   await h2.command('book.connect',{baseUrl:pantry.origin,integrationToken:credential2.token,inventoryAccountId:inventory.id,cogsAccountId:cogs.id,revenueAccountId:revenue.id,taxCode:'exempt'});
   for(const doc of (await pantry.view('documents')).documents.filter(d=>d.duplicate_of&&!d.duplicate_decision))await pantry.command('document.duplicate-decide',{id:doc.id,decision:'keep',reason:'Owner reviewed the distinct receipt and invoice evidence'});
   await h2.command('book.sync',{});

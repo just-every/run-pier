@@ -1,4 +1,4 @@
-import type { Adapter, ChannelConfig, ChannelOrder, Listing } from './types';
+import type { Adapter, ChannelConfig, ChannelOrder, ChannelRefund, Listing } from './types';
 import { ChannelFailure, request } from './http';
 
 const dollars = (cents: number) => (cents / 100).toFixed(2);
@@ -6,6 +6,19 @@ const discount = (order: any, line: any): number => order.promotion?.lineDiscoun
 /** What the customer paid for one line, after its discount. */
 const net = (order: any, line: any): number => line.quantity * line.unitCents - discount(order, line);
 const sum = (lines: any[], cents: (line: any) => number) => lines.reduce((total: number, line: any) => total + cents(line), 0);
+
+/** The refunds of an order as its own books count them. A draft has moved no money. */
+function refunds(o: any): ChannelRefund[] {
+  const status = (r: any) => r.status === 'succeeded' ? 'paid' : r.status === 'pending' ? 'waiting' : r.failedAt ? 'failed' : null;
+  return [
+    ...(o.refunds ?? []).flatMap((r: any) => { const known = status(r); return known ? [{ id: r.id, amount: dollars(r.amountCents), ...(r.startedAt ? { at: r.startedAt } : {}), status: known }] : []; }),
+    // Refunded at Stripe, or taken back by the buyer's bank. It gets its own id once somebody records it on the order.
+    ...(o.stripeRefunds ?? []).filter((r: any) => !r.failed).map((r: any) => ({ id: r.stripeId, amount: dollars(r.amountCents), at: r.at, status: 'waiting', unrecorded: true })),
+  ] as ChannelRefund[];
+}
+/** The orders that Stall's own sales export leaves out as well, because no money came in for them. */
+const notPaidHere = (o: any) => o.payment.source === 'store_credit' ? 'was paid with store credit' : o.movedFrom ? 'was paid in another shop before it moved to Stall'
+  : o.imported || o.analyticsExcluded === 'imported' ? 'is an old order that was moved into Stall' : o.test || o.analyticsExcluded === 'test' || o.payment.source !== 'staff' && /^cs_test_/.test(o.payment.sessionId ?? '') ? 'is a test order' : undefined;
 
 function order(o: any): ChannelOrder {
   const currency = o.currency.toUpperCase();
@@ -15,8 +28,9 @@ function order(o: any): ChannelOrder {
   const lines = goods.map((l: any) => ({ externalId: l.sku, sku: l.sku, quantity: String(l.quantity) }));
   // Pier keeps sales in US dollars, so Stall reserves another currency's goods without their money.
   if (currency !== 'USD') return { ...link, lines };
+  const elsewhere = notPaidHere(o);
   return {
-    ...link,
+    ...link, refunds: refunds(o), ...(elsewhere ? { notPaidHere: elsewhere } : {}), ...(o.includedTax ? { taxInside: true as const } : {}),
     // Stall's postage already has any postage discount taken off.
     charges: {
       goods: dollars(sum(goods, l => l.quantity * l.unitCents)), discount: dollars(sum(goods, l => discount(o, l))), downloads: dollars(sum(downloads, l => net(o, l))),

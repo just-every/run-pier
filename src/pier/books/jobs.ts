@@ -1,5 +1,6 @@
 import type { Context, Row } from '../model';
 import type { BookDocument } from './adapters/types';
+import { currencyHold, isSale } from './book-currency';
 
 /** `owner`: a record from before Pier sent these, entered only on the owner's word. `older`: one of those that Pier cannot enter.
  * `notice`: a new one that Pier cannot enter; it only says so. */
@@ -35,7 +36,13 @@ export function jobPlanner(c: Context, connection: Row): JobPlanner {
       const old = find(key);
       if (settled(old)) return;
       let document: BookDocument | null = null, reason = '', fix = SOURCE_FIX, wait: Wait | undefined;
-      try { document = build(); } catch (error) {
+      try {
+        const built = build();
+        // Known since the last sync. Whether or not it is known, Pantry is asked again before the sale is sent.
+        const hold = isSale(built) && connection.bookCurrency !== undefined ? currencyHold(connection.bookCurrency, built) : null;
+        if (hold) throw new Held(hold.reason, hold.fix);
+        document = built;
+      } catch (error) {
         reason = error instanceof Error ? error.message : 'Review the source document.';
         if (error instanceof Held) { fix = error.fix; wait = error.wait; }
         else if (reason.includes('Books settings')) fix = LANDED_FIX;

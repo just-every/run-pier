@@ -41,7 +41,7 @@ test('Pantry connects with a scoped credential and picked accounts; a matched in
     await pier.command('exception.resolve',{exceptionId:poCaseId,version:cases[0].version},{error:'EXCEPTION_EVIDENCE'});
     const receipt=await receive(pier,b,po,'11');
     assert.equal((await pier.state()).operationalExceptions.find(r=>r.id===poCaseId).status,'open','partial receipt cannot close overdue confirmation');
-    const ALL=['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','post'];
+    const ALL=['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','payments:write','reports:read','post'];
     const narrow=await pantry.command('integration.create',{name:'Pier, bills only',scopes:['bills:write']});
     const refused=await pier.command('book.accounts',{baseUrl:pantry.origin,integrationToken:narrow.token},{error:'BOOK_SCOPES'});
     assert.match(refused.error.message,/Contacts.*Payments readback/);
@@ -69,11 +69,11 @@ test('Pantry connects with a scoped credential and picked accounts; a matched in
     supplierBill=await pier.command('supplierBill.save',{id:supplierBill.id,version:supplierBill.version,poId:po.id,reference:'METALS-7731',date:new Date().toISOString().slice(0,10),quantityTolerancePercent:'10',priceTolerancePercent:'0',lines:[{poLineId:po.lines[0].id,quantity:'12',unitPrice:'0.25'}]});
     await pier.command('supplierBill.approve',{id:supplierBill.id,version:supplierBill.version,receiptEvidence:'stale evidence'},{error:'SUPPLIER_BILL_STALE'});
     await pier.command('supplierBill.approve',{id:supplierBill.id,version:supplierBill.version,receiptEvidence:supplierBill.match.receiptEvidence});
-    state=await pier.state();
+    await pantry.keepBoth();await pier.command('book.sync',{});state=await pier.state();
     let bill=state.bookJobs.find(j=>j.kind==='bill');assert.equal(bill.status,'posted',JSON.stringify(bill));assert.equal(bill.received,false);assert.equal(bill.readyToPay,false);
     assert.equal(state.receiptClosures.find(r=>r.id===receipt.id).status,'receiving');
     const remoteBillId=bill.remoteId;
-    await receive(pier,b,po,'1');
+    await receive(pier,b,po,'1');await pantry.keepBoth();await pier.command('book.sync',{});
     state=await pier.state();bill=state.bookJobs.find(j=>j.kind==='bill');assert.equal(bill.received,true);assert.equal(bill.readyToPay,true);assert.equal(bill.remoteId,remoteBillId);
     assert.equal(state.supplierBills.find(r=>r.id===supplierBill.id).books.received,true);
     assert.equal(state.supplierBills.find(r=>r.id===supplierBill.id).books.readyToPay,true);
@@ -218,7 +218,7 @@ test('an adjusted connected forecast follows its exact approved send through lan
   const landed = await pantry.command('account.save', { code: '5100', name: 'Freight and duty', type: 'expense', subtype: 'other' });
   const chart = await pantry.view('state');
   const bank = await pantry.command('bank-account.save', { name: 'Operating', institution: 'Synthetic bank', accountId: chart.accounts.find(a => a.code === '1000').id, numberLast4: '4242', routing: '', openingDate: '2026-01-01', openingBalance: '0.00' });
-  const credential = await pantry.command('integration.create', { name: 'Forecast closure', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'reports:read', 'post'] });
+  const credential = await pantry.command('integration.create', { name: 'Forecast closure', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
   const mail = [];
   let trialBalanceGate;
   const edge = { now: '2026-10-27T00:00:00.000Z', bindings: { MAIL_PROVIDER: 'resend', MAIL_FROM: 'buyer@example.test', MAIL_API_KEY: 'synthetic-pier-closure-2' }, outboundService: async request => {
@@ -273,6 +273,7 @@ test('an adjusted connected forecast follows its exact approved send through lan
   assert.equal(follow.status, 'open'); assert.equal(follow.actualLandedCost, '126.000000000000'); assert.equal(follow.lines[0].predicted, '0.375'); assert.equal(follow.lines[0].actual, '0');
   const sales = await pantry.view('sales'), remote = sales.bills.find(r => r.reference === `PIER-SB-${bill.id.replaceAll('-', '').slice(0, 24)}`) ?? sales.bills.find(r => r.total_cents === 12600);
   assert.ok(remote); assert.equal(remote.total_cents, 12600);
+  await pantry.keepBoth();
   await pantry.command('payment.record', { direction: 'paid', contactId: remote.vendor_id, date: '2026-10-27', amount: '126.00', bankAccountId: bank.id, reference: 'synthetic-pier-closure-11', allocations: [{ targetId: remote.id, amount: '126.00' }] });
   await pier.command('book.sync', {});
   follow = (await pier.command('replenishment.review', { poId: po.id })).followThrough;

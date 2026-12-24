@@ -1,4 +1,4 @@
-import type { ChannelOrder } from './channels/adapters/types';
+import type { ChannelOrder, ChannelRefund } from './channels/adapters/types';
 import { amount, money, toCents, usdText } from './money';
 import { fail, text, type Context, type Row } from './model';
 
@@ -30,5 +30,21 @@ export function recordChannelCharges(c: Context, order: Row, source: ChannelOrde
       fail('CHANNEL_PAYMENT', `The shop charged ${usdText(money(goods))} for these goods, but they come to ${usdText(money(ordered))} in Pier.`);
   }
   recordChannelPayment(c, order, source.payment);
-  if (charges) order.channelCharges = charges;
+  if (!charges) return;
+  order.channelCharges = charges;
+  for (const field of ['notPaidHere', 'taxInside'] as const) { if (source[field]) order[field] = source[field]; else delete order[field]; }
+  recordChannelRefunds(c, order, source.refunds ?? []);
+}
+
+/** Refunds keep the order in which they went through, so a later one never moves the share of one that is in the books. */
+function recordChannelRefunds(c: Context, order: Row, told: ChannelRefund[]) {
+  const paid: Partial<Row>[] = structuredClone(order.channelRefunds?.paid ?? []);
+  for (const refund of told) {
+    const known = paid.find(row => row.id === refund.id);
+    if (known && refund.status !== 'waiting') { if (refund.status === 'failed') known.failed = true; else delete known.failed; }
+    else if (!known && refund.status === 'paid') paid.push({ id: refund.id, amount: refund.amount, currency: 'USD', at: refund.at ?? c.now });
+  }
+  const waiting = told.filter(refund => refund.status === 'waiting' && !paid.some(row => row.id === refund.id)).map(({ id, amount: value, at, unrecorded }) => ({ id, amount: value, currency: 'USD', at: at ?? c.now, ...(unrecorded ? { unrecorded } : {}) }));
+  if (paid.length || waiting.length) order.channelRefunds = { paid, waiting };
+  else delete order.channelRefunds;
 }

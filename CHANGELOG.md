@@ -2,12 +2,16 @@
 
 ## 0.1.12 — 2026-12-24
 
-A sale your shop made in another place enters your books once, at the amount the buyer paid. Pier no longer puts your list price on a shop sale whose amount it does not know. There are no migrations.
+A sale your shop made, in another place or at its own checkout, enters your books once, at the amount the buyer paid. What Pier cannot enter rightly waits for you: a sale whose amount nobody has said, one with sales tax, and every sale while your books are not kept in USD. There are no migrations.
 
 Do this first:
 
 - **Look at Books → Review queue.** Shop sales that took a price from your price list and are not in Pantry yet now wait there. Look for each in Pantry first; the queue names the invoice number that Stall's export gives it. If it is there, choose **Skip**. If you record Stall's export, record it now and look again. Enter a sale by hand only if no export will ever bring it, once for all its parcels.
-- **Check what is already in Pantry.** Earlier versions could enter your list price for a sale made in another place, or for an order paid in another currency than USD. Those entries stay as they are. Add up all invoices of the order, compare them with what the buyer paid, postage included, and correct the difference once. If Stall's export was recorded in Pantry too, the same sale can stand there twice, once at your list price and once at the amount paid. Keep the export's entry and void Pier's. The guide for selling with Stall (`docs/stall.md`) says how.
+- **Check what is already in Pantry.** Earlier versions could enter your list price for a sale made in another place, or for an order paid in another currency than USD. Those entries stay as they are. Add up all invoices of the order, compare them with what the buyer paid, postage included, and correct the difference once. If Stall's export was recorded in Pantry too, the same sale can stand there twice, once at your list price and once at the amount paid. Keep the export's entry and take Pier's out. The guide for selling with Stall (`docs/stall.md`) says how.
+- **Never void an invoice that a credit names, used or not.** The credit would go on lowering your sales. Apply it to the invoice and credit only what is still open.
+- **If your books are not kept in USD, look at Pier's invoices and credits there.** Earlier versions entered the USD figure as if it were your currency. Pier leaves those entries as they are.
+- **Orders from your shop's checkout that an earlier version entered lack postage.** It also credited goods that came back when no money did, and left out refunds without goods. Further parcels and refunds of these orders wait for you.
+- **Check Pier's credential in Pantry.** It needs Contacts, Invoices, Record external payments and Post approved sibling records, and Pantry 0.3.25 or later. Otherwise Pantry does not name its currency and sales wait.
 
 What is new:
 
@@ -15,6 +19,9 @@ What is new:
 - **The amount paid, or openly unknown.** The invoice is what the buyer paid, with postage. A sale in several parcels gets one invoice for each, and together they are the receipt to the cent. While nobody has said what was paid, the sale waits. Goods given away count as 0.00.
 - **Told late or corrected.** The shop can tell or correct an amount until the sale has gone to your books. After that you correct it in Pantry.
 - **Goods back and money back are two things.** A returned parcel goes back to your stock. The sale is credited only when the shop says that it paid money back.
+- **Orders from your shop's checkout, as paid.** The invoices of all parcels together are what the buyer paid in USD, with postage and downloads. A refund made in Stall is credited once it went through, also one without goods. Goods that come back are no refund.
+- **The currency of your books.** Pier asks Pantry before each sale, credit or payment. If the books are not kept in USD, or Pantry does not say, nothing is sent and the entry waits.
+- **Voided invoices.** If a sale was voided in Pantry while its credit still counts, Books says so and names both.
 - **Your yes for amounts.** A shop's key moves stock. It says nothing about money until you select **Let Stall say what was paid** on the Stall card under **Channels**, also after this update.
 - **Orders in another currency.** An order that a buyer paid at your shop's own checkout in another currency than USD stays without a price in Pier and waits in the review queue. Before, it could enter your books at your USD list price.
 - **Changing who enters shop sales.** If you change to Stall's export, it now starts after the last shop sale that you settled in the review queue, not only after the last one that Pier sent. A sale you entered by hand is then not brought again.
@@ -25,10 +32,12 @@ Known limits:
 - Pier does not see an entry that somebody made in Pantry by hand. If Stall's export brings the same sale or refund later, it counts twice. So choose one way for each day: the export, or by hand.
 - Pier enters only sales in USD. Another currency is kept as it was paid, never converted, and waits for you.
 - A Stall that already sends prices with such a sale tells no postage, so Pier's invoice covers the goods only.
-- When Pier enters orders from the shop's own checkout, postage is still not in it.
+- Orders paid with sales tax, or with tax inside their prices, wait. Let Stall's export enter your sales if you charge tax.
+- What goods cost and supplier bills still go into books in another currency at their USD figure.
+- A refund's credit stays open in Pantry until you record there that the money went out.
 - If two of your shops made a sale at the same place under the same number and Pantry already holds one of them from the export, you decide which one it is.
 
-Going back to 0.1.11 works on the same database and loses no record. Empty the review queue first: 0.1.11 enters your list price for a sale that it priced itself and that still waits there. It takes no amounts or refunds from the shop, puts your list price on new shop sales without a price again, and credits goods that come back at their price in Pier.
+Going back to 0.1.11 works on the same database and loses no record. Empty the review queue first: 0.1.11 enters what still waits there its own way, at your list price, without postage or tax, or as a USD figure in books of another currency. It takes no amounts or refunds from the shop, puts your list price on new shop sales without a price again, and credits goods that come back at their price in Pier, also when their refund is credited already.
 
 ## 0.1.11 — 2026-12-23
 

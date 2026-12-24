@@ -22,6 +22,8 @@ const PROBES: [string, string][] = [
   ['documents?name=pier-permission-check', 'Documents'],
   ['payments?billId=pier-permission-check', 'Payments readback'],
   ['reports/trial-balance', 'Reports'],
+  // Pantry names its book currency only to a credential that may also enter sales and payments.
+  ['sales-ledger', 'Record external payments or Post approved sibling records'],
 ];
 
 /** Read Pantry's chart with a credential, saying in plain words what is missing. */
@@ -44,7 +46,7 @@ export async function pantryAccounts(env: Bindings, payload: any, connected?: { 
   try { state = await client.request('state'); } catch (error) { refused(error); }
   const missing: string[] = [];
   for (const [path, scope] of PROBES) {
-    try { await client.request(path); } catch (error) { if (error instanceof PantryRefusal && error.status === 403) missing.push(scope); else refused(error); }
+    try { await client.request(path); } catch (error) { if (error instanceof PantryRefusal && error.status === 403) missing.push(scope); else if (!(path === 'sales-ledger' && error instanceof PantryRefusal && [404, 409].includes(error.status))) refused(error); }
   }
   if (missing.length) fail('BOOK_SCOPES', `This credential is missing: ${missing.join(', ')}. In Pantry, revoke it and create a new one with every permission Pier lists.`);
   if (!Array.isArray(state?.accounts)) fail('BOOK_UNREACHABLE', 'Pantry did not return its chart of accounts. Check that the address is a Pantry installation.');

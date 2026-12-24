@@ -705,11 +705,11 @@ test('an owner authorizes, runs and pauses recurring demand at 1440 and 390',asy
 })
 
 test('a direct supplier shipment records tracking and posts an explicitly authorized customer credit with unchanged stock at 1440 and 390',async({page,context})=>{
-  const pantry=await pantryInstallation({revision:'e987ba0a2270a81c62d399c44c6e05d3b504bb07'})
+  const pantry=await pantryInstallation()
   try {
   await pantry.command('chart.start',{})
   const inventory=await pantry.command('account.save',{code:'1300',name:'Inventory',type:'asset',subtype:'other'}),cogs=await pantry.command('account.save',{code:'5000',name:'Cost of goods',type:'expense',subtype:'other'}),revenue=(await pantry.view('state')).accounts.find((a:any)=>a.code==='4000')
-  const credential=await pantry.command('integration.create',{name:'Pier browser',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','post']})
+  const credential=await pantry.command('integration.create',{name:'Pier browser',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','payments:write','reports:read','post']})
   const h=await salesHarness(page,context)
   for(const width of[1440,390]){
     await page.setViewportSize({width,height:1000});const b=await h.fixture(width),before=(await h.state()).movements;await h.sales();await page.getByText('Direct supplier dropships',{exact:true}).click();let form=h.panel('Link a direct supplier order');await form.getByLabel('Dropship customer',{exact:true}).selectOption(b.customer.id);await form.getByLabel('Dropship supplier',{exact:true}).selectOption(b.supplier.id);await form.getByLabel('Dropship item',{exact:true}).selectOption(b.item.id);for(const [label,value]of[['Dropship base quantity','2'],['Dropship customer unit price USD','10'],['Dropship supplier unit cost USD','4'],['Direct customer shipping address','40 Pier Road, Portland OR 97210'],['Requested supplier date','2026-11-01'],['Dropship reason','Customer requires direct supplier shipment']])await form.getByLabel(label,{exact:true}).fill(value);await h.shot(width,'dropship-entry');await h.saved(form,'Create linked sales demand and supplier PO')
@@ -1534,7 +1534,7 @@ test('receipt FX, weight allocation, late bills and mapped write-off settings re
     const damage = await pantry.command('account.save', {code:'5100',name:'Damaged stock',type:'expense',subtype:'other'})
     const freight = await pantry.command('account.save', {code:'5200',name:'Freight and duty',type:'expense',subtype:'other'})
     const revenue = (await pantry.view('state')).accounts.find((a:any)=>a.code==='4000')
-    const grant = await pantry.command('integration.create', {name:'Cost acceptance',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','reports:read','post']})
+    const grant = await pantry.command('integration.create', {name:'Cost acceptance',scopes:['contacts:write','invoices:write','bills:write','journals:write','documents:write','payments:read','payments:write','reports:read','post']})
     const connection = {baseUrl:pantry.origin,inventoryAccountId:inventory.id,cogsAccountId:cogs.id,revenueAccountId:revenue.id,writeOffAccountId:damage.id,taxCode:'exempt'}
     const initial = await h.command('book.connect', {...connection,integrationToken:grant.token})
     expect(initial.writeOffReasons).toEqual([expect.objectContaining({code:'damaged',accountId:damage.id,approvalLimit:'0'})])

@@ -27,7 +27,7 @@ import {
   type Row,
 } from "./model";
 import { orderPrice, priceUnpricedLines, retainUsdTotal, salesCurrency, UNPRICED } from "./pricing";
-import { outsideSale, outsideSaleCommands, recordOutsideSale, shopOf } from "./outside-sales";
+import { isExchangeCommand, outsideSale, outsideSaleCommands, recordOutsideSale, shopOf } from "./outside-sales";
 import { codeOwners } from "./catalogue-fields";
 import { amount, money, toCents } from "./money";
 import { recordChannelPayment } from "./channel-payment";
@@ -340,6 +340,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     retainUsdTotal(o);
     if (outside) recordOutsideSale(c, o, outside, p.currency !== undefined);
     recordChannelPayment(c, o, p.channelPayment);
+    if (isExchangeCommand(c.commandId) && shopOf(c)) o.exchange = true;
     let checkout: Row | undefined;
     if(p.fulfilment==='dropship'){o.fulfilment='dropship';o.routing={source:'dropship',mode:'supplier-direct',status:'direct',eligible:[],reserveWarehouses:[]};}
     else if(p.nativeCutover===true)o.allocationOrigin='reviewed-native-cutover';

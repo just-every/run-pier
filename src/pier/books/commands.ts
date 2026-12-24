@@ -43,7 +43,7 @@ export async function books(c:Context,type:string,p:any,env:Bindings):Promise<an
   const connection=c.s.bookConnections[0];
   if(!connection)fail('BOOK_CONNECTION','Connect Pantry before syncing the books.');
   if(type==='book.disconnect'){connection.enabled=false;connection.version++;c.channelSecrets=[{channelId:'books:pantry',secret:await seal(env,'books:pantry',{})}];return connection;}
-  if(type==='book.plan'){planBooks(c);return {jobs:c.s.bookJobs.length};}
+  if(type==='book.plan'){if(p.bookCurrency===null||/^[A-Z]{3}$/.test(String(p.bookCurrency)))connection.bookCurrency=p.bookCurrency;planBooks(c);return {jobs:c.s.bookJobs.length};}
   if(type==='book.retry'||type==='book.resolve'){
     const job=get(c.s,'bookJobs',p.jobId);fresh(job,p.version);
     if(p.action==='skip'){

@@ -141,13 +141,13 @@ test('BUY-004: local Pantry reads back one $2,016 payable after the $84 credit a
   t.after(() => pier.close());
   const b = await basics(pier);
   const { bill, receipt } = await shortInvoice(pier, b, '7731');
-  const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'reports:read', 'post'] });
+  const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
   await pier.command('book.connect', { baseUrl: pantry.origin, integrationToken: credential.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, taxCode: 'exempt' });
   assert.equal((await pantry.view('sales')).bills.length, 0);
 
   const payload = credit(bill), commandId = randomUUID();
   await pier.command('supplierBill.releaseWithCredit', payload, { commandId });
-  await pier.command('book.sync', {});
+  await pier.command('book.sync', {}); await pantry.keepBoth(); await pier.command('book.sync', {});
   const first = (await pantry.view('sales')).bills;
   assert.equal(first.length, 1);
   assert.deepEqual([first[0].total_cents, first[0].open_cents], [201600, 201600]);

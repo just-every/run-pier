@@ -4,6 +4,8 @@ export type BooksProps = { state: PierState; run: RunCommand; busy: boolean }
 export type BookConnection = RecordData & {
   id: string; provider: 'pantry'; baseUrl: string; enabled: boolean
   credentialPresent?: boolean; stripeBankAccountId?: string | null; receivedBankAccountId?: string | null; lastSync?: string | null; problem?: string | null; writeOffAccountId?: string; purchaseTaxAccountId?: string | null; landedCostAccountId?: string | null
+  /** What Pantry said at the last sync; null when it did not say. */
+  bookCurrency?: string | null
   stallSales?: 'pier' | 'stall-export'; stallPeriods?: { from: string | null; until: string | null }[]
 }
 export type BookJob = {

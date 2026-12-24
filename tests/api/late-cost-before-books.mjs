@@ -46,7 +46,7 @@ export async function lateCostBeforeBooks() {
 
     const goods = await pier.command('supplierBill.save', { poId: po.id, reference: 'GOODS-1', date: new Date().toISOString().slice(0, 10), quantityTolerancePercent: '0', priceTolerancePercent: '0', lines: [{ poLineId: po.lines[0].id, quantity: '10', unitPrice: '2' }] });
     await pier.command('supplierBill.approve', { id: goods.id, version: goods.version, receiptEvidence: goods.match.receiptEvidence });
-    const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'reports:read', 'post'] });
+    const credential = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
     await pier.command('book.connect', { baseUrl: pantry.origin, integrationToken: credential.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, landedCostAccountId: freight.id, writeOffAccountId: damage.id, taxCode: 'exempt' });
     await pier.command('book.sync', {});
     const net = Object.fromEntries((await pantry.view('./reports/trial-balance')).rows.map(row => [row.id, row.net]));

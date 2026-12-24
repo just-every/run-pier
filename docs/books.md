@@ -20,6 +20,8 @@ Pier posts stock to an inventory account and the cost of what ships to a cost of
 2. Name it **Pier** and tick Contacts, Invoices, Bills, Journals, Documents, Payments readback, Record external payments, Vendor credits read and write, Reports and Post approved sibling records.
 3. Choose **Create integration credential** and copy the value. Pantry shows it once; it starts with `pantry_integration_`.
 
+Pantry names the currency of its books only to a credential with Contacts, Invoices, Record external payments and Post approved sibling records, from version 0.3.25 on. Without that, sales wait; see [Books in another currency](#books-in-another-currency).
+
 The credential cannot sign in, manage people or move money. It keeps working until you revoke it in the same place in Pantry.
 
 ## Connect in Pier
@@ -32,14 +34,23 @@ If you record bank transfers, checks or cash on your invoices in Pier, pick **Pa
 
 **Paid Stall sales** says who enters a shop sale in Pantry, so that each is there once:
 
-- **Pier enters each sale when its parcel leaves** is the default. Pier enters the goods and their share of the Stripe payment. Postage, tax, downloads and refunds without a returned parcel are not in it.
+- **Pier enters each sale when its parcel leaves** is the default. The invoices of all parcels together are what the buyer paid, postage and downloads included, and a refund is credited once Stall says that it went through. See [Orders from the shop's own checkout](stall.md#orders-from-the-shops-own-checkout), also for the sales that wait for you, such as those with sales tax.
 - **Entered from Stall's sales export** is for a company that records Stall's own export in Pantry, or whose agent does. The export carries the whole sale. Pier then posts only what the shipped and returned goods cost.
 
-The day an order was paid decides who enters it. When you change the choice, **Books → Ledger connection** shows from which day the export enters the sales. Record the export from that day on, not from an earlier one: Pier has already sent the sales before it, or you settled them in the review queue. A shop sale from before that day that still waits there stays with you. If Pantry already holds a sale from Stall's export, Pier finds it there and leaves it out with that reason. If a sale that Pier sent earlier was also entered from the export, the review queue names both invoices, also for sales from before this was checked. To drop Pier's, reverse its payment in Pantry and void it there. Pantry does not void an invoice that has a credit on it: if a return was already credited, apply that credit and credit the rest instead. Pier then leaves the sale to the export. Pier counts days in UTC and Stall in the shop's own time zone, so look at the orders paid around midnight on the day of a change.
+The day an order was paid decides who enters it. When you change the choice, **Books → Ledger connection** shows from which day the export enters the sales. Record the export from that day on, not from an earlier one: Pier has already sent the sales before it, or you settled them in the review queue. A shop sale from before that day that still waits there stays with you. If Pantry already holds a sale from Stall's export, Pier finds it there and leaves it out with that reason. If a sale that Pier sent earlier was also entered from the export, the review queue names both invoices, also for sales from before this was checked. To drop Pier's, first look in Pantry for credits that name Pier's invoice, used or not. Without any, reverse its payment and void it. **With one, never void it:** the credit would go on lowering your sales. Reverse the payment, apply the credit to the invoice and credit only what is still open. Pantry refuses such a void from 0.3.36 on; with an earlier Pantry, also after going back to one, you have to look yourself. Pier then leaves the sale to the export. Pier counts days in UTC and Stall in the shop's own time zone, so look at the orders paid around midnight on the day of a change.
 
 **Sales a shop made in another place** follow the same choice, by the day they were entered in Pier. When Pier enters them, the invoice is what the buyer paid, with postage, and a refund is credited when the shop says money was paid back. A sale waits in the review queue while nobody has said what was paid, or when it was paid in another currency than USD. If goods came back and the shop has not said whether it paid anything back, a notice says so. An order from the shop's own checkout that was paid in another currency than USD waits there too. Before you enter such a sale yourself, look in Pantry for it, also under the export's invoice number that the queue names. See [Sales made in another place](stall.md#sales-made-in-another-place), also for what to do with [those that 0.1.11 or earlier entered at your list price](stall.md#outside-sales-from-pier-0111-or-earlier).
 
 Pier encrypts the credential with the installation secret. Business exports, installation archives and pending browser commands never contain it. Pantry over plain HTTP is accepted only by a local Pier on the same computer; an online Pier needs Pantry's HTTPS address.
+
+## Books in another currency
+
+Pier's amounts are in USD, and it converts nothing. Before each sale, credit or payment is sent, Pier asks Pantry which currency its books are in, also when the connection or the books behind it changed since the goods left. In any currency but USD, or when Pantry does not say, nothing is sent and the entry waits in **Books → Review queue** with the reason. Once the books are in USD again, Pier enters what waits by itself, once.
+
+- If your books are kept in the currency your shop sells in, choose **Entered from Stall's sales export** under **Paid Stall sales**.
+- If Pantry does not say its currency, finish its business setup, update it to 0.3.25 or later and give Pier a credential with every permission listed above.
+- Versions up to 0.1.11 did not ask. In books in another currency their invoices and credits stand at the USD figure, 26.95 for USD 26.95. Pier leaves them as they are. Correct each once with your accountant.
+- What the goods cost, supplier bills and supplier credits still go in at their USD figure. Connect only books kept in USD if Pier shall enter those.
 
 ## When the connection breaks
 

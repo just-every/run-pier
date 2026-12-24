@@ -3,8 +3,9 @@ import { amount, extended, money } from '../money';
 import { returnCost } from '../returns-cost';
 import { valuationLedger } from '../valuation-ledger';
 import { dollars } from './dollars';
+import { isCheckout } from './checkout-sales';
 import { bookReference as reference, Held, type JobPlanner } from './jobs';
-import { heldReturn, planOutsideReturn } from './outside-sales';
+import { heldReturn, planShopReturn } from './outside-sales';
 import { enteredFromStall } from './stall-sales';
 import { parcelInvoiceSent, writtenInPier } from './written-in-pier';
 
@@ -48,7 +49,7 @@ export function planReturnBooks(c: Context, connection: Row, planner: JobPlanner
     const customer = c.s.parties.find(p => p.id === order.customerId)!;
     // A sale entered from Stall takes its refund from there too.
     if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), 'Entered from Stall’s sales export.', 'stall');
-    else if (order.outsideSale) { if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) planOutsideReturn(c, order, returned, reference('CR', returned.id), planner); }
+    else if (order.outsideSale || isCheckout(c, order) && order.total !== null) { if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) planShopReturn(c, order, returned, reference('CR', returned.id), planner); }
     else if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) add(`credit:${returned.id}`,'credit', returned, 'return', reference('CR', returned.id), () => {
       heldReturn(c, order);
       const orderLine = order.lines.find((l: any) => l.id === line.orderLineId);

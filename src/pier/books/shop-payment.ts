@@ -10,7 +10,8 @@ export function withShopPayment(state: State, orderId: string, connection: Row, 
   if (!payment || amount(doc.total) === 0n) return doc;
   const invoiced = state.bookJobs.filter(j => j.kind === 'invoice' && j.sourceId === orderId && j.document)
     .reduce((n, j) => n + amount(j.document.total), 0n);
-  if (invoiced > amount(payment.amount)) throw new Error('Shipment invoices exceed the shop payment. Review the order and payment before continuing.');
+  // The card payment of a checkout covers its postage and downloads too; `payment.amount` is the share of the goods.
+  if (invoiced > amount(order!.channelCharges?.total ?? payment.amount)) throw new Error('Shipment invoices exceed the shop payment. Review the order and payment before continuing.');
   return { ...doc, payment: { reference: `stripe:${payment.reference}:${doc.reference}`, sourceReference: payment.reference,
     amount: doc.total, date: payment.paidAt.slice(0, 10), bankAccountId: connection.stripeBankAccountId ?? '' } };
 }
