@@ -107,6 +107,8 @@ export async function syncBooks(env:Bindings){
       if(connectionProblem||full||requests>=limit||Date.now()-start>BUDGET)break;
       const state=await load(env.DB),current=state.bookConnections.find(c=>c.id===connection.id),job=state.bookJobs.find(j=>j.id===snapshot.id)!;
       if(!current?.enabled||current.version!==connection.version)break;
+      // The shop corrected this sale since the plan was made. The next sync enters the new amount.
+      if(!bookDocument(job))continue;
       let doc={...bookDocument(job),...(job.remoteId?{remoteId:job.remoteId}:{})} as BookDocument;
       if(job.sourceKind==='supplierBill')doc=withReceiptState(state,job.sourceId,doc);
       // Also for a sale sent before Pier kept this name: a double from that time is found too.

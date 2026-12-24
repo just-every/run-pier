@@ -4,6 +4,7 @@ import { returnCost } from '../returns-cost';
 import { valuationLedger } from '../valuation-ledger';
 import { dollars } from './dollars';
 import { bookReference as reference, Held, type JobPlanner } from './jobs';
+import { planOutsideReturn } from './outside-sales';
 import { enteredFromStall } from './stall-sales';
 import { parcelInvoiceSent, writtenInPier } from './written-in-pier';
 
@@ -14,7 +15,8 @@ function removedCost(c: Context, returnId: string): string | null {
   return !layers?.length || layers.some(layer => layer.value === null) ? null : money(layers.reduce((n, layer) => n + layer.value!, 0n));
 }
 
-export function planReturnBooks(c: Context, connection: Row, { add, leave }: JobPlanner) {
+export function planReturnBooks(c: Context, connection: Row, planner: JobPlanner) {
+  const { add, leave } = planner;
   // Only a retained credit's explicit owner authorization opens this financial door.
   for (const drop of c.s.dropships) {
     const order = c.s.orders.find(o => o.id === drop.orderId)!, billed = c.s.invoices.find(i => i.orderId === order.id && i.status === 'authorized');
@@ -46,6 +48,7 @@ export function planReturnBooks(c: Context, connection: Row, { add, leave }: Job
     const customer = c.s.parties.find(p => p.id === order.customerId)!;
     // A sale entered from Stall takes its refund from there too.
     if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), 'Entered from Stall’s sales export.', 'stall');
+    else if (order.outsideSale) { if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) planOutsideReturn(c, order, returned, reference('CR', returned.id), planner); }
     else if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) add(`credit:${returned.id}`,'credit', returned, 'return', reference('CR', returned.id), () => {
       const orderLine = order.lines.find((l: any) => l.id === line.orderLineId);
       if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD credits to the ledger. Enter it there yourself.`);

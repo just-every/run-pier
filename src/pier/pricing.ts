@@ -86,6 +86,9 @@ export function importedPrice(c: Context, itemId: string, value: string | undefi
   pricing(c, "priceList.save", { ...(old ? { id: old.id, version: old.version } : {}), customerId: null, itemId, price: value, currency: "USD" });
 }
 
+/** A line nobody has named a price for. */
+export const UNPRICED = { price: null, lineTotal: null, pricingStatus: "unpriced", priceSnapshot: null };
+
 /** Resolve once at order creation; later price-list edits never reprice history. */
 export function orderPrice(
   c: Context,
@@ -123,13 +126,7 @@ export function orderPrice(
           );
         })[0]
       : undefined;
-  if (suppliedPrice === undefined && !tier)
-    return {
-      price: null,
-      lineTotal: null,
-      pricingStatus: "unpriced",
-      priceSnapshot: null,
-    };
+  if (suppliedPrice === undefined && !tier) return UNPRICED;
   const price = format(
     decimal(suppliedPrice === undefined ? tier!.price : suppliedPrice),
   );

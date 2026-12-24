@@ -10,6 +10,7 @@ import { repairLandedCents } from '../landed-cost';
 import { dollars } from './dollars';
 import { planMissingInvoices } from './missing-invoices';
 import { planNativeInvoices } from './native-invoices';
+import { nothingPaid, planOutsideRefunds } from './outside-sales';
 import { shipmentInvoice } from './shipment-invoices';
 import { parcelInvoiceSent, writtenInPier } from './written-in-pier';
 
@@ -79,6 +80,7 @@ export function planBooks(c: Context) {
   for (const shipment of c.s.shipments) {
     const order = c.s.orders.find(o => o.id === shipment.orderId)!;
     if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Entered from Stall’s sales export.', 'stall');
+    else if (nothingPaid(c, order, shipment)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Nothing was paid for these goods.');
     else if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) add(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), () => shipmentInvoice(c, connection, order, shipment));
     add(`cogs:${shipment.id}`,'journal',shipment,'order',ref('COGS',shipment.id),() => {
       const layers = [...new Set<string>(shipment.lines.flatMap((l:any)=>(l.components ?? [{ itemId:l.itemId }]).map((part:any)=>part.itemId)))].flatMap(itemId => ledger.consumed.get(`${shipment.id}:${itemId}`) ?? []);
@@ -90,6 +92,7 @@ export function planBooks(c: Context) {
   }
   planNativeInvoices(c, connection, planner);
   planReturnBooks(c, connection, planner);
+  planOutsideRefunds(c, connection, planner);
   planMissingInvoices(c, connection, planner);
   planner.sweep(['invoice:', 'credit:', 'native-', 'unbilled:', 'uncredited:']);
   planSupplierReturns(c, connection, add, dollars);

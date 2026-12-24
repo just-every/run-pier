@@ -24,6 +24,7 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
     return known?.status!=='void'&&(memo===note||memo.startsWith(note+' '));
   };
   const takenFromExport=() => Object.assign(new PantryRefusal('Pantry already holds this sale from Stall’s sales export.',409),{enteredBy:'stall'});
+  const twoShops=(doc:BookDocument) => Object.assign(new PantryRefusal(`Two of your shops made a sale under the same place and number, and Pantry holds one of them as ${doc.enteredAs!.number}. Pier did not enter this one.`,409,'If it is this sale, choose Skip. If not, enter this sale in Pantry by hand under another number, then choose Skip.'),{safeCreationRefusal:true,withheld:true});
   const raw=async(doc:BookDocument) => {
     if(doc.vendorCreditForReference)return lookup('vendor-credits','vendorCredits',doc.remoteId?'id':'reference',doc.remoteId??doc.reference);
     if(doc.kind==='item')return client.attachment(doc);
@@ -86,7 +87,7 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
       if(doc.kind==='payment')return readReceived(client,doc);
       const r=await raw(doc);
       if(!r)return null;
-      if(doc.enteredAs?.note&&await fromExport(doc)){
+      if(doc.enteredAs?.note&&!doc.enteredAs.shared&&await fromExport(doc)){
         // Void, or credited in full with no payment left on it: Pier's copy no longer counts.
         if(r.status==='void'||BigInt(r.open_cents)===0n&&await paidOn('invoice',r.id)===0n)throw takenFromExport();
         throw new PantryRefusal(`This shop sale stands in Pantry twice: as ${doc.reference} from Pier and as ${doc.enteredAs.number} from Stall’s sales export.`,409,
@@ -124,7 +125,7 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
           }
           if(r&&r.credit_for!==target.id)throw new PantryRefusal('The return credit is linked to a different invoice. Review it in Pantry.',409);
         }
-        if(!r&&doc.enteredAs?.note){if(await fromExport(doc))throw takenFromExport();}
+        if(!r&&doc.enteredAs?.note){if(await fromExport(doc))throw doc.enteredAs.shared?twoShops(doc):takenFromExport();}
         else if(!r&&doc.enteredAs){
           const known=await invoice(doc.enteredAs.number);
           if(known?.kind==='invoice'&&known.status!=='void'&&BigInt(known.total_cents)===cents(doc.total)){

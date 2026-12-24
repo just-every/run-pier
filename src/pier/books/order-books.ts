@@ -11,7 +11,7 @@ export function orderBooks(s: State, orderId: string) {
   const sent = s.bookJobs.filter(j => j.status !== 'skipped' && !j.wait);
   const invoices = sent.filter(j => j.kind === 'invoice' && (j.sourceKind === 'order' && j.sourceId === orderId || j.sourceKind === 'invoice' && written.has(j.sourceId)));
   if (!invoices.length) return null;
-  const credited = sent.filter(j => j.kind === 'credit' && (credits.has(j.sourceId) || j.sourceKind === 'invoice' && written.has(j.sourceId)));
+  const credited = sent.filter(j => j.kind === 'credit' && (credits.has(j.sourceId) || j.sourceKind === 'order' && j.sourceId === orderId || j.sourceKind === 'invoice' && written.has(j.sourceId)));
   const total = (rows: Row[], field: string) => money(rows.reduce((n, j) => n + amount(j[field] ?? '0.00'), 0n));
   return {
     invoiceIds: invoices.map(j => j.remoteId).filter(Boolean), creditIds: credited.map(j => j.remoteId).filter(Boolean),

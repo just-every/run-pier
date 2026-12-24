@@ -23,7 +23,7 @@ export type BookDocument = {
   creditForReference?: string;
   vendorCreditForReference?: string;
   /** The number, and for a sale from another tool the note, under which Pantry may already hold this sale. */
-  enteredAs?: { number: string; note?: string };
+  enteredAs?: { number: string; note?: string; /** Another shop's sale has this name too, so a person decides which one Pantry holds. */ shared?: boolean };
   /** Which invoice a received payment settles, and the account that holds the money. */
   settles?: { invoiceReference: string; bankAccountId: string; method?: string };
   /** The payment was withdrawn in Pier after it was sent. */

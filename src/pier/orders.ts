@@ -26,7 +26,8 @@ import {
   type Context,
   type Row,
 } from "./model";
-import { orderPrice, priceUnpricedLines, retainUsdTotal, salesCurrency } from "./pricing";
+import { orderPrice, priceUnpricedLines, retainUsdTotal, salesCurrency, UNPRICED } from "./pricing";
+import { outsideSale, outsideSaleCommands, recordOutsideSale } from "./outside-sales";
 import { codeOwners } from "./catalogue-fields";
 import { amount, money, toCents } from "./money";
 import { recordChannelPayment } from "./channel-payment";
@@ -181,6 +182,8 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
       "quote.accept",
       "quote.revise",
       "order.channelPayment",
+      "order.outsideAmounts",
+      "order.outsideRefund",
       "order.reserve",
       "order.overrideCreditHold",
       "order.price",
@@ -281,12 +284,16 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
     recordChannelPayment(c, order, p.payment);
     return orderView(c, order);
   }
+  const told = outsideSaleCommands(c, type, p);
+  if (told) return orderView(c, told);
   if (type === "order.create") {
     const customer = get(c.s, "parties", p.customerId);
     if (customer.kind !== "customer")
       fail("CUSTOMER", "Choose a customer.");
     if (!Array.isArray(p.lines) || !p.lines.length)
       fail("LINES", "Add at least one order line.");
+    const outside = outsideSale(c, p);
+    if (outside?.entered) return orderView(c, outside.entered);
     const { currency, usdRate } = salesCurrency(c, p.currency, "Sales orders");
     const lines = p.lines.map((l: any) => {
       const i = item(c.s, l.itemId),
@@ -298,7 +305,8 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
         quantity: format(quantity),
         dispatched: "0",
         cancelled: "0",
-        ...orderPrice(c, p.customerId, i.id, quantity, l.price, currency, !p.nativeCutover),
+        // Nobody else knows what was paid in another place, so such a sale never takes a price from the list.
+        ...(outside && (l.price ?? null) === null ? UNPRICED : orderPrice(c, p.customerId, i.id, quantity, l.price, currency, !p.nativeCutover)),
         ...(kitDefinition(c.s, i.id) ? { kit: structuredClone(kitDefinition(c.s, i.id)) } : {}),
       };
     });
@@ -328,6 +336,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
       lines,
     });
     retainUsdTotal(o);
+    if (outside) recordOutsideSale(c, o, outside, p.currency !== undefined);
     recordChannelPayment(c, o, p.channelPayment);
     let checkout: Row | undefined;
     if(p.fulfilment==='dropship'){o.fulfilment='dropship';o.routing={source:'dropship',mode:'supplier-direct',status:'direct',eligible:[],reserveWarehouses:[]};}
@@ -365,6 +374,8 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
       fail("LINES", "Enter a unit price for each unpriced line.");
     if (!p.lines.some((x: any) => o.lines.some((l: any) => l.id === x.orderLineId && l.price === null)))
       fail("PRICED", "Every line of this order already has a price. Saved prices do not change.");
+    if (o.outsideSale?.amounts) fail("SALE_AMOUNT_TOLD", `The shop has said what was paid for ${o.reference}, in ${o.outsideSale.amounts.currency}. Pier keeps that amount and does not convert it.`);
+    if (o.outsideSale) o.currency ??= "USD";
     priceUnpricedLines(c, o, p.lines, "reviewed");
     if (o.tax?.estimatedTotal !== undefined) retainOrderTax(c, o);
     return orderView(c, o);

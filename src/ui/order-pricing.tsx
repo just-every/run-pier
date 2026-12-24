@@ -5,7 +5,8 @@ import { Field, Form, text } from './controls'
 
 export function OrderPricing({ state, order, run, busy }: { state: PierState; order: any; run: RunCommand; busy: boolean }) {
   const open = order.lines.filter((line: any) => line.price === null)
-  if (!open.length) return null
+  // The shop said what was paid, in a currency Pier does not value. That amount stands.
+  if (!open.length || order.outsideSale?.amounts) return null
   const channelOrder = records(state, 'channelOrders').find(row => row.orderId === order.id)
   const sku = (itemId: string) => records(state, 'items').find(item => item.id === itemId)?.sku
   const charged = (itemId: string): string | undefined => channelOrder?.source?.lines?.find((line: any) => line.sku === sku(itemId))?.price

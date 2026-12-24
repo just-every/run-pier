@@ -38,5 +38,8 @@ export function enteredFromStall(state: State, connection: Row, order: Row, ship
 /** How Pantry names a sale it took from Stall's export: the first part of the order's id, with the whole id in its note. */
 export function stallSaleInBooks(state: State, order: Row) {
   const id = fromStall(state, order) && (order.channelPayment?.orderReference ?? order.channelOrderId);
-  return id ? { enteredAs: { number: String(id).slice(0, 18), note: `stall sale ${id}` } } : {};
+  if (!id) return {};
+  // Two shops that sell at the same place under the same number have one sale id between them.
+  const shared = Boolean(order.outsideSale) && state.orders.some(o => o.id !== order.id && o.outsideSale?.id === id);
+  return { enteredAs: { number: String(id).slice(0, 18), note: `stall sale ${id}`, ...(shared ? { shared } : {}) } };
 }

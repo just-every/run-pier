@@ -4,18 +4,21 @@ import type { BookDocument } from './adapters/types';
 import { dollars } from './dollars';
 import { agreedDueDate } from './invoice-due';
 import { bookReference } from './jobs';
+import { heldSale, parcelShares } from './outside-sales';
 import { stallSaleInBooks } from './stall-sales';
 
 /** The invoice Pier makes for a parcel by itself, for orders whose invoices nobody writes in Pier. */
 export function shipmentInvoice(c: Context, connection: Row, order: Row, shipment: Row): BookDocument {
+  heldSale(order);
   if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD invoices to the ledger. Enter it there yourself.`);
   const customer = c.s.parties.find(p => p.id === order.customerId)!, account = connection.revenueAccountId;
-  const lines: BookDocument['lines'] = shipment.lines.map((l: Row) => {
+  const billed = (l: Row, total: string) => ({ itemId: l.itemId, description: `${c.s.items.find(i => i.id === l.itemId)?.sku} · shipped ${l.quantity} · ${shipment.reference}`, quantity: '1', unitPrice: total, amount: total, account });
+  const lines: BookDocument['lines'] = order.outsideSale?.amounts ? parcelShares(c, order, shipment).lines.filter(({ value }) => value).map(({ line, value }) => billed(line, dollars(money(value)))) : shipment.lines.map((l: Row) => {
     const ordered = order.lines.find((line: Row) => line.id === l.orderLineId);
     if (typeof ordered?.price !== 'string') throw new Error('This shipped order has no sales price. Open the sales order and choose Price this order; the invoice posts on the next sync.');
     const total = dollars(money(extended(l.quantity, ordered.price)));
     if (amount(total) === 0n) throw new Error('A zero-price shipment needs an accountant decision before invoicing.');
-    return { itemId: l.itemId, description: `${c.s.items.find(i => i.id === l.itemId)?.sku} · shipped ${l.quantity} · ${shipment.reference}`, quantity: '1', unitPrice: total, amount: total, account };
+    return billed(l, total);
   });
   // Freight and handling belong to the whole order, so its first parcel carries them once.
   if (c.s.shipments.find(s => s.orderId === order.id)!.id === shipment.id) for (const charge of (order.charges ?? []).filter((r: Row) => amount(r.amount) > 0n)) {
