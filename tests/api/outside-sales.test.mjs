@@ -70,7 +70,12 @@ async function company(t, stallSales) {
   return { pantry, pier, b, listed, plain, connection, net, shop, allow, paid, sync, stock, jobs, invoice, ledger, fromExport, back, show };
 }
 
-test('Pier enters outside sales: each takes its stock once and reaches Pantry once, at the amount paid', { concurrency: true }, async t => {
+// Both choices of who enters the shop's sales, each in its own Pier and Pantry.
+test('An outside sale takes its stock once and reaches Pantry once, at the amount paid, whether Pier or Stall’s export enters it', async t => {
+  await enteredByPier(t); await enteredByExport(t);
+});
+
+async function enteredByPier(t) {
   const w = await company(t, 'pier'), { listed, plain, paid, sync, stock, invoice, ledger, show, net, pier, b } = w, etsy = await w.shop('Kiln');
   assert.deepEqual((await etsy.read()).sales, { contract: 1, mayTellAmounts: true, enteredBy: 'pier', exportDays: [] });
 
@@ -159,7 +164,7 @@ test('Pier enters outside sales: each takes its stock once and reaches Pantry on
   assert.equal(corrected?.ok, true, JSON.stringify(corrected)); assert.deepEqual((await invoice(moving)).map(j => [j.status, j.total]), [['posted', '19.00']]); assert.equal((await ledger()).sales, sold + 1900);
   await stockOnly(w);
   await otherShops(w, etsy, late);
-});
+}
 
 /** A key made for stock moves goods. It states no money until the owner lets it. */
 async function stockOnly({ shop, allow, pier, plain, paid, stock }) {
@@ -193,7 +198,8 @@ async function otherShops({ shop, pier, b, plain, listed, paid, stock, sync, led
   for (const [change, code] of [[{ outsideSale: { id: 'E-1', amounts: null } }, 'SALE_ID'], [{ channel: 'stall' }, 'OUTSIDE_SALE'], [{ lines: [{ itemId: plain.id, quantity: '1' }] }, 'SALE_LINES'], [{ outsideSale: { ...payload.outsideSale, amounts: { currency: 'USD', lines: [], postage: '0.00' } } }, 'SALE_AMOUNT']]) await etsy.refused(code, 'order.create', { ...payload, ...change }, sale('Etsy 2000').commandId);
 }
 
-test('Stall’s export enters outside sales: Pier takes the stock and enters only what the goods cost', { concurrency: true }, async t => {
+// Stall's export enters the sales: Pier takes the stock and enters only what the goods cost.
+async function enteredByExport(t) {
   const w = await company(t, 'stall-export'), { listed, plain, paid, sync, stock, invoice, ledger, show } = w, etsy = await w.shop('Kiln');
   assert.deepEqual((await etsy.read()).sales, { contract: 1, mayTellAmounts: true, enteredBy: 'stall-export', exportDays: [{ from: null, until: null }] });
   const sold = [['Etsy 1001', listed, 'older'], ['Etsy 1002', plain, 'older'], ['Market 7', listed, 'current']], orders = {};
@@ -219,4 +225,4 @@ test('Stall’s export enters outside sales: Pier takes the stock and enters onl
   await w.fromExport('Etsy 1003', '7.34', { kind: 'credit', id: `R-${id}-1`, number: `R-${id.slice(0, 18)}-1`, creditFor: entered.id }); await sync(); await sync();
   assert.deepEqual(await ledger(), { sales: before.sales + 2695 - 734, cost: before.cost + 50, stock: before.stock - 50 }); await show('Etsy 1003 after its refund', split);
   assert.equal((await etsy.ask(...etsy.current('Etsy 1003', [[listed, '3']], paid(listed, '22.00', { postage: '4.95' })))).replayed, true); assert.equal((await w.pantry.view('sales')).invoices.filter(i => i.kind === 'invoice').length, 2);
-});
+}

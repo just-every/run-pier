@@ -287,7 +287,12 @@ test('late purchase answers cite outstanding quantities and stop reporting a com
   assert.deepEqual((await (await h.request('/api/pier/questions?kind=late')).json()).evidence, []);
 });
 
-test('supplier and date comparisons validate current terms without changing purchases or customer promises', async t => {
+test('supplier, date and allocation comparisons cite live sources without changing purchases, promises or hard reservations', async t => {
+  await comparesSupplierAndDate(t); await comparesAllocation(t);
+});
+
+// Current supplier terms are validated; purchases and customer promises stay as they are.
+async function comparesSupplierAndDate(t) {
   const h = await installation(); t.after(() => h.close());
   const b = await basics(h);
   await h.command('supplierItem.save', { supplierId: b.supplier.id, itemId: b.item.id, code: 'synthetic-pier-311', packSize: '1', minimum: '1', price: '2', leadDays: 3 });
@@ -313,9 +318,10 @@ test('supplier and date comparisons validate current terms without changing purc
   assert.equal(plan.rows[0].impact.affectedPromises[0].lines[0].quantity, '2');
   assert.equal(plan.rows[0].impact.service.backorders[0].itemId, b.item.id);
   assert.deepEqual((await h.state()).correspondence, []);
-});
+}
 
-test('allocation comparisons cite both orders and refuse excess while leaving live hard reservations unchanged', async t => {
+// Both orders are cited and an excess is refused; live hard reservations stay as they are.
+async function comparesAllocation(t) {
   const h = await installation(); t.after(() => h.close());
   const b = await basics(h), po = await buy(h, b, '4'); await receive(h, b, po, '4');
   const donor = await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '4', price: '4' }] });
@@ -335,7 +341,7 @@ test('allocation comparisons cite both orders and refuse excess while leaving li
   const refused = await h.request('/api/pier/questions?' + params);
   assert.equal(refused.status, 409);
   assert.deepEqual(await exportedBusiness(h), before);
-});
+}
 
 test('live margin answers retain observed losses and expose missing cost as unknown', async t => {
   const h = await installation(); t.after(() => h.close());
