@@ -14,7 +14,7 @@ On the Stall card in Pier, select **Customer for Stall's orders**. Use **Add “
 
 In Stall, open **Settings → Provider connections**, at the shop address followed by `/app#settings`. Paste the Pier address and key into **Connect Pier** and choose **Connect Pier**. Stall checks the key and shows **Connected**. Both apps may be on this computer or online, provided their servers can reach one another.
 
-The key permits shop stock reads and that customer's own order reservations and dispatches. It can also cancel an order the shop entered, as long as nothing on it has left, which frees its stock at once. If the order is being picked, its open lines leave the pick list; put back what was already picked. It cannot touch any other order. Creating a new key stops the old one immediately; paste the replacement in Stall. **Remove Stall's key** stops its access.
+The key permits shop stock reads and that customer's own order reservations and dispatches. It can also cancel an order the shop entered, as long as nothing on it has left, which frees its stock at once. If the order is being picked, its open lines leave the pick list; put back what was already picked. For goods the shop sold in another place it can say what was paid and what was paid back, and read who enters its sales in your books and which of its goods came back. It cannot touch any other order. Creating a new key stops the old one immediately; paste the replacement in Stall. **Remove Stall's key** stops its access.
 
 ## Hold stock while a buyer pays
 
@@ -31,6 +31,30 @@ The shop sends commands to `POST /api/pier/commands`, each with its own `command
 A payment that arrives after the hold ended is still entered as an order: `checkoutHold.kept` is `false`, and the order reserves what is free then and shows the rest as a backorder. The same goes for an order whose goods differ from the hold, or whose address sends it to another warehouse; name `shipTo` in the hold when a routing rule looks at it. Hold a few minutes longer than your payment page stays open, so that no payment meets the end of its hold. While a stocktake keeps the bins still, Pier refuses the hold, so nobody pays for goods that cannot be set aside. A hold becomes one order only; a second one is refused with `HOLD_USED`. A changed basket needs a new hold: release the old one first. The hold respects the connection's stock buffer and never reaches another shop's holds. Pier keeps the record of an ended hold for at least seven days and stores no buyer details with it.
 
 Stall itself does not use these commands yet. It keeps its own checkout hold and reserves in Pier once a payment is confirmed.
+
+## Sales made in another place
+
+A shop also sells at a market or on another platform, and those goods leave the same shelf. With its key the shop enters such a sale in Pier. The sale is worth what the buyer paid, in the currency they paid in. As long as nobody has said what that was, the order says so and nothing of the sale goes to your books. Pier never puts your price list in its place and converts no currency. The order's page shows the sale under **Sold outside the shop**.
+
+Every such sale has one id, the same in Pier, in your books and in Stall's own sales export:
+
+- The command that enters the sale is `stall-elsewhere-` and 64 characters, `0` to `9` and `a` to `f`, always the same for the same sale.
+- The sale id is `E-` and the first 32 of those characters. Pantry's invoice shows the first 18 characters of that id as its number when the export enters it.
+- Its refunds are `R-`, the sale id, `-` and `1`, `2`, `3` in order.
+
+`GET /api/pier/state` tells the shop's key how to go on. `sales.contract` is `1` when Pier takes the commands below. `sales.enteredBy` is `pier`, `stall-export`, or `null` without connected books: enter the export in your books only for `stall-export`, and only for the days in `sales.exportDays`. `returns` lists the goods that came back on this shop's own orders.
+
+| When | Command and payload | Answer |
+| --- | --- | --- |
+| A sale is entered | `order.create` with the sale's command id, `customerId`, `channel` (the place), `lines` (each item once: `itemId`, `quantity`, `price: null`) and `outsideSale` with `id` and `amounts` | The order with its `outsideSale`. The same sale again is the same order. Other goods or another amount answer `SALE_CONFLICT` with the order and the amounts Pier holds |
+| The amount becomes known, or was wrong | `order.outsideAmounts` with `orderId`, `saleId` and `amounts` | The order. `SALE_POSTED` once the sale has gone to the books: correct it there |
+| Money is paid back | `order.outsideRefund` with `orderId`, `saleId` and `refund` (`id`, `amount`, `currency`) | The order. `REFUND_SEQUENCE` names the refund expected next |
+
+`amounts` is `null` when nobody knows what was paid. Otherwise it has `currency`, `postage`, and `lines` with an `itemId` and what was `paid` for all pieces of that item together. Goods given away are `"0.00"`. The answer's `outsideSale.entry` says who enters the sale, how far it is, and in `correctable` whether the shop may still correct the amount.
+
+A sale that leaves in several parcels gets one invoice for each. Together they are the amount paid to the cent, and postage is on the first. Goods that come back return to your stock; the money counts as paid back only when the shop says so.
+
+An older shop that gives no price and no currency with a sale's command id is treated as "amount unknown". Without such a command id, an order without a price is an ordinary order and takes its price from your list.
 
 ## Check a paid order
 

@@ -45,7 +45,8 @@ async function company(t, stallSales) {
     return { channel, ask, say, refused, read, older, current, send, tell, refund, own };
   }
   const paid = (item, amount, { currency = 'USD', postage = '0.00' } = {}) => ({ currency, lines: [{ itemId: item.id, paid: amount }], postage });
-  const sync = async () => { await pier.command('book.sync', {}); await pier.command('book.sync', {}); };
+  // Follow-up work may still be sending: ask until two rounds in a row show nothing new.
+  const sync = async () => { for (let last = '', calm = 0, n = 0; calm < 2; n++) { assert.ok(n < 60, `Books did not settle: ${last}`); await pier.command('book.sync', {}); const all = (await pier.state()).bookJobs, seen = JSON.stringify(all.map(j => [j.key, j.status])); calm = seen === last && !all.some(j => ['uncertain', 'pending'].includes(j.status)) ? calm + 1 : 0; last = seen; if (!calm) await new Promise(done => setTimeout(done, 100)); } };
   const stock = async item => (await pier.state()).companyStocks.find(row => row.itemId === item.id).available;
   const jobs = async order => { const s = await pier.state(), parcels = new Set(s.shipments.filter(sh => sh.orderId === order.id).map(sh => sh.id)), back = new Set(s.returns.filter(r => parcels.has(r.shipmentId)).map(r => r.id)); return s.bookJobs.filter(j => j.sourceId === order.id || back.has(j.sourceId)); };
   const invoice = async order => (await jobs(order)).filter(j => j.kind === 'invoice');
@@ -148,11 +149,12 @@ test('Pier enters outside sales: each takes its stock once and reaches Pantry on
 });
 
 /** Another shop has its own sales, also under the same place and number, and reads and changes nothing of the first one's. */
-async function otherShops({ shop, pier, b, plain, listed, paid, stock }, etsy, late) {
+async function otherShops({ shop, pier, b, plain, listed, paid, stock, sync, ledger, invoice }, etsy, late) {
   const neighbour = await pier.command('party.save', { name: 'Neighbour', kind: 'customer' }), second = await shop('Loom', neighbour), sharing = await shop('Annex');
   const free = Number(await stock(plain)), twin = await second.say(...second.current('Market 7', [[plain, '1']], paid(plain, '9.00')));
   assert.notEqual(twin.id, late.id); assert.equal((await second.ask(...second.current('Market 7', [[plain, '1']], paid(plain, '9.00')))).replayed, true); assert.equal(Number(await stock(plain)), free - 1);
   await second.send('Market 7', twin); await second.send('Market 7', twin); assert.equal((await second.own(twin)).lines[0].dispatched, '1');
+  const sales = (await ledger()).sales; await sync(); assert.deepEqual((await invoice(twin)).map(j => [j.status, j.total]), [['posted', '9.00']]); assert.equal((await ledger()).sales, sales + 900, 'each shop’s sale is entered');
   const seen = await second.read(); assert.deepEqual([seen.orders.map(o => o.id), seen.returns, seen.parties.length], [[twin.id], [], 1]);
   for (const key of ['bookJobs', 'bookConnections', 'invoices', 'channels', 'operators', 'purchaseOrders']) assert.equal(seen[key], undefined);
   assert.ok(!JSON.stringify(seen.sales).includes('http'));

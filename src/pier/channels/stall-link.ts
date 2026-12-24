@@ -73,7 +73,7 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
   try { body = JSON.parse(await request.text()); } catch { return refuse('Malformed JSON.', 400); }
   const { commandId, type, payload = {} } = body ?? {};
   if (typeof commandId !== 'string' || !/^[-a-zA-Z0-9_]{8,100}$/.test(commandId) || !ALLOWED.includes(type) || !payload || typeof payload !== 'object')
-    return refuse('A Stall key holds stock for a checkout, and reserves, dispatches and cancels shop orders, and says what was paid for its sales in other places. It does nothing else.', 403);
+    return refuse('A Stall key holds stock for a checkout, reserves, dispatches and cancels shop orders, and says what was paid for its sales in other places. It does nothing else.', 403);
   if (type === 'order.create' && payload.customerId !== customerId) return refuse('Stall orders belong to the shop customer chosen in Pier.', 403);
   if (OWN_ORDER.includes(type) && s.orders.find(o => o.id === payload.orderId)?.customerId !== customerId) return refuse('Stall dispatches and cancels only its own shop orders.', 403);
   if (OUTSIDE.includes(type) && s.orders.find(o => o.id === payload.orderId)?.routing?.source !== `channel:${channel.id}`) return refuse('This order was not entered by this shop.', 403);
