@@ -133,6 +133,15 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
     if (!repair || repair.reviewKey !== p.reviewKey) fail('CHANNEL_REVIEW', 'Stock evidence changed. Review the current channel order before resyncing.');
     return { id: incoming.id, version: incoming.version, channelId: incoming.channelId, ...repair };
   }
+  if (type === 'channel.stallAmounts') {
+    requireRole(c, []);
+    const channel = get(c.s, 'channels', p.channelId); fresh(channel, p.version);
+    if (!channel.stallLink) fail('CHANNEL', 'Create Stall\'s key to Pier first.');
+    if (typeof p.allowed !== 'boolean') fail('CHANNEL', 'Choose whether this shop may say what was paid.');
+    channel.stallLink = { ...channel.stallLink, amounts: p.allowed ? { approvedBy: c.actor.id, approvedAt: c.now } : null };
+    channel.version++;
+    return channel;
+  }
   if (type === 'channel.stallLink' || type === 'channel.stallUnlink') {
     requireRole(c, []);
     const channel = get(c.s, 'channels', p.channelId); fresh(channel, p.version);
@@ -142,7 +151,9 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
       // Pier keeps only the key's hash; the key itself is shown once to the owner (api.ts).
       if (!/^[a-f0-9]{64}$/.test(String(p.keyHash))) fail('CHANNEL_INTERNAL', 'Pier creates Stall keys itself.');
       if (get(c.s, 'parties', p.customerId).kind !== 'customer') fail('CUSTOMER', 'Choose the Pier customer that Stall\'s shop orders belong to.');
-      channel.stallLink = { keyHash: p.keyHash, customerId: p.customerId, createdAt: c.now, createdBy: c.actor.id };
+      channel.stallLink = { keyHash: p.keyHash, customerId: p.customerId, createdAt: c.now, createdBy: c.actor.id,
+        // The owner's yes was given to this shop and outlives a change of its key.
+        amounts: channel.stallLink?.amounts ?? null };
     }
     channel.version++;
     return channel;

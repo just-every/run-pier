@@ -60,6 +60,11 @@ function shop(c: Context): Row {
   const channel = c.backgroundPolicy?.collection === 'channels' ? c.s.channels.find(ch => ch.id === c.backgroundPolicy!.id && ch.provider === 'stall') : undefined;
   return channel ?? fail('OUTSIDE_SALE', 'Only a connected shop enters its outside sales, with its own key.');
 }
+/** The owner's own yes that this shop may state money. A key that was made for stock does not have it. */
+const mayTellAmounts = (channel: Row) => Boolean(channel.stallLink?.amounts);
+function needsYes(channel: Row) {
+  if (!mayTellAmounts(channel)) throw new Problem('SALE_PERMISSION', 'The owner has not let this shop say what was paid. Nothing was changed. In Pier, open Channels, choose the Stall connection and select Let Stall say what was paid. Until then a sale can be entered with amounts null.', null, 403);
+}
 const enteredBy = (order: Row, channel: Row) => order.routing?.source === `channel:${channel.id}`;
 
 /** Reads the sale in a new order, or nothing for an ordinary one. Finds it when this shop entered it before. */
@@ -74,6 +79,7 @@ export function outsideSale(c: Context, p: any): OutsideSale | undefined {
       fail('SALE_LINES', 'Give each item one line with price null. What was paid stands in outsideSale.amounts.');
   }
   const amounts = explicit ? p.outsideSale.amounts === null ? null : readAmounts(p.outsideSale.amounts, p.lines) : amountsOfLines(p.lines, p.currency);
+  if (explicit && amounts) needsYes(channel);
   const entered = c.s.orders.find(order => order.outsideSale?.id === saleId && enteredBy(order, channel));
   if (entered && (!matches(perItem(entered.lines, line => decimal(line.quantity)), perItem(p.lines, line => decimal(line.quantity, true))) || amounts && !same(amounts, entered.outsideSale.amounts)))
     fail('SALE_CONFLICT', `${entered.reference} is this sale already, with other goods or another amount. Nothing was changed. Compare it, and tell a corrected amount with order.outsideAmounts.`, { orderId: entered.id, reference: entered.reference, amounts: entered.outsideSale.amounts });
@@ -124,6 +130,7 @@ function applyAmounts(c: Context, order: Row, amounts: Told | null) {
 function ownSale(c: Context, p: any): Row {
   const channel = shop(c), order = get(c.s, 'orders', p.orderId);
   if (!enteredBy(order, channel)) throw new Problem('STALL_KEY', 'This order was not entered by this shop.', null, 403);
+  needsYes(channel);
   if (!SALE.test(String(p.saleId)) || order.outsideSale && order.outsideSale.id !== p.saleId) fail('SALE_ID', 'This sale id does not belong to this order. Nothing was changed.');
   if (!order.outsideSale) {
     order.outsideSale = { id: p.saleId, amounts: fromPriceList(order) ? null : amountsOfLines(order.lines, order.currency), refunds: [] };
@@ -179,7 +186,7 @@ function recordRefund(c: Context, order: Row, refund: any): Row {
 export function shopSales(s: State, channel: Row) {
   const books = s.bookConnections.find(r => r.enabled), parcels = new Map(s.shipments.filter(sh => { const order = s.orders.find(o => o.id === sh.orderId); return order && enteredBy(order, channel); }).map(sh => [sh.id, sh]));
   return {
-    sales: { contract: 1, enteredBy: books ? books.stallSales ?? 'pier' : null, exportDays: books?.stallPeriods ?? [] },
+    sales: { contract: 1, mayTellAmounts: mayTellAmounts(channel), enteredBy: books ? books.stallSales ?? 'pier' : null, exportDays: books?.stallPeriods ?? [] },
     returns: s.returns.filter(r => parcels.has(r.shipmentId)).map(r => ({ id: r.id, orderId: parcels.get(r.shipmentId)!.orderId, shipmentId: r.shipmentId, itemId: r.itemId, quantity: r.quantity, status: r.status, createdAt: r.createdAt })),
   };
 }

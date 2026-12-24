@@ -44,6 +44,11 @@ export function StallLink({ state, run, busy, row }: ChannelProps & { row: Conne
       <p className="muted">Stall reads Pier's stock and reserves each paid order here, under one Pier customer. {row.stallLink ? 'Creating a new key stops the old one at once.' : 'Choose that customer, then create the key.'}</p>
       <label className="field"><span>Customer for Stall's orders</span><select aria-label="Customer for Stall's orders" value={customerId} disabled={busy || working} onChange={event => setCustomerId(event.target.value)}><option value="">Choose a customer</option>{customers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><small>No shop customer yet? <button type="button" className="link" disabled={busy || working} onClick={() => void run('party.save', { name: 'Online shop (Stall)', kind: 'customer', email: '' })}>Add “Online shop (Stall)”</button></small></label>
       <div className="actions"><button className="primary" disabled={busy || working || !customerId} onClick={() => void create()}>{working ? 'Creating…' : row.stallLink ? 'Create a new key for Stall' : 'Create Stall\'s key to Pier'}</button>{row.stallLink && <button disabled={busy || working} onClick={() => void run('channel.stallUnlink', { channelId: row.id, version: row.version })}>Remove Stall's key</button>}</div>
+      {row.stallLink && <>
+        <h4>Goods Stall sold in other places</h4>
+        <p className="muted">{row.stallLink.amounts ? 'Stall may say what buyers paid for these goods, and what it paid back. If Pier enters the shop\'s sales, those amounts go to your books.' : 'Stall can take these goods off your stock. It may not say what buyers paid, or what it paid back, until you allow it.'}</p>
+        <div className="actions"><button disabled={busy || working} onClick={() => void run('channel.stallAmounts', { channelId: row.id, version: row.version, allowed: !row.stallLink.amounts })}>{row.stallLink.amounts ? 'Stop Stall saying what was paid' : 'Let Stall say what was paid'}</button></div>
+      </>}
       {problem && <p className="error" role="alert">{problem}</p>}
     </>}
     {issued && <>

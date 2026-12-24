@@ -14,7 +14,7 @@ On the Stall card in Pier, select **Customer for Stall's orders**. Use **Add “
 
 In Stall, open **Settings → Provider connections**, at the shop address followed by `/app#settings`. Paste the Pier address and key into **Connect Pier** and choose **Connect Pier**. Stall checks the key and shows **Connected**. Both apps may be on this computer or online, provided their servers can reach one another.
 
-The key permits shop stock reads and that customer's own order reservations and dispatches. It can also cancel an order the shop entered, as long as nothing on it has left, which frees its stock at once. If the order is being picked, its open lines leave the pick list; put back what was already picked. For goods the shop sold in another place it can say what was paid and what was paid back, and read who enters its sales in your books and which of its goods came back. It cannot touch any other order. Creating a new key stops the old one immediately; paste the replacement in Stall. **Remove Stall's key** stops its access.
+The key permits shop stock reads and that customer's own order reservations and dispatches. It can also cancel an order the shop entered, as long as nothing on it has left, which frees its stock at once. If the order is being picked, its open lines leave the pick list; put back what was already picked. It reads who enters the shop's sales in your books and which of its goods came back. With your separate yes it can also say what was paid, and paid back, for [goods the shop sold in another place](#sales-made-in-another-place). It cannot touch any other order. Creating a new key stops the old one immediately; paste the replacement in Stall. **Remove Stall's key** stops its access.
 
 ## Hold stock while a buyer pays
 
@@ -36,13 +36,15 @@ Stall itself does not use these commands yet. It keeps its own checkout hold and
 
 A shop also sells at a market or on another platform, and those goods leave the same shelf. With its key the shop enters such a sale in Pier. The sale is worth what the buyer paid, in the currency they paid in. As long as nobody has said what that was, the order says so and nothing of the sale goes to your books. Pier never puts your price list in its place and converts no currency. The order's page shows the sale under **Sold outside the shop**.
 
+**Your yes comes first.** A key that moves stock says nothing about money until you allow it, also after an update. On the Stall card under **Channels**, select **Let Stall say what was paid**. **Stop Stall saying what was paid** takes it back, and what was told before stays. Without your yes the shop still takes the goods off your stock, and the amount stays unknown. A new key for the same connection keeps your choice; **Remove Stall's key** ends it. An older Stall that sends a price with an order, as it always could, needs no yes.
+
 Every such sale has one id, the same in Pier, in your books and in Stall's own sales export:
 
 - The command that enters the sale is `stall-elsewhere-` and 64 characters, `0` to `9` and `a` to `f`, always the same for the same sale.
 - The sale id is `E-` and the first 32 of those characters. Pantry's invoice shows the first 18 characters of that id as its number when the export enters it.
 - Its refunds are `R-`, the sale id, `-` and `1`, `2`, `3` in order.
 
-`GET /api/pier/state` tells the shop's key how to go on. `sales.contract` is `1` when Pier takes the commands below. `sales.enteredBy` is `pier`, `stall-export`, or `null` without connected books: enter the export in your books only for `stall-export`, and only for the days in `sales.exportDays`. `returns` lists the goods that came back on this shop's own orders.
+`GET /api/pier/state` tells the shop's key how to go on. `sales.contract` is `1` when Pier takes the commands below, and `sales.mayTellAmounts` says whether you allowed amounts. Without that, amounts and refunds are refused with `SALE_PERMISSION` and nothing is changed; a sale can still be entered with `amounts: null`. `sales.enteredBy` is `pier`, `stall-export`, or `null` without connected books: enter the export in your books only for `stall-export`, and only for the days in `sales.exportDays`. `returns` lists the goods that came back on this shop's own orders.
 
 | When | Command and payload | Answer |
 | --- | --- | --- |
@@ -54,7 +56,23 @@ Every such sale has one id, the same in Pier, in your books and in Stall's own s
 
 A sale that leaves in several parcels gets one invoice for each. Together they are the amount paid to the cent, and postage is on the first. Goods that come back return to your stock; the money counts as paid back only when the shop says so.
 
-An older shop that gives no price and no currency with a sale's command id is treated as "amount unknown". Without such a command id, an order without a price is an ordinary order and takes its price from your list.
+An older shop that gives no price and no currency with a sale's command id is treated as "amount unknown". One that sends prices tells no postage, so Pier's invoice covers the goods only. Without such a command id, an order without a price is an ordinary order and takes its price from your list.
+
+**The shop's own checkout is not part of this.** Stall sends no price with an order that a buyer paid at its own checkout in another currency than USD. Pier then uses your USD list price, if there is one, and can enter that in your books. If you sell in another currency, let Stall's export enter your sales, or check each of these orders. When Pier enters the shop's own orders it leaves out postage. Add up the invoices of all parcels and compare them with the receipt before you correct anything in Pantry.
+
+### Outside sales from Pier 0.1.11 or earlier
+
+Those versions put your list price where the shop named none. Such an order carries the place and number of the sale as its customer PO. Before you change anything, look in Pantry whether somebody has corrected it already, and add up all invoices of the order: each parcel has its own.
+
+- **Not in Pantry yet.** After the update Pier holds the sale in **Books → Review queue** and sends nothing. Have the shop tell the amount, or enter the sale in Pantry yourself and choose **Skip**. Do one of the two.
+- **Already in Pantry.** Pier leaves the invoice as it is, and the shop gets `SALE_POSTED`. Compare the invoices with what the buyer paid, postage included, and credit or add the difference in Pantry once.
+- **Also recorded from Stall's export.** The review queue says that the sale stands in Pantry twice and names both entries, if the order has a price in Pier. Keep the export's entry and void or credit Pier's, or the other way round. Look for orders without a price yourself.
+
+Let one side enter these sales. While Pier enters them, do not record Stall's export for them as well.
+
+### Going back to 0.1.11
+
+Use it on the same database; no record is lost. An amount that is known is still entered once, and an unknown one keeps waiting. But 0.1.11 takes no amounts or refunds from the shop, puts your list price on new sales again when an older Stall names no price, and credits goods that come back at their price in Pier. So tell the shop to wait with outside sales until you update again, or check each one against its receipt.
 
 ## Check a paid order
 

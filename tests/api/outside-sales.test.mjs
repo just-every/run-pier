@@ -16,9 +16,10 @@ async function company(t, stallSales) {
   const inventory = await pantry.command('account.save', { code: '1300', name: 'Inventory', type: 'asset', subtype: 'other' }), cogs = await pantry.command('account.save', { code: '5000', name: 'Cost of goods', type: 'expense', subtype: 'other' });
   const revenue = (await pantry.view('state')).accounts.find(a => a.code === '4000');
   const { token } = await pantry.command('integration.create', { name: 'Pier', scopes: ['contacts:write', 'invoices:write', 'bills:write', 'journals:write', 'documents:write', 'payments:read', 'payments:write', 'reports:read', 'post'] });
-  const net = { loseInvoice: false };
+  const net = { loseInvoice: false, beforeInvoice: null };
   const pier = await installation({ async outboundService(request) {
     if (new URL(request.url).hostname.endsWith('.example.test')) return Response.json({ products: [], orders: [] });
+    if (net.beforeInvoice && request.method === 'GET' && /invoices/.test(request.url)) { const act = net.beforeInvoice; net.beforeInvoice = null; await act(); }
     const response = await fetch(request.url, { method: request.method, headers: Object.fromEntries([...request.headers].filter(([key]) => !['transfer-encoding', 'content-length', 'host', 'connection'].includes(key))), ...(request.method === 'GET' ? {} : { body: await request.arrayBuffer() }) });
     if (net.loseInvoice && request.method === 'POST' && request.url.endsWith('/invoices')) { net.loseInvoice = false; await response.text(); throw new Error('Answer lost after Pantry saved the invoice'); }
     return response;
@@ -28,9 +29,12 @@ async function company(t, stallSales) {
   await pier.command('priceList.save', { customerId: null, itemId: listed.id, price: '24.50' });
   const connection = { baseUrl: pantry.origin, integrationToken: token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: revenue.id, taxCode: 'exempt', stallSales };
   await pier.command('book.connect', connection);
-  async function shop(name, customer = b.customer) {
+  /** The owner lets a shop say what was paid, or takes that back. */
+  const allow = async (channel, allowed) => { const { id, version } = (await pier.state()).channels.find(row => row.id === channel.id); return pier.command('channel.stallAmounts', { channelId: id, version, allowed }); };
+  async function shop(name, customer = b.customer, allowed = true) {
     const channel = await pier.command('channel.save', { name, provider: 'stall', baseUrl: `https://${name.toLowerCase()}.example.test`, warehouse: 'North', credentials: { accessToken: 'synthetic' } });
     const { key } = await pier.command('channel.stallKey', { channelId: channel.id, version: channel.version, customerId: customer.id }), as = `pier_channel=${key}`;
+    if (allowed) await allow(channel, true);
     const ask = async (type, payload, commandId = crypto.randomUUID()) => (await pier.request('/api/pier/commands', { method: 'POST', as, body: { commandId, type, payload } })).json();
     const say = async (...args) => { const value = await ask(...args); assert.equal(value.ok, true, JSON.stringify(value)); return value.result; };
     const refused = async (code, ...args) => { const value = await ask(...args); assert.equal(value.error?.code, code, JSON.stringify(value)); return value.error; };
@@ -63,12 +67,12 @@ async function company(t, stallSales) {
     return pier.command('return.restock', { returnId: returned.id, version: approved.version });
   };
   const show = async (what, order) => t.diagnostic(`${stallSales} · ${what} · stock listed ${await stock(listed)}, plain ${await stock(plain)} · ledger ${JSON.stringify(await ledger())} · ${order ? (await invoice(order)).map(j => `${j.status}${j.enteredBy ? ` by ${j.enteredBy}` : ''} ${j.total ?? '-'}${j.reason || j.resolution ? `: ${j.reason || j.resolution}` : ''}`).join(' | ') || 'no invoice planned' : ''}`);
-  return { pantry, pier, b, listed, plain, connection, net, shop, paid, sync, stock, jobs, invoice, ledger, fromExport, back, show };
+  return { pantry, pier, b, listed, plain, connection, net, shop, allow, paid, sync, stock, jobs, invoice, ledger, fromExport, back, show };
 }
 
 test('Pier enters outside sales: each takes its stock once and reaches Pantry once, at the amount paid', { concurrency: true }, async t => {
   const w = await company(t, 'pier'), { listed, plain, paid, sync, stock, invoice, ledger, show, net, pier, b } = w, etsy = await w.shop('Kiln');
-  assert.deepEqual((await etsy.read()).sales, { contract: 1, enteredBy: 'pier', exportDays: [] });
+  assert.deepEqual((await etsy.read()).sales, { contract: 1, mayTellAmounts: true, enteredBy: 'pier', exportDays: [] });
 
   // The older caller says neither price nor currency: once with a USD 24.50 list price, once without any.
   const olds = [['Etsy 1001', listed], ['Etsy 1002', plain]], orders = {};
@@ -145,8 +149,24 @@ test('Pier enters outside sales: each takes its stock once and reaches Pantry on
   assert.deepEqual([priced.total, priced.outsideSale.amounts.lines, priced.outsideSale.amounts.postage], ['10.000000000000', [{ itemId: plain.id, paid: '10.00' }], null]);
   const listOrder = await etsy.say('order.create', { customerId: b.customer.id, channel: 'stall', lines: [{ itemId: listed.id, quantity: '1' }] });
   assert.deepEqual([Number(listOrder.lines[0].price), listOrder.outsideSale], [24.5, undefined], 'an order without a sale id still takes the list price');
+  // Corrected while Books is already sending it: the old amount does not go out.
+  const moving = await etsy.say(...etsy.current('Market 8', [[plain, '1']], paid(plain, '18.00'))), sold = (await ledger()).sales; let corrected;
+  await etsy.send('Market 8', moving); net.beforeInvoice = async () => { corrected = await etsy.ask(...etsy.tell('Market 8', moving, paid(plain, '19.00'))); }; await sync();
+  assert.equal(corrected?.ok, true, JSON.stringify(corrected)); assert.deepEqual((await invoice(moving)).map(j => [j.status, j.total]), [['posted', '19.00']]); assert.equal((await ledger()).sales, sold + 1900);
+  await stockOnly(w);
   await otherShops(w, etsy, late);
 });
+
+/** A key made for stock moves goods. It states no money until the owner lets it. */
+async function stockOnly({ shop, allow, pier, plain, paid, stock }) {
+  const fair = await shop('Barn', undefined, false), free = Number(await stock(plain)); assert.equal((await fair.read()).sales.mayTellAmounts, false);
+  await fair.refused('SALE_PERMISSION', ...fair.current('Barn 1', [[plain, '1']], paid(plain, '8.00'))); assert.equal(Number(await stock(plain)), free);
+  const order = await fair.say(...fair.current('Barn 1', [[plain, '1']], null)); assert.equal(Number(await stock(plain)), free - 1);
+  await fair.refused('SALE_PERMISSION', ...fair.tell('Barn 1', order, paid(plain, '8.00'))); await fair.refused('STALL_KEY', 'channel.stallAmounts', { channelId: fair.channel.id, allowed: true });
+  await allow(fair.channel, true); assert.equal((await fair.say(...fair.tell('Barn 1', order, paid(plain, '8.00')))).outsideSale.amounts.total, '8.00');
+  await allow(fair.channel, false); await fair.refused('SALE_PERMISSION', ...fair.refund('Barn 1', order, 1, '8.00')); assert.deepEqual((await fair.own(order)).outsideSale.refunds, []);
+  await pier.command('order.cancel', { orderId: order.id, reason: 'Not sent' });
+}
 
 /** Another shop has its own sales, also under the same place and number, and reads and changes nothing of the first one's. */
 async function otherShops({ shop, pier, b, plain, listed, paid, stock, sync, ledger, invoice }, etsy, late) {
@@ -171,7 +191,7 @@ async function otherShops({ shop, pier, b, plain, listed, paid, stock, sync, led
 
 test('Stall’s export enters outside sales: Pier takes the stock and enters only what the goods cost', { concurrency: true }, async t => {
   const w = await company(t, 'stall-export'), { listed, plain, paid, sync, stock, invoice, ledger, show } = w, etsy = await w.shop('Kiln');
-  assert.deepEqual((await etsy.read()).sales, { contract: 1, enteredBy: 'stall-export', exportDays: [{ from: null, until: null }] });
+  assert.deepEqual((await etsy.read()).sales, { contract: 1, mayTellAmounts: true, enteredBy: 'stall-export', exportDays: [{ from: null, until: null }] });
   const sold = [['Etsy 1001', listed, 'older'], ['Etsy 1002', plain, 'older'], ['Market 7', listed, 'current']], orders = {};
   for (const [label, item, caller] of sold) {
     const before = Number(await stock(item)), order = orders[label] = await etsy.say(...etsy[caller](label, [[item, '1']], null));

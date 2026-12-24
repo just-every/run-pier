@@ -16,8 +16,8 @@ import { execute } from '../api';
 // entered while nothing has left, under the connection's owner approval.
 
 const KEY = /(?:^|;\s*)pier_channel=(pier_stall_[a-f0-9]{64})(?:;|$)/;
-// It says what was paid for a sale it made in another place, and what it paid back,
-// and reads who enters its sales in the books and which of its goods came back.
+// With the owner's separate yes it says what was paid for a sale it made in another place,
+// and what it paid back. It reads who enters its sales in the books and which of its goods came back.
 const OUTSIDE = ['order.outsideAmounts', 'order.outsideRefund'];
 const OWN_ORDER = ['order.channelPayment', 'dispatch.create', 'order.cancel', ...OUTSIDE], HOLD = ['checkout.hold', 'checkout.release'], ALLOWED = ['order.create', ...OWN_ORDER, ...HOLD];
 export const newStallKey = () => 'pier_stall_' + Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, '0')).join('');
@@ -73,7 +73,7 @@ export async function stallLink(request: Request, env: Bindings): Promise<Respon
   try { body = JSON.parse(await request.text()); } catch { return refuse('Malformed JSON.', 400); }
   const { commandId, type, payload = {} } = body ?? {};
   if (typeof commandId !== 'string' || !/^[-a-zA-Z0-9_]{8,100}$/.test(commandId) || !ALLOWED.includes(type) || !payload || typeof payload !== 'object')
-    return refuse('A Stall key holds stock for a checkout, reserves, dispatches and cancels shop orders, and says what was paid for its sales in other places. It does nothing else.', 403);
+    return refuse('A Stall key holds stock for a checkout, reserves, dispatches and cancels shop orders, and, if the owner allows it, says what was paid for its sales in other places. It does nothing else.', 403);
   if (type === 'order.create' && payload.customerId !== customerId) return refuse('Stall orders belong to the shop customer chosen in Pier.', 403);
   if (OWN_ORDER.includes(type) && s.orders.find(o => o.id === payload.orderId)?.customerId !== customerId) return refuse('Stall dispatches and cancels only its own shop orders.', 403);
   if (OUTSIDE.includes(type) && s.orders.find(o => o.id === payload.orderId)?.routing?.source !== `channel:${channel.id}`) return refuse('This order was not entered by this shop.', 403);
