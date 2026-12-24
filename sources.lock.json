@@ -349,7 +349,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "bc2137880c25b38e0f9d7ac15935f9c5402672bae8feae15443f56c89daef6a3",
+      "sha256": "967f6df8122a6a7ede23e579c157835954504f0801fa6771baed089c38eb4e11",
       "executable": false
     },
     "CLAUDE.md": {
@@ -401,7 +401,7 @@
       "executable": false
     },
     "docs/books.md": {
-      "sha256": "7ce7c52ba3582fe55d231b72dda9f728e30f78e5e845a22be85c40d1cd1c0e38",
+      "sha256": "a914899b8fd0dbf6220388990500d2f9c10016445f4945f2bbaa300e5d93f3fa",
       "executable": false
     },
     "docs/business-documents.md": {
@@ -529,7 +529,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "7cd8a87b564e17bc94764693c6a772f67cd76a0c5a0e847238d0739cfe4eefd6",
+      "sha256": "fb9e69bdd374d63e0af0c78e9d2fc1a22d74727e4d7298c08cefd41700d2f67c",
       "executable": false
     },
     "docs/traceability.md": {
@@ -1081,7 +1081,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "8d3d0a7d78c203f86b1bd1427bc1c405a69980ece3ebbe3e999dde33db2d0f03",
+      "sha256": "830a6e0a9b7bd1b1b124fea5495d1a0e5d3c89fd252c9e201572689767da0212",
       "executable": false
     },
     "rer-project.json": {
@@ -4177,7 +4177,7 @@
       "executable": false
     },
     "src/pier/books/jobs.ts": {
-      "sha256": "5cb78d88ab4f6c37ec2cfccfa930ea72a00ec5152ab391ea01b2847a8c3c69ad",
+      "sha256": "8538fe6c893ed1d378d746a69aef0baa67a907106547152c027d94d846092673",
       "executable": false
     },
     "src/pier/books/missing-invoices.ts": {
@@ -4193,7 +4193,7 @@
       "executable": false
     },
     "src/pier/books/outside-sales.ts": {
-      "sha256": "fb6f862132c821f00a534d59ac2879626f3b2740f6a079d437aab978787a03c2",
+      "sha256": "d2392b95ed027cf9fdba3cd7262bdfd08e463c46aa184e359bcaeeffbc0b305a",
       "executable": false
     },
     "src/pier/books/pantry-accounts.ts": {
@@ -4233,7 +4233,7 @@
       "executable": false
     },
     "src/pier/books/stall-sales.ts": {
-      "sha256": "5b906da44887f76eb9af8c653b120c22df8330285f340bb0cbecdd7e096a8f73",
+      "sha256": "137f7fc2041b4607b29e4ff7c163568fd3a18e83f2d52a7761fdfc10f6e24e95",
       "executable": false
     },
     "src/pier/books/supplier-bill-documents.ts": {
@@ -6213,7 +6213,7 @@
       "executable": false
     },
     "tests/api/outside-sales.test.mjs": {
-      "sha256": "30ff2529f5581b70f00dd8816cebbf9fe67c0f672c3ba3080cdc3702522eb973",
+      "sha256": "30bc4bc3c985483eeda4605de7d46a4072fc070a27fac41f0f8792a4dc82555c",
       "executable": false
     },
     "tests/api/overdue-lines.test.mjs": {
