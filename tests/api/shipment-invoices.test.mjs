@@ -186,10 +186,11 @@ async function verifyShipmentInvoiceReview(t) {
 }
 
 async function verifyChannelInvoicesStayInBooks(t) {
+  const sold = [];
   const { h, b } = await invoiceStock(t, {
     outboundService(request) {
       assert.equal(new URL(request.url).hostname, 'shop.example.test');
-      return Response.json({ products: [], orders: [] });
+      return Response.json({ products: [], orders: sold });
     },
   });
   await h.command('sales.taxTable', { state: 'CA', rate: '8', reason: 'Reviewed tax' });
@@ -198,6 +199,9 @@ async function verifyChannelInvoicesStayInBooks(t) {
   const orderPayload = { customerId: b.customer.id, warehouse: 'North', shipTo: { state: 'CA', country: 'US' }, lines: [{ itemId: b.item.id, quantity: '2', price: '10' }] };
   const channelOrder = await h.command('order.create', orderPayload, { as: `pier_channel=${link.key}` });
   assert.equal(channelOrder.routing.source, `channel:${channel.id}`);
+  // The shop lists its order with what the buyer paid. Books enters nothing for it before that.
+  sold.push({ id: 'shop-1', currency: 'usd', customerEmail: 'buyer@example.test', shippingCents: 0, totalCents: 2000, reservation: { id: channelOrder.id }, lines: [{ sku: b.item.sku, quantity: 2, unitCents: 1000 }], payment: { intentId: null, paidAt: channelOrder.createdAt } });
+  await h.command('channel.sync', {});
   const nativeOrder = await h.command('order.create', orderPayload);
   const channelShipment = await h.command('dispatch.create', dispatch(channelOrder, 'Channel shipment', '1'));
   const nativeShipment = await h.command('dispatch.create', dispatch(nativeOrder, 'Native shipment', '1'));
