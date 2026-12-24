@@ -5,14 +5,21 @@ import { fromPriceList } from '../outside-sales';
 import type { BookDocument } from './adapters/types';
 import { dollars } from './dollars';
 import { bookReference, Held, type JobPlanner } from './jobs';
-import { enteredFromStall } from './stall-sales';
+import { enteredFromStall, fromStall } from './stall-sales';
 import { parcelInvoiceSent, writtenInPier } from './written-in-pier';
 
 const TELL = 'Say in Stall what was paid; Pier prepares the entry again on the next sync.', BY_HAND = 'enter the sale in Pantry yourself, then choose Skip.';
 
-/** Why Pier does not enter this outside sale by itself: nobody said what was paid, or it was paid in another currency. */
-export function heldSale(order: Row) {
+/** A shop leaves the price out of an order from its own checkout when the buyer paid in another currency than USD. Earlier versions of Pier put the list price there. */
+const priceNotNamed = (c: Context, order: Row) => !order.outsideSale && fromStall(c.s, order) && order.lines.some((line: Row) => line.price === null || line.priceSnapshot?.source === 'priceList');
+
+/** Why Pier does not enter this shop sale by itself: nobody said what was paid, or it was paid in another currency. */
+export function heldSale(c: Context, order: Row) {
   if (fromPriceList(order)) throw new Held(`${order.reference} was sold outside the shop and took its price from your price list. Nobody has said what was paid.`, `${TELL} If Stall cannot tell Pier, ${BY_HAND}`);
+  if (priceNotNamed(c, order)) {
+    const currency = c.s.channelOrders.find(o => o.orderId === order.id)?.source.currency ?? 'another currency than USD';
+    throw new Held(`The buyer of ${order.reference} paid the shop in ${currency}. Pier enters only USD sales. It does not convert this one or use your price list for it.`, `Look up in Stall what was paid and ${BY_HAND}`);
+  }
   const sale = order.outsideSale;
   if (!sale) return;
   // A person who priced the order answered for it.
@@ -76,6 +83,11 @@ function refundCredit(c: Context, connection: Row, order: Row, parcel: Row, refu
   return { key: `credit:${refund.id}:${parcel.id}`, kind: 'credit', date: [refund.at, parcel.createdAt].sort()[1].slice(0, 10), reference: bookReference('CR', sha256(`${refund.id}:${parcel.id}`)),
     creditForReference: bookReference('INV', parcel.id), party: { id: customer.id, name: customer.name, kind: 'customer' }, total,
     lines: [{ description: `Paid back on ${order.reference} · ${refund.id}`, quantity: '1', unitPrice: total, amount: total, account: connection.revenueAccountId }] };
+}
+
+/** Goods came back whose price in Pier is not what the buyer paid, so it is not what the buyer got back either. */
+export function heldReturn(c: Context, order: Row) {
+  if (priceNotNamed(c, order)) throw new Held(`Goods of ${order.reference} came back. Its price in Pier is not what the buyer paid, so Pier credits nothing.`, 'If the buyer got money back, credit it in Pantry. Then choose Skip.');
 }
 
 /** Goods of an outside sale came back. Their cost returns to stock; the money waits for the shop's word. */

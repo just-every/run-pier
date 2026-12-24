@@ -9,7 +9,7 @@ import { stallSaleInBooks } from './stall-sales';
 
 /** The invoice Pier makes for a parcel by itself, for orders whose invoices nobody writes in Pier. */
 export function shipmentInvoice(c: Context, connection: Row, order: Row, shipment: Row): BookDocument {
-  heldSale(order);
+  heldSale(c, order);
   if ((order.currency ?? 'USD') !== 'USD') throw new Error(`This order is in ${order.currency}; Pier posts only USD invoices to the ledger. Enter it there yourself.`);
   const customer = c.s.parties.find(p => p.id === order.customerId)!, account = connection.revenueAccountId;
   const billed = (l: Row, total: string) => ({ itemId: l.itemId, description: `${c.s.items.find(i => i.id === l.itemId)?.sku} · shipped ${l.quantity} · ${shipment.reference}`, quantity: '1', unitPrice: total, amount: total, account });

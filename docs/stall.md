@@ -56,9 +56,9 @@ Every such sale has one id, the same in Pier, in your books and in Stall's own s
 
 A sale that leaves in several parcels gets one invoice for each. Together they are the amount paid to the cent, and postage is on the first. Goods that come back return to your stock; the money counts as paid back only when the shop says so.
 
-An older shop that gives no price and no currency with a sale's command id is treated as "amount unknown". One that sends prices tells no postage, so Pier's invoice covers the goods only. Without such a command id, an order without a price is an ordinary order and takes its price from your list.
+An older shop that gives no price and no currency with a sale's command id is treated as "amount unknown". One that sends prices tells no postage, so Pier's invoice covers the goods only. Without such a command id, an order is one from the shop's own checkout.
 
-**The shop's own checkout is not part of this.** Stall sends no price with an order that a buyer paid at its own checkout in another currency than USD. Pier then uses your USD list price, if there is one, and can enter that in your books. If you sell in another currency, let Stall's export enter your sales, or check each of these orders. When Pier enters the shop's own orders it leaves out postage. Add up the invoices of all parcels and compare them with the receipt before you correct anything in Pantry.
+**The shop's own checkout is not part of this.** Stall names the price of every order paid in USD. When a buyer paid in another currency, it sends the order without a price. Pier takes the goods off your stock, leaves the order unpriced and enters no sale. Your price list is not used. Once the goods have left, the order waits in **Books → Review queue**: look up in Stall what was paid, enter the sale in Pantry yourself and choose **Skip**. If your books are kept in the currency your shop sells in, let Stall's export enter your sales instead. When Pier enters the shop's own orders it leaves out postage. Add up the invoices of all parcels and compare them with the receipt before you correct anything in Pantry.
 
 ### Outside sales from Pier 0.1.11 or earlier
 
@@ -68,11 +68,17 @@ Those versions put your list price where the shop named none. Such an order carr
 - **Already in Pantry.** Pier leaves the invoice as it is, and the shop gets `SALE_POSTED`. Compare the invoices with what the buyer paid, postage included, and credit or add the difference in Pantry once.
 - **Also recorded from Stall's export.** The review queue says that the sale stands in Pantry twice and names both entries, if the order has a price in Pier. Keep the export's entry and void or credit Pier's, or the other way round. Look for orders without a price yourself.
 
+- **From the shop's own checkout, paid in another currency than USD.** Those versions put your list price on these orders too. One that is not in Pantry yet waits in the review queue: enter it in Pantry yourself and choose **Skip**. To find those already in Pantry, compare Stall's orders in other currencies with Pier's invoices for the shop's customer, and correct each once.
+
+If goods come back from a sale that has your list price in Pier, Pier credits nothing by itself. If the buyer got money back, credit it in Pantry, then choose **Skip**.
+
 Let one side enter these sales. While Pier enters them, do not record Stall's export for them as well.
 
 ### Going back to 0.1.11
 
-Use it on the same database; no record is lost. An amount that is known is still entered once, and an unknown one keeps waiting. But 0.1.11 takes no amounts or refunds from the shop, puts your list price on new sales again when an older Stall names no price, and credits goods that come back at their price in Pier. So tell the shop to wait with outside sales until you update again, or check each one against its receipt.
+**Empty the review queue first.** 0.1.11 enters your list price for a sale that it priced itself and that still waits there, and for goods that came back from one. Have the shop tell the amount, or enter it in Pantry and choose **Skip**, before you go back.
+
+Then use 0.1.11 on the same database; no record is lost. An amount that is known is still entered once, and a sale without a price keeps waiting. But 0.1.11 takes no amounts or refunds from the shop, puts your list price on new sales again when Stall names no price, and credits goods that come back at their price in Pier. So tell the shop to wait with outside sales until you update again, and check each sale without a USD price against its receipt.
 
 ## Check a paid order
 

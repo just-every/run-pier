@@ -6,7 +6,7 @@ const CHOICES = ['pier', 'stall-export'];
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
 const paidDay = (order: Row): string => (order.channelPayment?.paidAt ?? order.createdAt).slice(0, 10);
 
-const fromStall = (state: State, order: Row) => state.channels.some(channel => channel.provider === 'stall'
+export const fromStall = (state: State, order: Row) => state.channels.some(channel => channel.provider === 'stall'
   && [order.channelId, order.routing?.source].some(source => source === channel.id || source === `channel:${channel.id}`));
 const saleJobs = (state: State, order: Row) => state.bookJobs.filter(j => j.kind === 'invoice' && j.sourceKind === 'order' && j.sourceId === order.id);
 

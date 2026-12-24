@@ -55,10 +55,11 @@ function readAmounts(value: any, lines: Row[]): Told {
   return told(currency, paid, cash(value.postage, currency, 'The postage paid'));
 }
 
-/** The connected shop behind this command; nobody else enters or corrects an outside sale. */
+/** The connected shop behind this command, if there is one. */
+export const shopOf = (c: Context): Row | undefined => c.backgroundPolicy?.collection === 'channels' ? c.s.channels.find(ch => ch.id === c.backgroundPolicy!.id && ch.provider === 'stall') : undefined;
+/** Nobody else enters or corrects an outside sale. */
 function shop(c: Context): Row {
-  const channel = c.backgroundPolicy?.collection === 'channels' ? c.s.channels.find(ch => ch.id === c.backgroundPolicy!.id && ch.provider === 'stall') : undefined;
-  return channel ?? fail('OUTSIDE_SALE', 'Only a connected shop enters its outside sales, with its own key.');
+  return shopOf(c) ?? fail('OUTSIDE_SALE', 'Only a connected shop enters its outside sales, with its own key.');
 }
 /** The owner's own yes that this shop may state money. A key that was made for stock does not have it. */
 const mayTellAmounts = (channel: Row) => Boolean(channel.stallLink?.amounts);

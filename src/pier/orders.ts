@@ -27,7 +27,7 @@ import {
   type Row,
 } from "./model";
 import { orderPrice, priceUnpricedLines, retainUsdTotal, salesCurrency, UNPRICED } from "./pricing";
-import { outsideSale, outsideSaleCommands, recordOutsideSale } from "./outside-sales";
+import { outsideSale, outsideSaleCommands, recordOutsideSale, shopOf } from "./outside-sales";
 import { codeOwners } from "./catalogue-fields";
 import { amount, money, toCents } from "./money";
 import { recordChannelPayment } from "./channel-payment";
@@ -294,6 +294,7 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
       fail("LINES", "Add at least one order line.");
     const outside = outsideSale(c, p);
     if (outside?.entered) return orderView(c, outside.entered);
+    const byShop = Boolean(shopOf(c));
     const { currency, usdRate } = salesCurrency(c, p.currency, "Sales orders");
     const lines = p.lines.map((l: any) => {
       const i = item(c.s, l.itemId),
@@ -305,8 +306,9 @@ export function orders(c: Context, type: string, p: any, source?: 'pack' | 'cust
         quantity: format(quantity),
         dispatched: "0",
         cancelled: "0",
-        // Nobody else knows what was paid in another place, so such a sale never takes a price from the list.
-        ...(outside && (l.price ?? null) === null ? UNPRICED : orderPrice(c, p.customerId, i.id, quantity, l.price, currency, !p.nativeCutover)),
+        // A shop names each US dollar price itself. It leaves one out when nobody told it the amount, or when
+        // the buyer paid in another currency. The list price would be wrong in both cases.
+        ...(byShop && (l.price ?? null) === null ? UNPRICED : orderPrice(c, p.customerId, i.id, quantity, l.price, currency, !p.nativeCutover)),
         ...(kitDefinition(c.s, i.id) ? { kit: structuredClone(kitDefinition(c.s, i.id)) } : {}),
       };
     });

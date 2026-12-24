@@ -5,7 +5,7 @@ import { installation, basics, buy, receive } from './harness.mjs';
 import { pantryInstallation } from './pantry-installation.mjs';
 
 // A shop takes goods it sold in another place off Pier's shelf. Real Pier, real Pantry, the shop's own key.
-// The command ids and payloads of the older caller are those of Stall 677d9442.
+// The older caller is a Stall that does not send sale ids or amounts yet.
 const hash = label => createHash('sha256').update(label.toLowerCase()).digest('hex');
 const sale = label => { const commandId = `stall-elsewhere-${hash(label)}`; return { commandId, saleId: `E-${hash(label).slice(0, 32)}` }; };
 const day = () => new Date().toISOString().slice(0, 10);
@@ -147,8 +147,12 @@ test('Pier enters outside sales: each takes its stock once and reaches Pantry on
   // The older caller that gives prices keeps its order as before, now with the sale's id.
   const [type, payload, id] = etsy.older('Etsy 1005', []), priced = await etsy.say(type, { ...payload, currency: 'USD', lines: [{ itemId: plain.id, quantity: '2', price: '3.33' }, { itemId: plain.id, quantity: '1', price: '3.34' }] }, id);
   assert.deepEqual([priced.total, priced.outsideSale.amounts.lines, priced.outsideSale.amounts.postage], ['10.000000000000', [{ itemId: plain.id, paid: '10.00' }], null]);
-  const listOrder = await etsy.say('order.create', { customerId: b.customer.id, channel: 'stall', lines: [{ itemId: listed.id, quantity: '1' }] });
-  assert.deepEqual([Number(listOrder.lines[0].price), listOrder.outsideSale], [24.5, undefined], 'an order without a sale id still takes the list price');
+  // The shop's own checkout, paid in another currency: Stall names no price, and USD 24.50 from the list would be wrong.
+  const own = await etsy.say('order.create', { customerId: b.customer.id, channel: 'stall', lines: [{ itemId: listed.id, quantity: '1' }] }), books = await ledger();
+  assert.deepEqual([own.lines[0].price, own.total, own.outsideSale], [null, null, undefined]);
+  await etsy.say('dispatch.create', { orderId: own.id, shipmentReference: 'Own 1', lines: [{ orderLineId: own.lines[0].id, quantity: '1' }] }); await sync();
+  const [unposted] = await invoice(own); assert.deepEqual([unposted.status, unposted.document, unposted.attempted], ['review', null, false]); assert.match(unposted.reason, /another currency/);
+  assert.deepEqual(await ledger(), { sales: books.sales, cost: books.cost + 25, stock: books.stock - 25 });
   // Corrected while Books is already sending it: the old amount does not go out.
   const moving = await etsy.say(...etsy.current('Market 8', [[plain, '1']], paid(plain, '18.00'))), sold = (await ledger()).sales; let corrected;
   await etsy.send('Market 8', moving); net.beforeInvoice = async () => { corrected = await etsy.ask(...etsy.tell('Market 8', moving, paid(plain, '19.00'))); }; await sync();
