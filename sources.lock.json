@@ -325,7 +325,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b64f10fb5ddd05f8a4abf2334c0c035d6975877c0e6b0f1752132364be49a529",
+      "sha256": "76a933ad06f505f43768dcb267c6260c222c173ca05e8580d699bf1c80deac3f",
       "executable": false
     },
     "agent-surface.json": {
@@ -349,7 +349,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "d401a60a2ec1ff38710ecd51d3815457a207beca266776220d90c12d886fdc87",
+      "sha256": "d54a73e5c38b95fa319d97ae0a3c700b7e1d2a60dfddef9c0b16f6bc6342dc71",
       "executable": false
     },
     "CLAUDE.md": {
@@ -357,7 +357,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c668e411933792dbb151778376058793c48d73dd188a3f3f06948a4a50d34947",
+      "sha256": "2685e88d2a9e9b432b2e134aad34f1ef4c17b822fc653286f146ae71310c54c7",
       "executable": false
     },
     "DEMO.md": {
@@ -529,7 +529,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "44dfb964ab21cb65c88959dbfc22e1f5483cc0447c735831d0746815f664f286",
+      "sha256": "dd715fefd58e5a3292ff393a6d0d930634723322ccbcbef0796eb6d071e230e6",
       "executable": false
     },
     "docs/traceability.md": {
@@ -1081,7 +1081,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "97ea60ee76ae07267288c10e7f90477dddb574d4373fe137010e68312027c840",
+      "sha256": "6cd6570bc8df3f300d82b462d5d79b3e396976d8cde40dcfc690ee0a5247d133",
       "executable": false
     },
     "rer-project.json": {
@@ -6169,7 +6169,7 @@
       "executable": false
     },
     "tests/api/item-agent.test.mjs": {
-      "sha256": "fe1fbb5dc373a306316f9add0d89bd6f3c8d628ac7dfb04d109214970aac726a",
+      "sha256": "f8a9900412ba52259bd6a2464248ab3730fd4e55edd45b61e01e222a6111ce9a",
       "executable": false
     },
     "tests/api/kits-fixture.mjs": {
@@ -6213,7 +6213,7 @@
       "executable": false
     },
     "tests/api/outside-sales.test.mjs": {
-      "sha256": "68fea51ecbd7afbc75fdc27f22cb9de02267b14a2c2ce71f141502e3bfc49d21",
+      "sha256": "2ad14840d80aad3ea7569fe68e0fd105486c90faf1fc94bcf4c7b56dc3d6f4ba",
       "executable": false
     },
     "tests/api/overdue-lines.test.mjs": {
