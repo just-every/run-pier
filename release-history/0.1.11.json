@@ -1,0 +1,8 @@
+{
+  "version": "0.1.11",
+  "previousVersion": "0.1.10",
+  "publicReleaseNotes": "Your agent can add an item to your catalogue and correct one. A connected shop can set a whole basket aside while its buyer pays, so the last piece is sold once, and it can cancel its own unsent order, which frees the stock at once. Stall does not use either yet; a later version of it will. An order without a warehouse uses the only one you have, or says that nothing is set aside and what is missing. Stock shows held pieces in a column of their own, so Reserved now counts orders only. An agent whose access was renewed gets the first answer again when it repeats a request, instead of a conflict.",
+  "migrations": [],
+  "breaking": false,
+  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies, which pin rer 0.2.281 as before, and rebuild. There are no migrations, and the update sends no mail and enters nothing in Pantry. Tell the owner that Reserved in Stock no longer includes pieces held for a checkout or a transfer: they stand under Held. Orders that waited without a warehouse stay as they are until somebody reserves them; with a single warehouse they then ship from it. To go back, use v0.1.10 on the same database: no record is lost. That version does not know checkout holds, so pieces in an open checkout go back on sale there and can be sold to somebody else. After the next update such a hold ends, and the buyer's order says that nothing was kept."
+}
