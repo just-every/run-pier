@@ -26,7 +26,7 @@ What is new:
 - **Voided invoices.** If a sale was voided in Pantry while its credit still counts, Books says so and names both.
 - **Your yes for amounts.** A shop's key moves stock. It says nothing about money until you select **Let Stall say what was paid** on the Stall card under **Channels**, also after this update.
 - **Orders in another currency.** An order that a buyer paid at your shop's own checkout in another currency than USD stays without a price in Pier and waits in the review queue. Before, it could enter your books at your USD list price.
-- **Changing who enters shop sales.** If you change to Stall's export, it now starts after the last shop sale that you settled in the review queue, not only after the last one that Pier sent. A sale you entered by hand is then not brought again.
+- **Changing who enters shop sales.** If you change to Stall's export, it now starts after the last shop sale that you settled in the review queue, not only after the last one that Pier sent. A sale you entered by hand is then not brought again. If the export brings a refund of a sale that Pier entered, Pantry refuses it and asks for the sale: do not send it, because Pier credits that refund itself.
 
 Known limits:
 
