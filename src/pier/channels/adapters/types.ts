@@ -40,6 +40,8 @@ export interface ChannelOrder {
   notPaidHere?: string
   /** The prices already contain sales tax. */
   taxInside?: true
+  /** The day staff received a payment that no provider confirms. No bank entry follows from it, so the invoice stays owed. */
+  paidOn?: string
   payment?: { provider: 'stripe'; reference: string; amount: string; currency: string; paidAt: string; orderReference: string }
   reservationId?: string
   shipTo?: {address1?:string;state?:string;postalCode?:string;country?:string}

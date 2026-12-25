@@ -30,6 +30,7 @@ export function recordChannelCharges(c: Context, order: Row, source: ChannelOrde
       fail('CHANNEL_PAYMENT', `The shop charged ${usdText(money(goods))} for these goods, but they come to ${usdText(money(ordered))} in Pier.`);
   }
   recordChannelPayment(c, order, source.payment);
+  if (source.paidOn) order.channelPaidOn = source.paidOn;
   if (!charges) return;
   order.channelCharges = charges;
   for (const field of ['notPaidHere', 'taxInside'] as const) { if (source[field]) order[field] = source[field]; else delete order[field]; }

@@ -16,6 +16,8 @@ function refunds(o: any): ChannelRefund[] {
     ...(o.stripeRefunds ?? []).filter((r: any) => !r.failed).map((r: any) => ({ id: r.stripeId, amount: dollars(r.amountCents), at: r.at, status: 'waiting', unrecorded: true })),
   ] as ChannelRefund[];
 }
+/** Staff take cash, a check or a bank transfer themselves. Stall's feed then keeps `payment` back and sends their record of it. */
+const paidWith = (o: any) => o.payment ?? (o.manualPayment ? { source: 'staff', paidAt: o.manualPayment.at } : undefined);
 /** The orders that Stall's own sales export leaves out as well, because no money came in for them. */
 const notPaidHere = (o: any) => o.payment.source === 'store_credit' ? 'was paid with store credit' : o.movedFrom ? 'was paid in another shop before it moved to Stall'
   : o.imported || o.analyticsExcluded === 'imported' ? 'is an old order that was moved into Stall' : o.test || o.analyticsExcluded === 'test' || o.payment.source !== 'staff' && /^cs_test_/.test(o.payment.sessionId ?? '') ? 'is a test order' : undefined;
@@ -24,7 +26,7 @@ function order(o: any): ChannelOrder {
   const currency = o.currency.toUpperCase();
   // Downloads never reach the warehouse, so Pier's order does not hold them.
   const goods = o.lines.filter((l: any) => !l.digitalFile), downloads = o.lines.filter((l: any) => l.digitalFile);
-  const link = { externalId: o.id, reference: o.id, customer: o.customerEmail ?? 'Erased Stall customer', currency, reservationId: o.reservation.id };
+  const link = { externalId: o.id, reference: o.id, customer: o.customerEmail ?? 'Erased Stall customer', currency, reservationId: o.reservation.id, ...(o.manualPayment ? { paidOn: o.manualPayment.receivedOn } : {}) };
   const lines = goods.map((l: any) => ({ externalId: l.sku, sku: l.sku, quantity: String(l.quantity) }));
   // Pier keeps sales in US dollars, so Stall reserves another currency's goods without their money.
   if (currency !== 'USD') return { ...link, lines };
@@ -62,7 +64,7 @@ export function createStallAdapter(config: ChannelConfig): Adapter {
       const state = await read('/api/stall/state');
       // Payment and reservation stay with Stall. Never import an unpaid cart or
       // race its reservation request; link the existing Pier order by identity.
-      return state.orders.filter((o: any) => o.payment && o.reservation?.id).map(order);
+      return state.orders.map((o: any) => ({ ...o, payment: paidWith(o) })).filter((o: any) => o.payment && o.reservation?.id).map(order);
     },
     async stock(listing: Listing, quantity: string) {
       const catalogue = await read('/api/stall/catalogue', false);

@@ -91,7 +91,7 @@ test('channel order reserves once and publishes net stock to every channel withi
   const disputed = await shopOrder('disputed', 2000), behind = await shopOrder('behind', 1875);
   // An order paid without a card, or in another currency, is linked without a card payment.
   const noCard = await shopOrder('no-card', 1875), abroad = await shopOrder('abroad', 1875);
-  edge.stallOrders[2].payment = { source: 'staff', paidAt: edge.stallOrders[2].payment.paidAt }; edge.stallOrders[3].currency = 'aud';
+  Object.assign(edge.stallOrders[2], { payment: undefined, manualPayment: { method: 'cash', amountCents: 1875, receivedOn: '2026-12-01', at: edge.stallOrders[2].payment.paidAt } }); edge.stallOrders[3].currency = 'aud';
   await h.command('channel.sync', {}); s = await h.state();
   const plain = id => { const o = s.orders.find(row => row.id === id); return [o.channelReference, o.pricingStatus, o.channelPayment, o.channelCharges?.total]; };
   assert.deepEqual([plain(noCard), plain(abroad)], [['no-card', 'priced', undefined, '18.75'], ['abroad', 'unpriced', undefined, undefined]]);

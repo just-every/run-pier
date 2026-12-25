@@ -1,12 +1,12 @@
 # Changelog
 
-## 0.1.12 — 2026-12-24
+## 0.1.12 — 2026-12-25
 
 A sale your shop made, in another place or at its own checkout, enters your books once, at the amount the buyer paid. What Pier cannot enter rightly waits for you: a sale whose amount nobody has said, one with sales tax, and every sale while your books are not kept in USD. There are no migrations.
 
 Do this first:
 
-- **Look at Books → Review queue.** Shop sales that took a price from your price list and are not in Pantry yet now wait there. Look for each in Pantry first; the queue names the invoice number that Stall's export gives it. If it is there, choose **Skip**. If you record Stall's export, record it now and look again. Enter a sale by hand only if no export will ever bring it, once for all its parcels.
+- **Look at Books → Review queue.** Shop sales that took a price from your price list and are not in Pantry yet now wait there. Look for each in Pantry first; the queue names the invoice number that Stall's export gives it. If it is there, choose **Skip**. If Stall's export enters your shop's sales of that day, record it now and look again, but never for a day on which Pier entered sales: they would count twice. Enter a sale by hand only if no export will bring it, once for all its parcels.
 - **Check what is already in Pantry.** Earlier versions could enter your list price for a sale made in another place, or for an order paid in another currency than USD. Those entries stay as they are. Add up all invoices of the order, compare them with what the buyer paid, postage included, and correct the difference once. If Stall's export was recorded in Pantry too, the same sale can stand there twice, once at your list price and once at the amount paid. Keep the export's entry and take Pier's out. The guide for selling with Stall (`docs/stall.md`) says how.
 - **Never void an invoice that a credit names, used or not.** The credit would go on lowering your sales. Apply it to the invoice and credit only what is still open.
 - **If your books are not kept in USD, look at Pier's invoices and credits there.** Earlier versions entered the USD figure as if it were your currency. Pier leaves those entries as they are.
@@ -20,6 +20,8 @@ What is new:
 - **Told late or corrected.** The shop can tell or correct an amount until the sale has gone to your books. After that you correct it in Pantry.
 - **Goods back and money back are two things.** A returned parcel goes back to your stock. The sale is credited only when the shop says that it paid money back.
 - **Orders from your shop's checkout, as paid.** The invoices of all parcels together are what the buyer paid in USD, with postage and downloads. A refund made in Stall is credited once it went through, also one without goods. Goods that come back are no refund.
+- **Cash, checks and bank transfers.** An order that staff recorded as paid in Stall enters whole, with postage, and stays owed until you record in Pantry where the money went. 0.1.11 left out its postage.
+- **Clearing the Stripe account.** The guide for the books (`docs/books.md`, "When the money moves") says how to record refunds and a payout from Stripe so that nothing is left over or counted twice.
 - **The currency of your books.** Pier asks Pantry before each sale, credit or payment. If the books are not kept in USD, or Pantry does not say, nothing is sent and the entry waits.
 - **Voided invoices.** If a sale was voided in Pantry while its credit still counts, Books says so and names both.
 - **Your yes for amounts.** A shop's key moves stock. It says nothing about money until you select **Let Stall say what was paid** on the Stall card under **Channels**, also after this update.
@@ -34,7 +36,9 @@ Known limits:
 - A Stall that already sends prices with such a sale tells no postage, so Pier's invoice covers the goods only.
 - Orders paid with sales tax, or with tax inside their prices, wait. Let Stall's export enter your sales if you charge tax.
 - What goods cost and supplier bills still go into books in another currency at their USD figure.
-- A refund's credit stays open in Pantry until you record there that the money went out.
+- A refund's credit stays open in Pantry until you record there that the money went out. The steps in the guide were tried with payouts entered by hand, not with a Pantry that is connected to Stripe itself.
+- If Stall's export enters your sales and one was paid in another currency than your books, Pantry refuses it and no line in Pier says that it is missing. Pantry's answer to the export names it. Enter it there once, by hand.
+- This is about sales from Stall. How orders from WooCommerce and other channels enter your books has not changed and was not checked.
 - If two of your shops made a sale at the same place under the same number and Pantry already holds one of them from the export, you decide which one it is.
 
 Going back to 0.1.11 works on the same database and loses no record. Empty the review queue first: 0.1.11 enters what still waits there its own way, at your list price, without postage or tax, or as a USD figure in books of another currency. It takes no amounts or refunds from the shop, puts your list price on new shop sales without a price again, and credits goods that come back at their price in Pier, also when their refund is credited already.

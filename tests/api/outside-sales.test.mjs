@@ -54,7 +54,8 @@ async function company(t, stallSales) {
   }
   const paid = (item, amount, { currency = 'USD', postage = '0.00' } = {}) => ({ currency, lines: [{ itemId: item.id, paid: amount }], postage });
   // Follow-up work may still be sending: ask until two rounds in a row show nothing new.
-  const sync = async () => { for (let last = '', calm = 0, n = 0; calm < 2; n++) { assert.ok(n < 60, `Books did not settle: ${last}`); await pier.command('book.sync', {}); const all = (await pier.state()).bookJobs, seen = JSON.stringify(all.map(j => [j.key, j.status])); calm = seen === last && !all.some(j => ['uncertain', 'pending'].includes(j.status)) ? calm + 1 : 0; last = seen; if (!calm) await new Promise(done => setTimeout(done, 100)); } };
+  // Other books do not know a cost that went out just before the change, so that entry stays uncertain until the first ones are back.
+  const sync = async () => { for (let last = '', calm = 0, n = 0; calm < 2; n++) { assert.ok(n < 60, `Books did not settle: ${last}`); await pier.command('book.sync', {}); const all = (await pier.state()).bookJobs, seen = JSON.stringify(all.map(j => [j.key, j.status])); calm = seen === last && !all.some(j => j.status === 'pending' || j.status === 'uncertain' && !net.books) ? calm + 1 : 0; last = seen; if (!calm) await new Promise(done => setTimeout(done, 100)); } };
   const stock = async item => (await pier.state()).companyStocks.find(row => row.itemId === item.id).available;
   const jobs = async order => { const s = await pier.state(), parcels = new Set(s.shipments.filter(sh => sh.orderId === order.id).map(sh => sh.id)), back = new Set(s.returns.filter(r => parcels.has(r.shipmentId)).map(r => r.id)); return s.bookJobs.filter(j => j.sourceId === order.id || back.has(j.sourceId)); };
   const invoice = async order => (await jobs(order)).filter(j => j.kind === 'invoice');

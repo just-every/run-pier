@@ -4,7 +4,8 @@ import { saleOf } from '../outside-sales';
 /** Who enters Stall's paid sales in Pantry: Pier with each parcel, or Stall's own sales export. */
 const CHOICES = ['pier', 'stall-export'];
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
-const paidDay = (order: Row): string => (order.channelPayment?.paidAt ?? order.createdAt).slice(0, 10);
+/** Stall's export dates a sale the same way: money that staff took counts on the day they received it. */
+const paidDay = (order: Row): string => (order.channelPaidOn ?? order.channelPayment?.paidAt ?? order.createdAt).slice(0, 10);
 
 export const fromStall = (state: State, order: Row) => state.channels.some(channel => channel.provider === 'stall'
   && [order.channelId, order.routing?.source].some(source => source === channel.id || source === `channel:${channel.id}`));
@@ -39,9 +40,11 @@ export function enteredFromStall(state: State, connection: Row, order: Row, ship
 
 /** An outside sale from before Pier kept sale ids: the command that priced it names it. */
 const earlierOutsideSale = (order: Row) => order.lines.map((line: Row) => saleOf(String(line.priceSnapshot?.commandId))).find(Boolean);
+/** The shop reserves the goods of its own checkout with a command that names its order. */
+const reservedFor = (order: Row) => order.lines.map((line: Row) => /^stall-reserve-(.{18,})$/.exec(String(line.priceSnapshot?.commandId))?.[1]).find(Boolean);
 /** How Pantry names a sale it took from Stall's export: the first part of the order's id, with the whole id in its note. */
 export function stallSaleInBooks(state: State, order: Row) {
-  const id = fromStall(state, order) && (order.channelPayment?.orderReference ?? order.channelOrderId ?? earlierOutsideSale(order));
+  const id = fromStall(state, order) && (order.channelPayment?.orderReference ?? order.channelOrderId ?? earlierOutsideSale(order) ?? reservedFor(order));
   if (!id) return {};
   // Two shops that sell at the same place under the same number have one sale id between them.
   const shared = Boolean(order.outsideSale) && state.orders.some(o => o.id !== order.id && o.outsideSale?.id === id);

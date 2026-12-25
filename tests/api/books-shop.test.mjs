@@ -195,9 +195,13 @@ async function paidWithPostage({ pantry, pier, shop, b, listed, connection }) {
   assert.deepEqual(credits.map(j => [j.total, j.status]).sort(), [['0.08', 'posted'], ['15.92', 'posted']]);
   const refused = await fetch(`${pantry.origin}/api/pantry/command/invoice.void`, { method: 'POST', headers: { origin: pantry.origin, cookie: pantry.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ id: named.id, revision: named.revision, reason: 'Entered twice', date: named.issue_date }) });
   assert.match(JSON.stringify(await refused.json()), /credit/i); assert.ok(refused.status >= 400); assert.equal(await net() - before, 3525 - 1600);
+  // Cash that staff took: the feed names no payment. The whole receipt is entered and stays owed, for no bank has shown it.
+  const cash = await reserve('1'), handed = await send(cash, '1', 'CASH'); await listed(cash, 'order-paid-in-cash', { quantity: 1, shippingCents: 625, payment: undefined, manualPayment: { method: 'cash', amountCents: 2025, receivedOn: order.createdAt.slice(0, 10), at: order.createdAt } }); await sync(); await sync();
+  const owed = (await pantry.view('sales')).invoices.filter(i => i.number === `PIER-INV-${handed.id.replaceAll('-', '').slice(0, 24)}`);
+  assert.deepEqual([owed.map(i => [i.total_cents, i.open_cents]), await net() - before], [[[2025, 2025]], 3525 - 1600 + 2025]);
   // With tax in it, a person decides.
   const taxed = await reserve('1'), sent = await send(taxed, '1', 'TAXED'); await listed(taxed, 'order-with-tax', { quantity: 1, tax: { taxCents: 120 } }); await sync();
-  assert.match((await job(`invoice:${sent.id}`)).reason, /USD 1\.20 sales tax/); assert.equal(await net() - before, 3525 - 1600);
+  assert.match((await job(`invoice:${sent.id}`)).reason, /USD 1\.20 sales tax/); assert.equal(await net() - before, 3525 - 1600 + 2025);
 }
 
 /** The company also records the shop's own export in Pantry: each sale still stands there once. */
