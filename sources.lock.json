@@ -349,7 +349,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "578e9c3fcc8d134e1281dc5c843426ab201c6baae0601d5c1685c5a7a854a1b0",
+      "sha256": "fb2b412f2c731bc04e881b9f383c5f4483f0793ce3572b68a5adfe778a6dc6e8",
       "executable": false
     },
     "CLAUDE.md": {
@@ -401,7 +401,7 @@
       "executable": false
     },
     "docs/books.md": {
-      "sha256": "9895d44b5ae7c0083816425f8a1c7ed92e4c0ca37b6192accf3e6a93b3616bc0",
+      "sha256": "0734401ee25905aaa5f08a2855f554d096efd013cc869d9135a03c97d4780aca",
       "executable": false
     },
     "docs/business-documents.md": {
