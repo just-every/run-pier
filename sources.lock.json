@@ -349,7 +349,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "5cc9a4c813fa86bcfdd4dcbe5bbb61af735786da33243bbc506099f1dfe14f31",
+      "sha256": "578e9c3fcc8d134e1281dc5c843426ab201c6baae0601d5c1685c5a7a854a1b0",
       "executable": false
     },
     "CLAUDE.md": {
@@ -401,7 +401,7 @@
       "executable": false
     },
     "docs/books.md": {
-      "sha256": "50eeef4e84d635df45740d565eb7560870d24aa4503864584020faa322f24ddc",
+      "sha256": "9895d44b5ae7c0083816425f8a1c7ed92e4c0ca37b6192accf3e6a93b3616bc0",
       "executable": false
     },
     "docs/business-documents.md": {
@@ -529,7 +529,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "54715a0f9d9f45155593f31b58280343f73741d37cc9fbddf1e11b4323ff783f",
+      "sha256": "17bdab501d5c10bedad51d01877016fab76da935b35ae132e06bf2f758f591b4",
       "executable": false
     },
     "docs/traceability.md": {
@@ -1081,7 +1081,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "9fb5629cfeb20deee85187a2cb2ff204b9341d0072b7f5e94ced162aabc0d850",
+      "sha256": "d0d0c823d736aed036a636a874ab947c80615cefd419753c021bff04d67c5d06",
       "executable": false
     },
     "rer-project.json": {
@@ -4157,7 +4157,7 @@
       "executable": false
     },
     "src/pier/books/checkout-sales.ts": {
-      "sha256": "c8cb1dbec3539fdeabfc63ccb716b4a2ff1c2dcd30de09224ac187bd04147764",
+      "sha256": "28337ae0f408abaed70d318eb98330394efef0398bb48b432e1b46b86da4c44f",
       "executable": false
     },
     "src/pier/books/commands.ts": {
@@ -4233,7 +4233,7 @@
       "executable": false
     },
     "src/pier/books/settle-once.ts": {
-      "sha256": "8139766edae8ee9ef4c3f1b17cc4eb005e3cd8e623c0f94d45678614e2277f1b",
+      "sha256": "b7bc0c649fc7799622760abfacdd12b1ac373d076d75a95a939a88dc775db812",
       "executable": false
     },
     "src/pier/books/shipment-invoices.ts": {
@@ -4245,7 +4245,7 @@
       "executable": false
     },
     "src/pier/books/stall-sales.ts": {
-      "sha256": "137f7fc2041b4607b29e4ff7c163568fd3a18e83f2d52a7761fdfc10f6e24e95",
+      "sha256": "c34fbe0e31394918c232f3c69266fcbf2d3cbfebb3b57fc1bdaac5d737868c80",
       "executable": false
     },
     "src/pier/books/supplier-bill-documents.ts": {
@@ -4289,7 +4289,7 @@
       "executable": false
     },
     "src/pier/channel-payment.ts": {
-      "sha256": "e2461322977f27ef241253847d7d962fcfc4d47e40c82152e3e1e2bd3eb0f0bd",
+      "sha256": "89e8954e8754c7bc27f7708d11cbf61ce7c3d0a716fa7989e00d22be5fdd9225",
       "executable": false
     },
     "src/pier/channels/adapters/amazon-client.ts": {
@@ -4325,11 +4325,11 @@
       "executable": false
     },
     "src/pier/channels/adapters/stall.ts": {
-      "sha256": "efdc07cf0891a00807a501690fd5ac126ea48591cfa84bddd92d2c3a8f12299f",
+      "sha256": "fe51791c206f522de6aa7550780f24b40611d44b44d7af753cc9f5690cc5f5ca",
       "executable": false
     },
     "src/pier/channels/adapters/types.ts": {
-      "sha256": "788b46e05526b2994207057759fde92b5557e5a1dbcf797726aaa083fcb0bbf2",
+      "sha256": "2dafd8015069bc043ed9cc3f2888c8f899aa282f083d82df7a66298b7cb78e0d",
       "executable": false
     },
     "src/pier/channels/adapters/woocommerce.ts": {
@@ -6101,7 +6101,7 @@
       "executable": false
     },
     "tests/api/books-shop.test.mjs": {
-      "sha256": "343cf63b3ffdca38da744fcc785031e946a30ea31a2bfe051f61d91ee1195a9c",
+      "sha256": "604591b7fe82fa05c8d20b939984ed301fb1ad3b171fa7809014662433725cf7",
       "executable": false
     },
     "tests/api/books.test.mjs": {
@@ -6121,7 +6121,7 @@
       "executable": false
     },
     "tests/api/channels.test.mjs": {
-      "sha256": "17242001d2bd697e8504b00c2cbce224d4e11f047fb5cf9b8203f7ef52185178",
+      "sha256": "0e385192520c6898b1aac601a78b915cdb9959543d732345d4f0209d9819e731",
       "executable": false
     },
     "tests/api/company-currency.mjs": {
@@ -6225,7 +6225,7 @@
       "executable": false
     },
     "tests/api/outside-sales.test.mjs": {
-      "sha256": "31316406bb1077de4e6ed41cb2f917a52b74d16b4639ba428c74b7d165147efa",
+      "sha256": "f6f6099b02e5e0d5ddb26d53da205c6d90574b35e85194346d5becd4e8ec8d57",
       "executable": false
     },
     "tests/api/overdue-lines.test.mjs": {
