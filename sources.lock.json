@@ -529,7 +529,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "17bdab501d5c10bedad51d01877016fab76da935b35ae132e06bf2f758f591b4",
+      "sha256": "e3355b01a808c92b9dcee9b924ebce9ea7368fa20204d62fb3f3744eae12800f",
       "executable": false
     },
     "docs/traceability.md": {
@@ -4325,7 +4325,7 @@
       "executable": false
     },
     "src/pier/channels/adapters/stall.ts": {
-      "sha256": "fe51791c206f522de6aa7550780f24b40611d44b44d7af753cc9f5690cc5f5ca",
+      "sha256": "186211faae93f8d98a81f2df0e4d569ec9da0e89a78b2aeba3b6ee76f18cc49a",
       "executable": false
     },
     "src/pier/channels/adapters/types.ts": {
@@ -4341,7 +4341,7 @@
       "executable": false
     },
     "src/pier/channels/commands.ts": {
-      "sha256": "9c0946ad8ed4a11d175219c41cfca569e7debe690571a52deb76a6ee5337d898",
+      "sha256": "6b950118dee84f0cef384bf2d31ca4489a95774febb2bc2f71ff2a34e7a0263f",
       "executable": false
     },
     "src/pier/channels/oversell.ts": {
@@ -4921,7 +4921,7 @@
       "executable": false
     },
     "src/pier/privacy-plan.ts": {
-      "sha256": "22ff174775aad29c8eb9b9bd5b6799e37196fc8deff47a37aa7ae2dbfd041ffd",
+      "sha256": "0ecf61e94f18e60bd9c772d293865dd043904e7299217926e7eec9c2b2cc8957",
       "executable": false
     },
     "src/pier/privacy-remote.ts": {
@@ -6121,7 +6121,7 @@
       "executable": false
     },
     "tests/api/channels.test.mjs": {
-      "sha256": "0e385192520c6898b1aac601a78b915cdb9959543d732345d4f0209d9819e731",
+      "sha256": "e858bc0292a0084cb40c6b5d1eec8e625e632df0ba549cb4d604e4eb69303200",
       "executable": false
     },
     "tests/api/company-currency.mjs": {

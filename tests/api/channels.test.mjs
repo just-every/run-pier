@@ -5,7 +5,7 @@ import { createHmac } from 'node:crypto';
 import { installation, basics, buy, receive, parse } from './harness.mjs';
 import { channelEdge, locationEdge } from './channel-edge.mjs';
 
-test('Stall reservations block customer erasure even while waiting and never import buyer email', async t => {
+async function verifyStallReservationPrivacy(t) {
   let feed = [];
   const h = await installation({ outboundService: async request => {
     assert.equal(request.url, 'https://shop.example.test/api/stall/state');
@@ -84,9 +84,9 @@ test('Stall reservations block customer erasure even while waiting and never imp
   const repaired = await check();
   assert.equal(repaired.channelOrders.find(o => o.id === row('waiting').id).orderId, waiting.id);
   await refused(separate, ['waiting']);
-});
+}
 
-test('channel order reserves once and publishes net stock to every channel within a minute', async t => {
+test('channel order reserves once and publishes net stock to every channel within a minute, protecting Stall buyer privacy', async t => {
   const edge = channelEdge(), lostProviders = new Set();
   const h = await installation({ outboundService: async request => {
     const url = new URL(request.url);
@@ -271,6 +271,9 @@ test('channel order reserves once and publishes net stock to every channel withi
   edge.endStallCredential('synthetic-stall-token');
   assert.match(await stall(), /^Orders and listings were not read\. Stall did not accept this connection's credential: it ran out.*Replace credentials here\. Pier tries again every minute\.$/);
   assert.equal(await stall('synthetic-stall-renewed'), null);
+
+  // Isolate waiting and linked reservations from the other shops' orders and exports.
+  await verifyStallReservationPrivacy(t);
 });
 
 test('an owner chooses Shopify locations read from the platform without saving credentials in command history', async t => {
