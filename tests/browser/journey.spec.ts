@@ -1500,16 +1500,11 @@ test('receipt FX, weight allocation, late bills and mapped write-off settings re
     // An older command can start its waitUntil work just after this sync releases its lease.
     // Require the complete business snapshot to stay quiet for the full Worker
     // waitUntil window (30 seconds). A two-second gap can precede delayed CI readback.
-    // wrangler.jsonc also runs Books on every minute, even in the real dev
-    // runtime. Leave 20 seconds before that next scheduled sync for the UI
-    // refusal and its full before/after comparison; quietness alone can end
-    // just before a new cron starts and legitimately changes jobs and commands.
     let previous = JSON.stringify(await business()), quietSince = Date.now()
     await expect.poll(async () => {
       const current = JSON.stringify(await business())
       if (current !== previous) { previous = current; quietSince = Date.now() }
-      const now = Date.now(), untilNextCron = 60_000 - now % 60_000
-      return untilNextCron >= 20_000 ? now - quietSince : 0
+      return Date.now() - quietSince
     }, { timeout: 120_000, intervals: [250] }).toBeGreaterThanOrEqual(30_000)
   }
   const business = async () => {
@@ -1517,7 +1512,21 @@ test('receipt FX, weight allocation, late bills and mapped write-off settings re
     expect(response.ok()).toBe(true)
     const exported = await response.json()
     return { returns: state.returns, movements: state.movements, positions: state.positions,
-      jobs: state.bookJobs, commands: exported.commands }
+      jobs: state.bookJobs, connections: state.bookConnections, commands: exported.commands }
+  }
+  const beforeRefusal = async () => {
+    // At :00 the previous minute can still look quiet. The scheduled sync may
+    // even finish between /state and /export. book.checked records lastSync
+    // after job readback and valuation, including when valuation stays in review.
+    // Check the actual baseline after form setup. Never repeat a refusal or its comparison.
+    let snapshot!: Awaited<ReturnType<typeof business>>
+    await expect.poll(async () => {
+      snapshot = await business()
+      const lastSync = snapshot.connections.find((c:any) => c.enabled)?.lastSync
+      const now = Date.now(), minute = now - now % 60_000
+      return Date.parse(lastSync) >= minute && minute + 60_000 - now >= 20_000
+    }, { timeout: 120_000, intervals: [250] }).toBe(true)
+    return snapshot
   }
   const scanned = async (scan: Locator, success: boolean) => {
     const posted = page.waitForResponse(r => r.url() === `${h.base}/api/pier/commands` && r.request().postDataJSON()?.type === 'return.scan')
@@ -1627,13 +1636,13 @@ test('receipt FX, weight allocation, late bills and mapped write-off settings re
       await page.getByLabel('Return reason',{exact:true}).fill('   ')
       let scan = page.getByLabel('Scan order label or returned item',{exact:true})
       await scan.fill(item.barcode)
-      let before = await business()
+      let before = await beforeRefusal()
       await scan.press('Enter')
       await expect(page.getByRole('alert')).toContainText('record the inspection reason')
       expect(await business()).toEqual(before)
       await page.getByLabel('Return reason',{exact:true}).fill('Owner reviewed actual damaged unit')
       await scan.fill(item.barcode)
-      before = await business()
+      before = await beforeRefusal()
       expect((await scanned(scan,false)).error.code).toBe('WRITE_OFF_APPROVAL')
       await expect(h.panel('Returns bench').getByRole('alert')).toContainText('explicit owner approval')
       expect(await business()).toEqual(before)
@@ -1671,7 +1680,7 @@ test('receipt FX, weight allocation, late bills and mapped write-off settings re
       await form.getByLabel('Inspection disposition',{exact:true}).selectOption('writeoff')
       await form.getByLabel('Inspection write-off reason code',{exact:true}).selectOption(tag+' damaged')
       await form.getByLabel('Inspection reason',{exact:true}).fill('   ')
-      before = await business()
+      before = await beforeRefusal()
       const inspectionPost = page.waitForResponse(r => r.url() === `${h.base}/api/pier/commands` && r.request().postDataJSON()?.type === 'return.inspect')
       await form.getByRole('button',{name:'Post inspection decision',exact:true}).click()
       const refusal = await (await inspectionPost).json()
