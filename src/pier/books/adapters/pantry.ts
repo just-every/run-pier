@@ -96,7 +96,7 @@ export function createPantryAdapter(config:BooksAdapterConfig,journals?:()=>Prom
         // Void, or credited in full with no payment left on it: Pier's copy no longer counts.
         if(r.status==='void'||BigInt(r.open_cents)===0n&&await paidOn('invoice',r.id)===0n)throw takenFromExport();
         throw new PantryRefusal(`This shop sale stands in Pantry twice: as ${doc.reference} from Pier and as ${doc.enteredAs.number} from Stall’s sales export.`,409,
-          `Keep one. To drop Pier’s, first look in Pantry for credits that name ${doc.reference}, used or not. Without any, reverse its payment and void it. With one, do not void it: reverse its payment, apply that credit to it and credit only what is still open. Then choose Sync now. If Stall’s export enters your sales, also choose that under Paid Stall sales in Books settings.`);
+          `Stop and give both references to the bookkeeper. Check all parcels, payments, each refund ID and its credits, and any booked payout. Never void ${doc.reference} if any credit names it, used or not. Do not repeat a refund or record another payout.`);
       }
       return result(doc,r);
     },

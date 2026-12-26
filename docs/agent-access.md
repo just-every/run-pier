@@ -21,7 +21,7 @@ Pause, approvals, the audit of every call and revoking an agent.
 | `pier.receiving.post` | Record a delivery, short ones included | standard |
 | `pier.counts.manage` | Record a count or write-off with its reason, then post it | standard; *money* when posting changes the stock |
 | `pier.purchasing.plan` | Prepare a draft purchase order | standard |
-| `pier.books.read` | What has not reached Pantry, with the reason and what to do. Only for an owner's agent | standard |
+| `pier.books.read` | Pier's accounting queue, with reasons and next steps. Only for an owner's agent | standard |
 | `pier.questions.ask` | Pier's live questions, each with its evidence and uncertainty | standard |
 
 Every tool runs the command a person's screen runs, with the same checks,
@@ -66,8 +66,8 @@ An order entered without a warehouse ships from the one your routing rule
 chooses, or from the only one you have; `warehouseReason` in the answer says
 which. With several and no rule, nothing is set aside: `nothingSetAside` says so,
 lists the warehouses and names the next step, both in the answer and whenever
-the order is read. The agent then names one with `pier.orders.reserve`. An
-argument a tool does not know is refused by name; nothing is dropped.
+the order is read. The agent then names one with `pier.orders.reserve`. Check
+`_notice` on reads. A tool can ignore an unknown argument and return an unfiltered answer.
 
 ## A new item
 
@@ -78,20 +78,38 @@ arrives with a delivery, or a count finds it, which the policy may hold.
 
 ## The books
 
-`pier.books.read` answers "is everything in the books?". It lists every sale,
-cost, credit note and payment that Pantry does not hold yet, by the name of its
-invoice, order or parcel, with the reason and what to do. That includes goods
-that left without an invoice and invoices written before Pier sent them, which
-wait for the owner's word. The agent changes nothing there: the owner decides on
-the **Books** screen. An agent acting for anyone but an owner is refused, as
-that person's own screen is.
+An owner's agent can call `pier.books.read` with `{}`. It reads Pier's queue.
+The owner decides what to enter or skip on **Books**.
+
+- `connected`, `problem` and `lastCheckedAt` describe the connection and last sync.
+  They cannot confirm when each record was checked. `missingCount` counts
+  pending, review and uncertain entries. `missing` lists the oldest 200 at
+  most, with no next page. An `orderId` argument does not filter this tool.
+- Each row gives a Pier job `id`, `reference`, `kind`, `status`, `currency` and
+  `asksOwner`. The `document`, `total`, `reason` and `fix` can be null.
+  A refund waiting on another parcel can show the order and amount in the
+  reason without identifying the refund. Give the owner the reference and
+  reason. `counts.inBooks` and `counts.skipped` give counts only.
+- `pier.orders.read` normally lists waiting orders. With `{"show":"sent"}` it
+  returns up to 100 recent shipments in `sent`, with `orderId`, `order` and
+  `trackingNumber`. Use `{"orderId":"…"}` separately to read even a shipped
+  order. Look for `reference` and, when linked, `channelReference`. A goods
+  total can exclude postage. Report `shopTrouble` and its `lastReadAt` if
+  present. A successful shop read can still have incomplete data.
+
+**An empty queue cannot confirm a sale, refund or payout.** These reads give
+no recorder history, payment or refund list, or mapping of posted credits to
+invoices. The shop's `sales.exportDays` belongs to its separate connection.
+Ask the owner for [the sale dates and parcel records](books.md#who-enters-a-sale-after-a-switch).
+Check [each refund ID against its exact credits and sale](books.md#when-the-money-moves)
+with the shop and Pantry records. Without those records or with a discrepancy,
+stop for the bookkeeper. Never repeat a refund or payout to clear a queue.
 
 ## Cancelling and returns
 
 `pier.orders.cancel` cancels everything on an order that has not left and frees
 its stock. It is refused when nothing is left to cancel. Neither this nor a
-return moves money: refund a shop sale in the shop, and credit an invoice in
-Pier's screens.
+return moves money. A stock return alone is no reason to refund a payment.
 
 `pier.returns.manage` names the order, the item, the quantity, its condition and
 the bin. Sellable goods go back on the shelf; damaged ones stay in quarantine

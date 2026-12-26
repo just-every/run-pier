@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installation, basics, buy, receive } from './harness.mjs';
+import { agentClient } from './agent-fixture.mjs';
 import { pantryInstallation } from './pantry-installation.mjs';
 
-test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invoices without duplicating a payment', async t => {
+async function shopInstallation(t) {
   const pantry = await pantryInstallation(); t.after(() => pantry.close());
   await pantry.command('chart.start', {});
   const inventory = await pantry.command('account.save', { code: '1300', name: 'Inventory', type: 'asset', subtype: 'other' });
@@ -19,7 +20,7 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
     if (losePaymentReply && request.method === 'POST' && request.url.endsWith('/payments')) { losePaymentReply = false; await response.text(); throw new Error('Network response lost after Pantry recorded payment'); }
     return response;
   } }); t.after(() => pier.close());
-  const b = await basics(pier); await receive(pier, b, await buy(pier, b, '10'), '10');
+  const b = await basics(pier), po = await buy(pier, b, '10'); await receive(pier, b, po, '10');
   const channel = await pier.command('channel.save', { name: 'Shop', provider: 'stall', baseUrl: 'https://shop.example.test', warehouse: 'North', credentials: { accessToken: 'synthetic-network-edge' } });
   const key = await pier.command('channel.stallKey', { channelId: channel.id, version: channel.version, customerId: b.customer.id });
   async function shop(type, payload, commandId = crypto.randomUUID()) {
@@ -32,6 +33,12 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
     told.totalCents ??= quantity * unitCents + told.shippingCents + (told.tax?.taxCents ?? 0) - (told.promotion?.lineDiscounts[0].discountCents ?? 0);
     feed.push(told); await pier.command('channel.sync', {}); return told;
   }
+  const connection = { baseUrl: pantry.origin, integrationToken: credential.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: chart.accounts.find(a => a.code === '4000').id, stripeBankAccountId: bank.id, taxCode: 'exempt' };
+  return { pier, pantry, b, po, shop, listed, connection, key, bank, during: change => { duringContact = change; }, loseReply: () => { losePaymentReply = true; } };
+}
+
+test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invoices without duplicating a payment', async t => {
+  const { pier, pantry, b, shop, listed, connection, key, bank, during, loseReply } = await shopInstallation(t);
   await shopReleases({ pier, b, key });
   await shopHolds({ pier, b, key });
   const order = await shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity: '2', price: '14.00' }] });
@@ -39,7 +46,6 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   await pier.command('order.channelPayment', { orderId: order.id, payment: evidence }, { error: 'CHANNEL_PAYMENT' });
   await shop('order.channelPayment', { orderId: order.id, payment: evidence }, 'shop-payment-123');
   await shop('order.channelPayment', { orderId: order.id, payment: evidence }, 'shop-payment-123');
-  const connection = { baseUrl: pantry.origin, integrationToken: credential.token, inventoryAccountId: inventory.id, cogsAccountId: cogs.id, revenueAccountId: chart.accounts.find(a => a.code === '4000').id, stripeBankAccountId: bank.id, taxCode: 'exempt' };
   const accounts = await pier.command('book.accounts', connection); assert.ok(accounts.bankAccounts.some(a => a.id === bank.id));
   await pier.command('book.connect', connection);
   await pier.command('customer.profile', { customerId: b.customer.id, version: b.customer.version, contacts: [], addresses: [], paymentTerms: { kind: 'net15' }, reason: 'Agreed terms' });
@@ -61,10 +67,10 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   assert.ok(state.bookJobs.some(j => j.kind === 'invoice' && j.status === 'review' && /reversed in Pantry/.test(j.reason)));
   assert.equal((await pantry.view('sales')).payments.length, 2, 'a reversal never creates another payment');
   await tradeInvoices({ pantry, pier, b, connection });
-  await changedWhileSending({ pantry, pier, b, during: change => { duringContact = change; } });
+  await changedWhileSending({ pantry, pier, b, during });
   await paidWithPostage({ pantry, pier, shop, b, listed, connection });
   await shopSalesOnce({ pantry, pier, shop, b, connection, listed });
-  await writtenInPierOnce({ pantry, pier, b, connection: { ...connection, receivedBankAccountId: bank.id }, loseReply: () => { losePaymentReply = true; } });
+  await writtenInPierOnce({ pantry, pier, b, connection: { ...connection, receivedBankAccountId: bank.id }, loseReply });
   // Restoring public business state without its secret must be visible before syncing.
   await pier.db.prepare("DELETE FROM pier_channel_secrets WHERE channel_id='books:pantry'").run();
   state = await pier.state(); assert.equal(state.bookConnections[0].credentialPresent, false); assert.match(state.bookConnections[0].problem, /Restored backups/);
@@ -302,3 +308,132 @@ async function writtenInPierOnce({ pantry, pier, b, connection, loseReply }) {
   assert.deepEqual([known.status, known.document, known.attempted], ['review', null, false]); assert.match(known.reason, /already has an invoice/);
   assert.equal((await pantry.view('reports/trial-balance')).balanced, true);
 }
+
+test('Stall cutover: an empty agent queue cannot confirm an export or identify two equal refunds', async t => {
+  const { pier, pantry, b, po, shop, listed, connection, key } = await shopInstallation(t);
+  const issued = await pier.request('/agents/api/keys', { method: 'POST', body: { name: 'Books reader', access: 'look', days: 1 } });
+  assert.equal(issued.status, 201);
+  const reader = (await issued.json()).key.token;
+  const call = agentClient(pier.origin, reader);
+  const list = await pier.request('/mcp', { method: 'POST', as: '', headers: {
+    authorization: `Bearer ${reader}`, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25',
+  }, body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} } });
+  const tool = (await list.json()).result.tools.find(row => row.name === 'pier.books.read');
+  assert.match(tool.description, /200/);
+  assert.match(tool.description, /empty queue cannot confirm a Stall export/);
+  const books = async () => (await call('pier.books.read')).result;
+  const shopState = async () => (await (await pier.request('/api/pier/state', { as: `pier_channel=${key.key}` })).json()).sales;
+  const sync = async () => { await pier.command('channel.sync', {}); await pier.command('book.sync', {}); await pier.command('book.sync', {}); };
+  const day = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  const sale = async (id, offset) => {
+    const order = await shop('order.create', { customerId: b.customer.id, channel: 'stall', currency: 'USD', lines: [{ itemId: b.item.id, quantity: '2', price: '14.00' }] });
+    const feed = await listed(order, id, { quantity: 2, payment: { intentId: 'pi_' + id, paidAt: day(offset) + 'T12:00:00Z' }, refunds: [] });
+    const send = part => pier.command('dispatch.create', { orderId: order.id, shipmentReference: id + part, lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+    return { order, feed, send };
+  };
+  // Bill the received stock so that an unrelated inventory difference cannot mask an empty queue.
+  const bill = await pier.command('supplierBill.save', { poId: po.id, reference: 'BOLTS', date: day(0), quantityTolerancePercent: '0', priceTolerancePercent: '0', lines: [{ poLineId: po.lines[0].id, quantity: '10', unitPrice: '0.25' }] });
+  await pier.command('supplierBill.approve', { id: bill.id, version: bill.version, receiptEvidence: bill.match.receiptEvidence });
+  await pier.command('book.connect', connection);
+  const own = await sale('before123456789012345', -3), first = await own.send('1');
+  await sync();
+  await pantry.keepBoth(); // The supplier invoice and its receipt-state attachment are distinct evidence.
+  const periods = [{ from: day(-2), until: null }];
+  assert.deepEqual((await pier.command('book.connect', { ...connection, stallSales: 'stall-export' })).stallPeriods, periods);
+  assert.deepEqual((await shopState()).exportDays, periods);
+  const left = await sale('export123456789012345', -2), parcel = await left.send('1');
+  const refund = (id, offset) => ({ id, stripeId: 're_' + id, status: 'succeeded', amountCents: 1000, startedAt: day(offset) + 'T15:00:00Z' });
+  const a = refund('partialA1', -2), bRefund = refund('partialB2', -1);
+  own.feed.refunds = [a];
+  left.feed.refunds = [refund('exportA1', -1), refund('exportB2', 0)];
+  await sync();
+  const waiting = (await books()).missing.find(row => row.kind === 'credit');
+  assert.equal(waiting.document, own.order.reference);
+  assert.match(waiting.reason, /part of it has not left/);
+  assert.equal(waiting.total, null);
+  assert.ok(!JSON.stringify(waiting).includes(a.id));
+  const second = await own.send('2');
+  await sync();
+  // A later snapshot has only B, then an older one has only A. Neither undoes an accepted refund.
+  own.feed.refunds = [bRefund]; await sync();
+  own.feed.refunds = [a]; await sync();
+  const closed = await pier.command('book.connect', { ...connection, stallSales: 'pier' });
+  const last = await left.send('2'); await sync();
+  await pier.restart();
+  const history = await shopState();
+  assert.deepEqual(history.exportDays, closed.stallPeriods);
+  assert.deepEqual(history.exportDays, [{ from: day(-2), until: day(0) }]);
+  assert.equal(history.enteredBy, 'pier');
+  const stale = await pier.state(), accepted = stale.orders.find(o => o.id === own.order.id).channelRefunds.paid;
+  assert.deepEqual(accepted.map(r => r.id), [a.id, bRefund.id]);
+  const before = (await pantry.view('sales')).invoices.map(i => i.id).sort();
+  own.feed.refunds = [a, bRefund]; await sync();
+  const state = await pier.invariant(), jobs = state.bookJobs, invoice = parcel => jobs.find(j => j.key === 'invoice:' + parcel.id);
+  for (const sent of [parcel, last]) {
+    assert.deepEqual([invoice(sent).status, invoice(sent).enteredBy, invoice(sent).remoteId], ['skipped', 'stall', undefined]);
+    assert.match(invoice(sent).resolution, /Check the sale and each refund in Pantry/);
+    assert.equal(jobs.find(j => j.key === 'cogs:' + sent.id).status, 'posted');
+  }
+  assert.equal(jobs.filter(j => j.sourceId === left.order.id && j.kind === 'credit').length, 0);
+  const credits = jobs.filter(j => j.kind === 'credit');
+  assert.equal(credits.length, 3);
+  const sales = await pantry.view('sales');
+  assert.deepEqual(sales.invoices.map(i => i.id).sort(), before);
+  assert.deepEqual([sales.invoices.length, sales.payments.length], [5, 2]);
+  const csv = await (await pier.request('/api/pier/books/export.csv')).text();
+  assert.ok(!csv.includes('exportA1'));
+  for (const [id, sent, amount] of [[a.id, first, 1000], [bRefund.id, first, 400], [bRefund.id, second, 600]]) {
+    const job = credits.find(j => j.key === `credit:${id}:${sent.id}`);
+    const posted = sales.invoices.find(i => i.id === job.remoteId);
+    assert.deepEqual([posted.number, posted.credit_for, posted.total_cents], [job.reference, invoice(sent).remoteId, amount]);
+    assert.equal(job.document.lines[0].description, `Paid back on ${own.order.reference} · ${id}`);
+    assert.equal(job.document.creditForReference, invoice(sent).reference);
+    assert.ok(csv.split('\n').some(line => line.includes(job.reference) && line.includes(job.document.lines[0].description)));
+    assert.ok(sales.payments.some(p => p.reference === `stripe:${own.feed.payment.intentId}:${invoice(sent).reference}`));
+  }
+  assert.ok(!JSON.stringify(accepted).includes('re_partial'), 'the shop refund id survives, its Stripe id does not');
+  const queue = await books();
+  assert.deepEqual([queue.connected, queue.problem, queue.missingCount, queue.missing, queue.counts.skipped], [true, null, 0, [], 2]);
+  const sent = (await call('pier.orders.read', { show: 'sent' })).result;
+  assert.equal(sent.sent.find(s => s.id === last.id).orderId, left.order.id);
+  const detail = (await call('pier.orders.read', { orderId: left.order.id })).result;
+  assert.equal(detail.orders[0].channelReference, left.feed.id);
+  for (const hidden of ['stallPeriods', 'stallSales', 'channelPayment', 'channelRefunds', 'exportA1', 'PIER-CR-', 'pi_export']) {
+    assert.ok(!JSON.stringify([sent, detail, queue]).includes(hidden), hidden);
+  }
+  const unfiltered = (await call('pier.books.read', { orderId: left.order.id })).result;
+  assert.match(unfiltered._notice, /does not take .*orderId/);
+  assert.deepEqual(unfiltered.counts, queue.counts);
+
+  // A partial export in the ledger changes no Pier queue count. A second invoice for Pier's sale does.
+  const buyer = await record(pantry, connection, 'contacts', { externalId: 'shop-buyers', kind: 'customer', name: 'Shop buyers' });
+  const exported = (row, refund, creditFor) => record(pantry, connection, 'invoices', {
+    kind: refund ? 'credit' : 'invoice', post: true, number: refund ? 'R-' + refund.id : row.id.slice(0, 18),
+    customerId: buyer.id, creditFor, issueDate: day(0), dueDate: day(0),
+    memo: refund ? `stall refund ${refund.id} · payment ${refund.stripeId}` : `stall sale ${row.id} · payment ${row.payment.intentId}`,
+    lines: [{ description: 'Bolts', quantity: '1', rate: refund ? '10.00' : '28.00', accountId: connection.revenueAccountId, taxCode: 'exempt' }],
+  });
+  const saleInPantry = await exported(left.feed);
+  await exported(left.feed, left.feed.refunds[0], saleInPantry.id);
+  await sync();
+  assert.equal((await books()).missingCount, 0);
+  await exported(own.feed); await sync();
+  const twice = (await books()).missing.filter(row => row.kind === 'invoice');
+  assert.equal(twice.length, 2);
+  for (const row of twice) {
+    assert.equal(row.status, 'review');
+    assert.match(row.fix, /bookkeeper/);
+    assert.ok(row.reason.includes(row.reference) && row.reason.includes(own.feed.id.slice(0, 18)));
+  }
+  await pier.restart();
+  assert.equal((await books()).missing.filter(row => row.kind === 'invoice').length, 2);
+  assert.equal((await pantry.view('sales')).payments.length, 2);
+
+  // A fails after posting. An equal replacement is a different refund even when both credits cannot fit.
+  own.feed.refunds = [{ ...a, status: 'failed', failedAt: day(0) + 'T10:00:00Z' }, bRefund, refund('replacementC3', 0)];
+  await sync();
+  const held = (await books()).missing.filter(row => row.kind === 'credit');
+  assert.equal(held.length, 2);
+  for (const row of held) assert.match(row.fix, /bookkeeper/);
+  assert.equal((await pantry.view('sales')).invoices.length, 8);
+});

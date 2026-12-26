@@ -79,7 +79,7 @@ export function planBooks(c: Context) {
   const ledger = valuationLedger(c.s,c.now);
   for (const shipment of c.s.shipments) {
     const order = c.s.orders.find(o => o.id === shipment.orderId)!;
-    if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Entered from Stall’s sales export.', 'stall');
+    if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Left to Stall’s sales export. Check the sale and each refund in Pantry.', 'stall');
     else if (nothingPaid(c, order, shipment)) leave(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), 'Nothing was paid for these goods.');
     else if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) add(`invoice:${shipment.id}`, 'invoice', shipment, 'order', ref('INV', shipment.id), () => shipmentInvoice(c, connection, order, shipment));
     add(`cogs:${shipment.id}`,'journal',shipment,'order',ref('COGS',shipment.id),() => {

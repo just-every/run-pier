@@ -48,7 +48,7 @@ export function planReturnBooks(c: Context, connection: Row, planner: JobPlanner
     const line = shipment.lines.find((l: any) => l.id === returned.shipmentLineId)!;
     const customer = c.s.parties.find(p => p.id === order.customerId)!;
     // A sale entered from Stall takes its refund from there too.
-    if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), 'Entered from Stall’s sales export.', 'stall');
+    if (enteredFromStall(c.s, connection, order, shipment.id)) leave(`credit:${returned.id}`, 'credit', returned, 'return', reference('CR', returned.id), 'Left to Stall’s sales export. Check the sale and each refund in Pantry.', 'stall');
     else if (order.outsideSale || isCheckout(c, order) && order.total !== null) { if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) planShopReturn(c, order, returned, reference('CR', returned.id), planner); }
     else if (!writtenInPier(c, order) || parcelInvoiceSent(c, connection, shipment.id)) add(`credit:${returned.id}`,'credit', returned, 'return', reference('CR', returned.id), () => {
       heldReturn(c, order);

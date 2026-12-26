@@ -325,7 +325,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c228bbb5df1f22dc1ac2d3362977177401a83ae0b79e0032a4fbb302b15fed60",
+      "sha256": "5064d905477cbd8140b8e1b3319c7b7f3066cfd7a11a61ada429254f29096f6e",
       "executable": false
     },
     "agent-surface.json": {
@@ -357,7 +357,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f70cbdb61f94109d770aff3d4307e742c7c7b1ba7516f8459a23c40da813fb93",
+      "sha256": "1dd66617c56745c6e56f13356928b1006de20502ddd9300ef146bde8fc2fe4c0",
       "executable": false
     },
     "DEMO.md": {
@@ -385,7 +385,7 @@
       "executable": false
     },
     "docs/agent-access.md": {
-      "sha256": "20d685bd0bdaa6886c1b8e3e368f53357b863620de0604c944de57c39acddc93",
+      "sha256": "8785c8aa0c06f05437e26aef7039d06049037e4f9d467d8b0d7ed314b59ea2ae",
       "executable": false
     },
     "docs/amazon.md": {
@@ -397,11 +397,11 @@
       "executable": false
     },
     "docs/books-developer.md": {
-      "sha256": "a19a09b70f91364b83546c1814b0e9c5bcb88e1151732a231653fc8b00260616",
+      "sha256": "f6346167ce32975764ea8f32dbac3be393b5e597496164251b1f44e77c7ae4f1",
       "executable": false
     },
     "docs/books.md": {
-      "sha256": "0734401ee25905aaa5f08a2855f554d096efd013cc869d9135a03c97d4780aca",
+      "sha256": "c4dd73b687e21a18d124d3b41ea97387e3ff6dce9fceb19b414ea38d155bf3cc",
       "executable": false
     },
     "docs/business-documents.md": {
@@ -505,7 +505,7 @@
       "executable": false
     },
     "docs/returns.md": {
-      "sha256": "a160ed6e36d8093b910dd55c04ee69b6016ec8cc0b64115c3561d714699a3f53",
+      "sha256": "cf2d4899ab74167f2edbe26d7d3eaea6976f3c0c79551e6752f26d0b35882aac",
       "executable": false
     },
     "docs/run-beside.md": {
@@ -529,7 +529,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "e3355b01a808c92b9dcee9b924ebce9ea7368fa20204d62fb3f3744eae12800f",
+      "sha256": "14febcd98a82127b8dd6afe4d58b034595f867b04db372622fb7f145246a6018",
       "executable": false
     },
     "docs/traceability.md": {
@@ -1081,7 +1081,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d0d0c823d736aed036a636a874ab947c80615cefd419753c021bff04d67c5d06",
+      "sha256": "04290719d0986968aabfd5d1420b6c0c7c4e718be1fa7cb8220fea62d45e2bcc",
       "executable": false
     },
     "rer-project.json": {
@@ -4065,7 +4065,7 @@
       "executable": false
     },
     "src/pier/agent-door/read-tools.ts": {
-      "sha256": "2ee6a5270b068a7ea15fe69d5e638df5f00709091249a548dea3876b8932b47e",
+      "sha256": "06e6bbdb148c7de288f4818c48acd8b890272aa8d31132263a9eb3b302fc8519",
       "executable": false
     },
     "src/pier/agent-door/repeats.ts": {
@@ -4073,7 +4073,7 @@
       "executable": false
     },
     "src/pier/agent-door/return-tools.ts": {
-      "sha256": "8245be5fae7a8f2d51d5130bba22251787f64bf458d329bede48474aaef638a5",
+      "sha256": "3723ccaf93842349a57ca5c10e01fc1a23e0cb5e593a299cdf7ce06f9cc83558",
       "executable": false
     },
     "src/pier/agent-door/sales-tools.ts": {
@@ -4089,7 +4089,7 @@
       "executable": false
     },
     "src/pier/agent-door/tools.ts": {
-      "sha256": "d603055114b295248df4a54c8146194e38b54e4a4e51f17ecae7ce314a13e2e2",
+      "sha256": "96dab9fe48252a9daf38644bed342bf815f1afeca7edbbe8efc20ea592f8e69f",
       "executable": false
     },
     "src/pier/agent-door/trust.ts": {
@@ -4137,7 +4137,7 @@
       "executable": false
     },
     "src/pier/books/adapters/pantry.ts": {
-      "sha256": "c90ea03b4783c11e7085397363b08d1507b6597414625cb164475c039e7b3d7c",
+      "sha256": "69aafabbfed187f52462e1f767dc4367f6656314d3afb05d49da483ae6791de6",
       "executable": false
     },
     "src/pier/books/adapters/qbo.ts": {
@@ -4157,7 +4157,7 @@
       "executable": false
     },
     "src/pier/books/checkout-sales.ts": {
-      "sha256": "28337ae0f408abaed70d318eb98330394efef0398bb48b432e1b46b86da4c44f",
+      "sha256": "cf7a25abdd89f40437e7d51ee6ea3b09f0751fc99238f0596a35a6318ebe4ea7",
       "executable": false
     },
     "src/pier/books/commands.ts": {
@@ -4201,7 +4201,7 @@
       "executable": false
     },
     "src/pier/books/outside-sales.ts": {
-      "sha256": "581ac30bebfce796feeeb00b6c5b0105f937be342ee98672e46f79f3cd4fc517",
+      "sha256": "25b87244284adcebf5f8831d43de9c77e2a3a7bf73d414656dd256b401629ae2",
       "executable": false
     },
     "src/pier/books/pantry-accounts.ts": {
@@ -4213,7 +4213,7 @@
       "executable": false
     },
     "src/pier/books/planning.ts": {
-      "sha256": "43efdac7d0da2cf3bf7448f604094c54754f5e1a8ad4d1ad8507727efe2cb7de",
+      "sha256": "9cddb5f5843e8000c479fe9086061a8262e03cf21ea2987e090c510e5620e39f",
       "executable": false
     },
     "src/pier/books/receipt-closure.ts": {
@@ -4225,7 +4225,7 @@
       "executable": false
     },
     "src/pier/books/return-planning.ts": {
-      "sha256": "7d3fdc07e060def4ec5e0e50982aa9819c6e895519808e45c9a0df878ac287d9",
+      "sha256": "86d196ee479a5c409fd5ed42a4cee0b3ba3661874639c066a00ea5fe6e3b59ae",
       "executable": false
     },
     "src/pier/books/sale-entry.ts": {
@@ -4233,7 +4233,7 @@
       "executable": false
     },
     "src/pier/books/settle-once.ts": {
-      "sha256": "b7bc0c649fc7799622760abfacdd12b1ac373d076d75a95a939a88dc775db812",
+      "sha256": "9ae7fee293dbab5523867406d82d194ae11769adb4ebe63e27e9068d81b5d391",
       "executable": false
     },
     "src/pier/books/shipment-invoices.ts": {
@@ -5445,7 +5445,7 @@
       "executable": false
     },
     "src/ui/books/connection.tsx": {
-      "sha256": "5de32678d03b7e6e6fdc212cdccf3478f1543d42f0ab87105eadd5c8fc90bc99",
+      "sha256": "56bad0f99ed8a0277aae7cec52858a95c04863814347b08f7d7cd0a07b57136c",
       "executable": false
     },
     "src/ui/books/documents.tsx": {
@@ -6101,7 +6101,7 @@
       "executable": false
     },
     "tests/api/books-shop.test.mjs": {
-      "sha256": "604591b7fe82fa05c8d20b939984ed301fb1ad3b171fa7809014662433725cf7",
+      "sha256": "198f98f7d78f81203e02d5e40c7ae57b376da996f0e1e723dd49497c930c8c72",
       "executable": false
     },
     "tests/api/books.test.mjs": {

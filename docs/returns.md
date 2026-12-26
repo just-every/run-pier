@@ -22,7 +22,7 @@ If you run Pier without connected books, the owner approves each write-off with 
 
 Books sends a native Pantry credit against the original dispatch invoice, using the original sales price and the exact returned quantity. It saves a credit draft, approves it and issues it through Pantry's normal invoice commands. The credit reduces the unpaid invoice; any unapplied credit remains in Pantry. This workflow does not move a bank refund.
 
-An order from a connected Stall is credited when Stall says that money was paid back, not when the goods arrive; see [Connect Stall](stall.md#orders-from-the-shops-own-checkout).
+For a connected Stall, a physical return changes stock. The refund follows [who entered the original sale](books.md#who-enters-a-sale-after-a-switch). Check the shop's confirmed refund ID and [every related credit](books.md#when-the-money-moves) before recording money already paid back.
 
 When you wrote the invoice for the goods in Pier yourself, Books makes no credit of its own. Prepare a linked credit for the return under **Sales orders → Customer invoices and credits**; once authorized, it goes to Pantry against that invoice. Until then the return stands in the Books review queue.
 

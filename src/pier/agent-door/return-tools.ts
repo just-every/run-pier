@@ -23,7 +23,7 @@ export function returnTools(host: DoorHost): ToolDefinition[] {
   return [
     write(host, {
       name: 'pier.orders.cancel', title: 'Cancel what has not left', clauses: ['PIER-010'],
-      description: 'Cancels everything on an order that has not been sent and frees the stock set aside for it. It cannot be undone; enter a new order instead. It moves no money: refund a shop sale in the shop, and cancel here once the shop has accepted the cancellation.',
+      description: 'Cancels everything on an order that has not been sent and frees the stock set aside for it. It cannot be undone; enter a new order instead. Cancel here once the shop has accepted the cancellation. This moves no money. Never repeat a refund to reconcile a shop sale.',
       inputSchema: object({ orderId: text, reason: text }, ['orderId', 'reason']),
       summary: async (args, ctx) => {
         const s = await records(host, ctx), order = orderOf(s, args.orderId)

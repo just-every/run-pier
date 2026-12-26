@@ -78,7 +78,7 @@ export function planShopRefunds(c: Context, connection: Row, { add }: JobPlanner
     // A refund that never reached the buyer takes nothing off the sale, unless its credit has gone out already.
     const refunds = sale.refunds.filter(refund => !refund.failed || sent(refund).length);
     for (const refund of refunds.filter(r => r.failed)) add(`failed:${refund.id}`, 'credit', source(refund), 'order', bookReference('CR', sha256(refund.id)), () => {
-      throw new Held(`A refund of ${paid(refund)} on ${order.reference} failed after Pier had entered it. The money is back with the shop, but Pantry still has the credit ${sent(refund).map(j => j.reference).join(', ')}.`, 'If the shop has paid the buyer again since and that refund waits here too, decide both together: its line says how. If not, issue one invoice in Pantry for that amount to the same customer, apply the credit to it and choose Skip.');
+      throw new Held(`A refund of ${paid(refund)} on ${order.reference} failed after Pier had entered it. The money is back with the shop, but Pantry still has the credit ${sent(refund).map(j => j.reference).join(', ')}.`, 'Stop for the bookkeeper. Check the failed refund ID, all related credits and payout lines, and any later refund separately. Never repeat a refund or issue a balancing invoice to clear this line.');
     });
     const returned = parcels.map(parcel => all(c.s.returns.filter(r => r.shipmentId === parcel.id).map(r => amount(c.s.bookJobs.find(j => j.key === `credit:${r.id}` && j.attempted)?.total ?? '0'))));
     // An earlier Pier entered this order: what it lacked may stand in Pantry by hand, so no credit is made on it unseen.
@@ -101,7 +101,7 @@ export function planShopRefunds(c: Context, connection: Row, { add }: JobPlanner
       if (c.s.bookJobs.some(j => j.key === `credit:${refund.id}` && j.resolvedBy)) continue;
       if (open) { hold(refund, `${paid(refund)} was paid back on ${order.reference}, but part of it has not left yet.`, 'Send or cancel the rest. Pier then enters what this refund takes off the sale.', 'notice'); continue; }
       // The credit of a refund that failed still fills the invoices, so this one has no place on them.
-      if (to > room && !sent(refund).length) { hold(refund, `${paid(refund)} was paid back on ${order.reference}. A refund before it failed, but its credit still stands in Pantry, so the two together are more than Pier entered for this sale.`, 'Look in Pantry for the credit of the refund that failed. If nobody has taken it back, it counts for this refund: correct only a difference between the two amounts, and choose Skip on both lines. If somebody has, credit this refund in Pantry yourself, once, and choose Skip.'); continue; }
+      if (to > room && !sent(refund).length) { hold(refund, `${paid(refund)} was paid back on ${order.reference}. A refund before it failed, but its credit still stands in Pantry, so the two together are more than Pier entered for this sale.`, 'Stop for the bookkeeper. Match each refund ID to its own sale, credits and payout lines. Never assume the earlier credit covers this refund, even for the same amount.'); continue; }
       let start = 0n;
       parcels.forEach((parcel, index) => {
         const end = start + billed[index] - returned[index], value = (to < end ? to : end) - (from > start ? from : start);
@@ -131,6 +131,6 @@ export function planShopReturn(c: Context, order: Row, returned: Row, reference:
   const place = waiting.findIndex(r => r.id === returned.id), { amounts, refunds } = order.outsideSale ?? { amounts: order.channelCharges, refunds: (order.channelRefunds?.paid ?? []).filter((r: Row) => !r.failed) };
   if (place < 0 || place < refunds.length || amounts && !amount(amounts.total)) return;
   add(`uncredited:${returned.id}`, 'credit', returned, 'return', reference, () => {
-    throw new Held(`Goods of ${order.reference}${order.outsideSale ? ', sold outside the shop,' : ''} came back. Nobody has said that money was paid back, so the sale stays whole.`, `If nothing was paid back, choose Skip. ${order.outsideSale ? `If your Stall can tell Pier about the refund, record it there. If the buyer got money back and Stall cannot tell Pier, ${SETTLE_CREDIT}` : 'If the buyer gets money back, refund it in Stall. Pier reads that within a few minutes and enters it.'}`, 'notice');
+    throw new Held(`Goods of ${order.reference}${order.outsideSale ? ', sold outside the shop,' : ''} came back. Nobody has said that money was paid back, so the sale stays whole.`, `If nothing was paid back, choose Skip. ${order.outsideSale ? `If your Stall can tell Pier about the refund, record it there. If the buyer got money back and Stall cannot tell Pier, ${SETTLE_CREDIT}` : 'Check whether the shop has already paid the buyer back. If someone did refund it in Stall, check the refund ID before acting. Never repeat a refund to clear this notice.'}`, 'notice');
   });
 }

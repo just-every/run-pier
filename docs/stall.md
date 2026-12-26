@@ -50,7 +50,7 @@ Every such sale has one id, the same in Pier, in your books and in Stall's own s
 - The sale id is `E-` and the first 32 of those characters. Pantry's invoice shows the first 18 characters of that id as its number when the export enters it.
 - Its refunds are `R-`, the sale id, `-` and `1`, `2`, `3` in order.
 
-`GET /api/pier/state` tells the shop's key how to go on. `sales.contract` is `1` when Pier takes the commands below, and `sales.mayTellAmounts` says whether you allowed amounts. Without that, amounts and refunds are refused with `SALE_PERMISSION` and nothing is changed; a sale can still be entered with `amounts: null`. `sales.enteredBy` is `pier`, `stall-export`, or `null` without connected books: enter the export in your books only for `stall-export`, and only for the days in `sales.exportDays`. `returns` lists the goods that came back on this shop's own orders.
+`GET /api/pier/state` tells the shop's key how to go on. `sales.contract` is `1` when Pier takes the commands below, and `sales.mayTellAmounts` says whether you allowed amounts. Without that, amounts and refunds are refused with `SALE_PERMISSION` and nothing is changed; a sale can still be entered with `amounts: null`. `sales.enteredBy` is `pier`, `stall-export`, or `null` without connected books. This is the current choice. Check `sales.exportDays` for the original sale day in every period (`from` and `until` inclusive, null for an open end), even after a switch back. Compare the order's own entry and all parcel invoices before [recording an export](books.md#who-enters-a-sale-after-a-switch). A later refund stays with the sale. These shop fields are separate from [a Pier agent's reads](agent-access.md#the-books). `returns` lists the goods that came back on this shop's own orders.
 
 | When | Command and payload | Answer |
 | --- | --- | --- |
@@ -60,48 +60,46 @@ Every such sale has one id, the same in Pier, in your books and in Stall's own s
 
 `amounts` is `null` when nobody knows what was paid. Otherwise it has `currency`, `postage`, and `lines` with an `itemId` and what was `paid` for all pieces of that item together. Goods given away are `"0.00"`. The answer's `outsideSale.entry` says who enters the sale, how far it is, and in `correctable` whether the shop may still correct the amount.
 
-A sale that leaves in several parcels gets one invoice for each. Together they are the amount paid to the cent, and postage is on the first. Goods that come back return to your stock; the money counts as paid back only when the shop says so.
+When Pier enters a sale that leaves in several parcels, it makes one invoice for each billed parcel. Together they are the amount paid to the cent, and postage is on the first. Goods that come back return to your stock; the money counts as paid back only when the shop says so.
 
 An older shop that gives no price and no currency with a sale's command id is treated as "amount unknown". One that sends prices tells no postage, so Pier's invoice covers the goods only. Without such a command id, an order is one from [the shop's own checkout](#orders-from-the-shops-own-checkout).
 
 ### Orders from the shop's own checkout
 
-Stall itself says what the buyer paid for these, so they need no yes and none of the commands above. Pier reads each paid order from Stall within a few minutes: goods, discount, postage, downloads, tax and refunds. That includes orders that staff recorded as paid in cash, by check or by bank transfer. The order's page shows them under **Paid in the shop**.
+Stall itself says what the buyer paid for these, so they need no yes and none of the commands above. Pier regularly reads paid orders linked to its reservations. A USD checkout can include goods, discount, postage, downloads, tax and refunds. Check the shop itself for orders without a reservation. That includes orders that staff recorded as paid in cash, by check or by bank transfer. The order's page shows them under **Paid in the shop**.
 
-When Pier enters the shop's sales, the invoices of all parcels together are what the buyer paid in USD, to the cent. Postage and downloads are on the first one. Goods that come back return to your stock with their cost, and the sale stays whole. A refund made in Stall is credited once Stall says that it went through, also one without goods, and never twice. The credit stays open in Pantry until you record there that the money went out.
+When Pier enters the shop's sales, the invoices of all parcels together are what the buyer paid in USD, to the cent. Postage and downloads are on the first one. Goods that come back return to your stock with their cost, and the sale stays whole. Pier uses the successful refunds it reads from Stall, including those without goods. One refund can span several parcel credits. **Paid in the shop** shows amounts and dates. Do not identify equal refunds by their position in that list. Match the Stall refund ID in each Pantry credit line to the order and the original Stripe refund.
 
-A card payment is entered with the sale. Money that staff took themselves is not: the invoice is still owed until you record the payment in Pantry. [When the money moves](books.md#when-the-money-moves) has the steps for both, also for a payout from Stripe.
+Pier records a card payment with each invoiced share. For cash, checks and transfers the invoice stays owed until the receipt is recorded. When Stall's export enters the sale, Pier posts stock costs and leaves the sale and its refunds to the export. Even a successful sync with no queue entries cannot confirm those documents. [When the money moves](books.md#when-the-money-moves) explains how to check each path and when to stop.
 
-These wait in **Books → Review queue** instead, and nothing of them is sent:
+On the Pier path, check **Books → Review queue** for these exceptions.
 
 - an order paid with sales tax, or with tax inside its prices. To have later sales entered with their tax, let Stall's export enter your sales, from the day that **Books → Ledger connection** shows;
 - an order paid with store credit, an old order moved into Stall, a test order, and goods sent in exchange: no money came in for them;
 - an order that Pier has not read from the shop yet. The line names the invoice number of Stall's export where Pier knows it, and says what to do if it stays;
 - a refund that is still on its way or that nobody has recorded on the order in Stall;
-- a refund that failed after Pier had credited it. Pantry still has that credit. If the shop has paid the buyer again and the two together are more than the sale, the new refund waits too: decide both together;
-- an order that a buyer paid in another currency than USD. Stall sends it without a price. Pier takes the goods off your stock, leaves it unpriced and does not use your price list. If your books are kept in the currency your shop sells in, let Stall's export enter your sales: choose that under **Paid Stall sales** in Books settings, best before you enter any of them by hand. Then record the export only from the day that **Books → Ledger connection** shows. If the sale is not in the currency of your books either, [the export cannot enter it](books.md#books-in-another-currency): enter it by hand, once;
+- a refund that failed after Pier had credited it. Pantry still has that credit. Give the bookkeeper both records and any later refund before acting;
+- an order that a buyer paid in another currency than USD. Stall sends it without a price. Pier takes the goods off your stock, leaves it unpriced and does not use your price list. If your books are kept in the currency your shop sells in, let Stall's export enter your sales: choose that under **Paid Stall sales** in Books settings, best before you enter any of them by hand. Check the original sale day and all earlier entries. If [the export cannot enter it](books.md#books-in-another-currency), stop for the bookkeeper. A refund without goods on a non-USD order can be absent from Pier too;
 - every sale while [your books are not kept in USD](books.md#books-in-another-currency).
 
-**From Pier 0.1.11 or earlier.** Those versions entered the goods alone, without postage or downloads, credited goods that came back even if no money did, and left out refunds without goods. Such entries stay as they are. Further parcels and refunds of such an order wait in the queue. Add up what Pantry holds for the order, compare it with what the buyer paid less all refunds, and correct only the difference, once.
+**From Pier 0.1.11 or earlier.** Those versions entered the goods alone, without postage or downloads, credited goods that came back even if no money did, and left out refunds without goods. Such entries stay as they are. Further parcels and refunds of such an order wait in the queue. Give the bookkeeper the order, all payments and the ID and credit of each refund to check before any correction.
 
 ### Settle a waiting sale once
 
-A shop sale that Pier cannot enter waits in **Books → Review queue**. Each parcel has its own line there, but the sale needs one entry in all.
+For a shop sale waiting in **Books → Review queue**, check the order as a whole. There can be a line for each parcel.
 
-1. Look for the sale in Pantry first. The queue names the invoice number that Stall's export gives it, as soon as Pier has read the shop's orders. Somebody may also have entered it by hand under another number. If it is there, choose **Skip** and enter nothing.
-2. Does Stall's export enter your shop's sales of that day? Then record it up to today and look again. **Do not record it for a day on which Pier entered sales:** it would bring them all a second time, not only the one that waits. Do not enter a sale or a refund by hand that an export will bring later: it would count twice, and Pier cannot see that.
-3. Only if no export will bring it: look up in Stall what was paid, enter the whole sale in Pantry once, with the invoice number the queue names, and choose **Skip**.
-
-**Price this order** is for a sale paid in USD that is not in Pantry yet. Pier then enters it. For goods that came back, do the same with the credit: look for it, record the export if you use it, and only otherwise credit the money yourself, once.
+1. Look for the whole order in Pantry, including every parcel, credits and entries made by hand. The export's invoice number in the queue may be shortened. Verify the full sale ID. If the whole sale is confirmed once, the owner can choose **Skip** on the waiting entries with a reason.
+2. Check [who enters that sale](books.md#who-enters-a-sale-after-a-switch). Read the sale and refund days even across a switch. Never record an export over a Pier or manual entry. If a parcel is pending, only part is present or a day mixes recorders, stop for the bookkeeper.
+3. Use **Price this order** only for an unbooked USD sale that Pier will enter. If neither route will enter the sale, have the bookkeeper verify it and record it once before choosing **Skip**. Check each refund separately [against its own sale and credits](books.md#when-the-money-moves).
 
 ### Outside sales from Pier 0.1.11 or earlier
 
 Those versions put your list price where the shop named none. Such an order carries the place and number of the sale as its customer PO. Before you change anything, look in Pantry whether somebody has corrected it already, and add up all invoices of the order: each parcel has its own.
 
 - **Not sent by Pier yet.** After the update Pier holds the sale in **Books → Review queue** and sends nothing. Have the shop tell the amount, or [settle it once](#settle-a-waiting-sale-once).
-- **Already in Pantry.** Pier leaves the invoice as it is, and the shop gets `SALE_POSTED`. Compare the invoices with what the buyer paid, postage included, and credit or add the difference in Pantry once.
-- **Also recorded from Stall's export.** The review queue says that the sale stands in Pantry twice and names both entries, if the order has a price in Pier. Keep the export's entry and take Pier's out, or the other way round. Before you void an invoice, look for credits that name it, used or not, and [do not void one that has any](books.md#connect-in-pier). Look for orders without a price yourself.
-- **From the shop's own checkout, paid in another currency than USD.** Those versions put your list price on these orders too. One that Pier has not sent yet waits in the review queue: [settle it once](#settle-a-waiting-sale-once). To find those already in Pantry, compare Stall's orders in other currencies with Pier's invoices for the shop's customer, and correct each once. If Stall's export was recorded as well, such a sale counts twice: once at your list price from Pier and once at the amount paid from the export. Keep the export's entry. Take Pier's invoices for the order out: reverse the payment if there is one, then void the invoice, but only if no credit names it, used or not. If one does, apply that credit to the invoice and credit only what is still open. Do not enter the sale again. Pier does not send a voided invoice again, and the goods and what they cost stay as they are.
+- **Already in Pantry.** Pier leaves the invoice as it is, and the shop gets `SALE_POSTED`. Compare all invoices and credits with the original receipts and take any difference to the bookkeeper.
+- **Also recorded from Stall's export.** The review queue can name both invoices when Pier recognizes the export. Check unpriced orders and entries under other numbers yourself. Take both references, all parcel payments and all linked credits to the bookkeeper. [Never void an invoice named by a credit](books.md#who-enters-a-sale-after-a-switch).
+- **From the shop's own checkout, paid in another currency than USD.** Those versions put your list price on these orders too. One that Pier has not sent yet waits in the review queue. [Settle it once](#settle-a-waiting-sale-once). Compare all earlier invoices for the shop's customer against Stall's original orders. If both paths entered one, stop for the bookkeeper. Do not enter the sale again.
 
 If goods come back from a sale that has your list price in Pier, Pier credits nothing by itself. If the buyer got money back, look in Pantry for the credit first, and [settle it once](#settle-a-waiting-sale-once).
 
