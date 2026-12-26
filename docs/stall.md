@@ -16,6 +16,12 @@ In Stall, open **Settings → Provider connections**, at the shop address follow
 
 The key permits shop stock reads and that customer's own order reservations and dispatches. It can also cancel an order the shop entered, as long as nothing on it has left, which frees its stock at once. If the order is being picked, its open lines leave the pick list; put back what was already picked. It reads who enters the shop's sales in your books and which of its goods came back. With your separate yes it can also say what was paid, and paid back, for [goods the shop sold in another place](#sales-made-in-another-place). It cannot touch any other order. Creating a new key stops the old one immediately; paste the replacement in Stall. **Remove Stall's key** stops its access.
 
+## Review buyer information
+
+Several buyers can share the same Pier customer. Pier uses the reservation to link a paid order and leaves the buyer’s email out of new channel records. In **Retention and erasure**, both linked orders and orders still waiting to link block erasure of the corresponding Pier customer.
+
+Older channel records can still contain buyer email in Pier and its business export. Sync does not remove those copies, even if Stall stops sending the address or omits the order. Review the original order and any copies in Stall, Pier and previous exports separately. Pier’s customer erasure cannot erase an individual shop buyer or rewrite an archive.
+
 ## Hold stock while a buyer pays
 
 With the same key, a shop can set a whole basket aside for the minutes a checkout may take. Pier holds every line or none. While the hold lasts, its pieces show as **Held** in **Stock**, the basket is listed under **Channels → Checkout holds** with its end time, and nobody else can buy, reserve, move or promise them. A hold ends by itself at its stated time; nobody has to release it.

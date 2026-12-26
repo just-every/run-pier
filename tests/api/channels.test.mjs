@@ -5,6 +5,87 @@ import { createHmac } from 'node:crypto';
 import { installation, basics, buy, receive, parse } from './harness.mjs';
 import { channelEdge, locationEdge } from './channel-edge.mjs';
 
+test('Stall reservations block customer erasure even while waiting and never import buyer email', async t => {
+  let feed = [];
+  const h = await installation({ outboundService: async request => {
+    assert.equal(request.url, 'https://shop.example.test/api/stall/state');
+    return Response.json({ products: [], orders: feed });
+  } });
+  t.after(() => h.close());
+  const b = await basics(h);
+  await receive(h, b, await buy(h, b, '10'), '10');
+  const channel = await h.command('channel.save', { name: 'Shop', provider: 'stall', baseUrl: 'https://shop.example.test', warehouse: 'North', credentials: { accessToken: 'synthetic-network-edge' } });
+  const link = await h.command('channel.stallKey', { channelId: channel.id, version: channel.version, customerId: b.customer.id });
+  const separate = await h.command('party.save', { kind: 'customer', name: 'Separate account' });
+  const unrelated = await h.command('party.save', { kind: 'customer', name: 'Unrelated account', email: 'other@example.test' });
+  const reserve = (customer, as) => h.command('order.create', { customerId: customer.id, channel: 'stall', warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '1', price: '10' }] }, { as });
+  const waiting = await reserve(separate);
+  const linked = await reserve(b.customer, `pier_channel=${link.key}`);
+  const second = await reserve(b.customer, `pier_channel=${link.key}`);
+  const sale = (id, order, quantity, customerEmail) => ({
+    id, currency: 'usd', customerEmail, reservation: { id: order.id }, payment: { intentId: 'pi_' + id, paidAt: order.createdAt },
+    totalCents: quantity * 1000, lines: [{ sku: b.item.sku, quantity, unitCents: 1000 }],
+  });
+  const original = [sale('waiting', waiting, 2, 'waiting@example.test'), sale('linked', linked, 1, 'linked@example.test'), sale('second', second, 2, unrelated.email)];
+  const sync = async orders => {
+    feed = orders;
+    const result = await h.command('channel.sync', {});
+    assert.equal(result.channels[0].imported, orders.length);
+  };
+  const before = await h.invariant();
+  const check = async () => {
+    const state = await h.invariant(), exported = await (await h.request('/api/pier/export')).json();
+    for (const records of [state, exported]) {
+      assert.equal(records.privacyReceipts.length, 0);
+      assert.equal(records.orders.length, 3);
+      assert.equal(records.channelOrders.length, 3);
+      const serialized = JSON.stringify(records);
+      for (const address of ['waiting@example.test', 'linked@example.test', 'fresh@example.test']) {
+        assert.ok(!serialized.includes(address), 'Stall buyer email must stay out of Pier');
+      }
+      assert.ok(!JSON.stringify(records.channelOrders).includes(unrelated.email));
+      assert.equal(records.parties.find(p => p.id === unrelated.id).email, unrelated.email);
+    }
+    assert.deepEqual(state.positions, before.positions);
+    assert.deepEqual(state.reservations, before.reservations);
+    assert.deepEqual(state.movements, before.movements);
+    const paid = state.orders.find(o => o.id === linked.id);
+    assert.deepEqual([paid.channelReference, paid.channelPayment.reference, paid.channelCharges.total], ['linked', 'pi_linked', '10.00']);
+    return state;
+  };
+  await sync(original);
+  const intake = await check();
+  const row = id => intake.channelOrders.find(o => o.externalId === id);
+  assert.deepEqual(original.map(o => row(o.id).orderId), [null, linked.id, null]);
+  assert.match(row('waiting').problem, /Stall sold 2.*holds 1/);
+  await sync([]);
+  await h.restart();
+  const preview = async customer => (await h.request('/api/pier/privacy?kind=customer&subjectId=' + customer.id)).json();
+  const refused = async (customer, expected) => {
+    const plan = await preview(customer);
+    assert.equal(plan.allowed, false);
+    for (const entries of [plan.dependencies, plan.blockers]) {
+      assert.deepEqual(entries.filter(e => e.kind === 'channelOrders').map(e => e.id).sort(), expected.map(id => row(id).id).sort());
+    }
+    const refusal = await h.command('privacy.eraseSubject', { kind: 'customer', subjectId: customer.id, planHash: plan.planHash, confirm: true }, { error: 'PRIVACY_DEPENDENCY' });
+    assert.deepEqual(refusal.error.details.blockers, plan.blockers);
+  };
+  await refused(separate, ['waiting']);
+  await refused(b.customer, ['linked', 'second']);
+  assert.equal((await preview(unrelated)).allowed, true, 'A matching shop email does not identify a Pier customer');
+  const hold = await h.command('privacy.hold', { kind: 'customer', subjectId: separate.id, category: 'legal', reason: 'Review the order' });
+  await h.command('privacy.eraseSubject', { kind: 'customer', subjectId: separate.id, planHash: (await preview(separate)).planHash, confirm: true }, { error: 'PRIVACY_HOLD' });
+  // Replay an older response after the buyer address has disappeared.
+  await sync([{ ...original[0], customerEmail: null }]);
+  await sync(original);
+  await check();
+  await h.command('privacy.hold', { ...hold, active: false, reason: 'Review finished' });
+  await sync([sale('waiting', waiting, 1, 'fresh@example.test')]);
+  const repaired = await check();
+  assert.equal(repaired.channelOrders.find(o => o.id === row('waiting').id).orderId, waiting.id);
+  await refused(separate, ['waiting']);
+});
+
 test('channel order reserves once and publishes net stock to every channel within a minute', async t => {
   const edge = channelEdge(), lostProviders = new Set();
   const h = await installation({ outboundService: async request => {

@@ -22,11 +22,17 @@ const paidWith = (o: any) => o.payment ?? (o.manualPayment ? { source: 'staff', 
 const notPaidHere = (o: any) => o.payment.source === 'store_credit' ? 'was paid with store credit' : o.movedFrom ? 'was paid in another shop before it moved to Stall'
   : o.imported || o.analyticsExcluded === 'imported' ? 'is an old order that was moved into Stall' : o.test || o.analyticsExcluded === 'test' || o.payment.source !== 'staff' && /^cs_test_/.test(o.payment.sessionId ?? '') ? 'is a test order' : undefined;
 
+// Older imports used this label when Stall supplied no buyer address.
+export function hasStallBuyerCopy(source: ChannelOrder) {
+  return !!source.customer && source.customer !== 'Erased Stall customer';
+}
+
 function order(o: any): ChannelOrder {
   const currency = o.currency.toUpperCase();
   // Downloads never reach the warehouse, so Pier's order does not hold them.
   const goods = o.lines.filter((l: any) => !l.digitalFile), downloads = o.lines.filter((l: any) => l.digitalFile);
-  const link = { externalId: o.id, reference: o.id, customer: o.customerEmail ?? 'Erased Stall customer', currency, reservationId: o.reservation.id, ...(o.manualPayment ? { paidOn: o.manualPayment.receivedOn } : {}) };
+  // The reservation already identifies the Pier customer, which can serve many buyers.
+  const link = { externalId: o.id, reference: o.id, customer: '', currency, reservationId: o.reservation.id, ...(o.manualPayment ? { paidOn: o.manualPayment.receivedOn } : {}) };
   const lines = goods.map((l: any) => ({ externalId: l.sku, sku: l.sku, quantity: String(l.quantity) }));
   // Pier keeps sales in US dollars, so Stall reserves another currency's goods without their money.
   if (currency !== 'USD') return { ...link, lines };

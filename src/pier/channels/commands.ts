@@ -7,6 +7,7 @@ import { channelOrderDiagnoses, intakeStock, orderListing, stockAtIntake } from 
 import { priceUnpricedLines } from '../pricing';
 import { seal } from './secrets';
 import { recordChannelCharges } from '../channel-payment';
+import { hasStallBuyerCopy } from './adapters/stall';
 import type { ChannelOrder, Listing } from './adapters/types';
 
 function match(c: Context, listing: Row) {
@@ -60,9 +61,9 @@ function importOrder(c: Context, channel: Row, incoming: Row, keep: () => void):
 const waitingRoute = (order: Row): string | null => order.routing?.status === 'waiting' ? order.routing.reason : null;
 /** Each waiting order stands alone: one that Pier refuses leaves nothing behind, keeps its
  * reason and is tried again on the next read. Rows read before this call may be replaced. */
-function importOrders(c: Context, channelId: string) {
+function importOrders(c: Context, channelId: string, refused = new Map<string, string>()) {
   let before: Context['s'] | undefined;
-  const waiting = c.s.channelOrders.filter(o => o.channelId === channelId && !o.orderId).map(o => o.id), refused = new Map<string, string>();
+  const waiting = c.s.channelOrders.filter(o => o.channelId === channelId && !o.orderId).map(o => o.id);
   for (let next = 0; next < waiting.length; next++) {
     const orderId = waiting[next];
     if (refused.has(orderId)) continue;
@@ -168,6 +169,7 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
       else { Object.assign(listing, source); delete listing.orderOnly; }
       match(c, listing);
     }
+    const refused = new Map<string, string>();
     for (const source of p.orders as ChannelOrder[]) {
       const prior = c.s.channelOrders.find(o => o.channelId === channel.id && o.externalId === source.externalId);
       if (prior?.orderId) {
@@ -184,6 +186,11 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
         }
         continue;
       }
+      // Sync cannot erase a legacy buyer copy or move it to another reservation.
+      if (prior && channel.provider === 'stall' && hasStallBuyerCopy(prior.source) && prior.source.reservationId !== source.reservationId) {
+        refused.set(prior.id, 'Stall changed the reservation for an order with retained customer data. Review the original order before linking.');
+        continue;
+      }
       for (const line of source.lines) {
         const externalId = line.listingExternalId ?? line.externalId;
         if (!c.s.channelListings.some(l => l.channelId === channel.id && (l.externalId === externalId || (!line.listingExternalId && l.sku && l.sku === line.sku)))) {
@@ -191,10 +198,10 @@ export async function channels(c: Context, type: string, p: any, env: Bindings):
         }
       }
       // An order still waiting is tried again with what the channel says now.
-      if (prior) prior.source = source;
+      if (prior) prior.source = channel.provider === 'stall' ? { ...source, customer: prior.source.customer } : source;
       else row(c, 'channelOrders', { channelId: channel.id, externalId: text(source.externalId), reference: text(source.reference), source, orderId: null });
     }
-    importOrders(c, channel.id);
+    importOrders(c, channel.id, refused);
     return Object.assign(get(c.s, 'channels', channel.id), { lastReceivedAt: c.now, problem: null });
   }
   if (type === 'channel.publicationPrepare') {

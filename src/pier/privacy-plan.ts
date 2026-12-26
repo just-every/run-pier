@@ -1,3 +1,4 @@
+import { hasStallBuyerCopy } from './channels/adapters/stall';
 import { privateFieldCustody, typedErasureRefusal } from './custom-fields';
 import { collections, fail, get, type State, type Row } from './model';
 import { canonicalJson, sha256 } from './import-kit';
@@ -17,6 +18,14 @@ export function subjectPlan(s: State, kind: string, id: string, native?: NativeS
   const target: any = kind === 'operator' ? native ?? get(s, 'roles', id) : get(s, 'parties', id);
   if (kind !== 'operator' && target.kind !== kind) fail('PRIVACY_KIND', 'The subject must match the requested customer or supplier kind.');
   const ids = new Set<string>([id]), nodes: { kind: typeof collections[number]; row: Row }[] = [];
+  const stallChannels = new Set(s.channels.filter(channel => channel.provider === 'stall').map(channel => channel.id));
+  if (kind === 'customer') {
+    // Before linking, Stall's reservation is a Pier order ID. Never match a buyer by email.
+    const orders = new Set(s.orders.filter(order => order.customerId === id).map(order => order.id));
+    for (const incoming of s.channelOrders) {
+      if (!incoming.orderId && stallChannels.has(incoming.channelId) && orders.has(incoming.source?.reservationId)) ids.add(incoming.id);
+    }
+  }
   // Stock definitions and shared parties never become subjects through an item link.
   const dependent = collections.filter(k => !['items','locations','parties','roles','privacyHolds','privacyPolicies','privacyReceipts','imports','salesImports'].includes(k));
   if (kind === 'operator') for (const rep of s.salesReps.filter(r => r.operatorId === id)) ids.add(rep.id);
@@ -53,7 +62,13 @@ export function subjectPlan(s: State, kind: string, id: string, native?: NativeS
   // alone cannot erase that source. Refuse rather than leave a hidden copy.
   for (const batch of s.imports) if (contains(batch, ids) || kind === 'operator' && contains(batch, new Set([id])) || !['committed','undone'].includes(batch.status)) block('imports', batch, 'Native import originals, staging and journal custody require a dedicated erasure operation.');
   for (const batch of s.salesImports) if (contains(batch, ids) || kind === 'operator' && batch.stagedBy === id || batch.status !== 'applied') block('salesImports', batch, 'Customer file originals and reviewed source rows require a dedicated custody erasure operation.');
-  for (const node of nodes) if (['ediOrders','ediDocuments','ediPartners','channelOrders'].includes(node.kind)) block(node.kind, node.row, 'Retained channel or EDI source payload requires a dedicated custody erasure operation.');
+  for (const node of nodes) {
+    if (node.kind === 'channelOrders' && stallChannels.has(node.row.channelId) && hasStallBuyerCopy(node.row.source)) {
+      block(node.kind, node.row, 'This older Stall order retains buyer contact data. It requires separate custody review and erasure. A shop customer can represent several buyers.');
+    } else if (['ediOrders','ediDocuments','ediPartners','channelOrders'].includes(node.kind)) {
+      block(node.kind, node.row, 'Retained channel or EDI source payload requires a dedicated custody erasure operation.');
+    }
+  }
   let noticeOriginals = 0;
   for (const { kind: collection, row } of nodes) {
     const count = collection === 'purchaseOrders' ? Number(!!row.shortShipReview?.originalX12) :
