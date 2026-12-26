@@ -39,12 +39,14 @@ If you record bank transfers, checks or cash on your invoices in Pier, pick **Pa
 
 ### Who enters a sale after a switch
 
-Check **Books → Ledger connection** before recording any export. **A refund follows the original sale**, even if the goods leave or money goes back after the switch. Keep a list of the full shop order IDs, recorder and invoice numbers on both sides of each change.
+Check **Books → Ledger connection** before recording any export. **A refund follows the original sale**, even if the goods leave or money goes back after the switch. Keep the seller, full shop order ID, recorder and invoice numbers together on both sides of each change. Two shops can use the same market and order number and even share an outside sale ID. Check the original shop connection, seller account and receipt before attributing a payment or refund to either sale.
 
 - Pier uses the date on the checkout payment (normally UTC), the day staff received a manual payment, or the Pier order creation date when no payment date is available. Outside sales use their Pier entry day. Stall exports by shop day. Compare the shop time zone with the payment time around midnight, including the days either side.
 - Switching to export starts a period on the day after the latest Stall sale day with a Pier invoice attempt or a decision in the review queue. With none, it can cover earlier orders too. Switching back closes the period **through the day of the change**, inclusive. Check every period. For example, with export from 10 through 15 June, a 9 June Pier sale refunded on 12 June stays with Pier. A 15 June export sale refunded on 18 June still needs its export credit.
 - Check **Sales orders → the order → Books** for every parcel, then **Books → Accounting documents** for the status, reason for skipping and Pantry reference. An earlier attempt, an invoice found from the export or a person's decision can matter more than the date. Check hand entries too. A pending parcel or an unknown outcome can still become a posting. Leave it on its original path.
 - **Skipped** for Stall means Pier left the sale to the export. Even an older row saying “Entered from Stall’s sales export” can have no invoice in Pantry. The cost journal can post either way. Check the actual invoices and credits in Pantry. If you find both a Pier and an export invoice, save both references for the bookkeeper. Never void an invoice named by a credit, used or unused.
+
+**Check older entries under other numbers.** Pier looks for the export invoice by its expected number and a memo beginning with `stall sale` followed by the full sale ID. A renumbered or hand-entered invoice can escape the duplicate warning. Search Pantry by the original payment reference, full sale ID and customer. Compare the old and new document IDs, notes, parcel invoices and any credits with the seller’s receipt. If you cannot establish which sale a record belongs to, leave it for the bookkeeper.
 
 It is safe to read a day to check it. **Do not record a mixed day or page wholesale.** It can bring Pier's sales a second time or a later refund of a Pier sale. If Pantry asks for that sale first, do not send it. Stop for the bookkeeper when the dates, records or recorder disagree.
 
@@ -55,6 +57,8 @@ Pier encrypts the credential with the installation secret. Business exports, ins
 ## When the money moves
 
 **Check every refund before recording a payout.** A payout can say `booked` and a line `matched` against the wrong credit. In a [local test](books-developer.md#split-refunds-and-a-change-of-recorder) with Stall 0.1.25 and Pantry 0.3.41, one $30 payment had two $5 refunds, A and B, on different days. Only A's credit was in the books. A payout naming B used A's credit. Importing B later and replaying the payout left it on A. The payment ID, amount, date, net deposit and even a zero balance cannot establish which refund was settled.
+
+**For an already booked or rebooked payout**, read the current refund and linked credit in Pantry. Trace that credit back to the original invoice and seller. Use the seller’s records to link the payout transaction and processor refund ID to the shop refund ID on that credit. A replacement journal or a newly imported credit for B can leave the refund linked to A. If B’s credit is missing, points to another sale or cannot be distinguished from A’s, keep the original and current references for the bookkeeper. Do not repeat the transfer or refund, or replay the payout to test the link.
 
 ### Sales entered from Stall's export
 

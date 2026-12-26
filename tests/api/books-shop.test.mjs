@@ -37,7 +37,7 @@ async function shopInstallation(t) {
   return { pier, pantry, b, po, shop, listed, connection, key, bank, during: change => { duringContact = change; }, loseReply: () => { losePaymentReply = true; } };
 }
 
-test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invoices without duplicating a payment', async t => {
+test('Stripe-confirmed shop payments post once per parcel, with reversal review and Stall cutover for equal refunds', async t => {
   const { pier, pantry, b, shop, listed, connection, key, bank, during, loseReply } = await shopInstallation(t);
   await shopReleases({ pier, b, key });
   await shopHolds({ pier, b, key });
@@ -74,6 +74,8 @@ test('a Stripe-confirmed shop order posts its shipped shares as paid Pantry invo
   // Restoring public business state without its secret must be visible before syncing.
   await pier.db.prepare("DELETE FROM pier_channel_secrets WHERE channel_id='books:pantry'").run();
   state = await pier.state(); assert.equal(state.bookConnections[0].credentialPresent, false); assert.match(state.bookConnections[0].problem, /Restored backups/);
+  // A fresh ledger keeps the reversal above from masking the empty queue at cutover.
+  await stallCutover(t);
 });
 
 /** A sale called off before it leaves frees its stock at once, by the shop's own key and for its own orders alone. */
@@ -309,7 +311,8 @@ async function writtenInPierOnce({ pantry, pier, b, connection, loseReply }) {
   assert.equal((await pantry.view('reports/trial-balance')).balanced, true);
 }
 
-test('Stall cutover: an empty agent queue cannot confirm an export or identify two equal refunds', async t => {
+/** An empty agent queue cannot confirm an export or identify two equal refunds. */
+async function stallCutover(t) {
   const { pier, pantry, b, po, shop, listed, connection, key } = await shopInstallation(t);
   const issued = await pier.request('/agents/api/keys', { method: 'POST', body: { name: 'Books reader', access: 'look', days: 1 } });
   assert.equal(issued.status, 201);
@@ -396,6 +399,10 @@ test('Stall cutover: an empty agent queue cannot confirm an export or identify t
   assert.deepEqual([queue.connected, queue.problem, queue.missingCount, queue.missing, queue.counts.skipped], [true, null, 0, [], 2]);
   const sent = (await call('pier.orders.read', { show: 'sent' })).result;
   assert.equal(sent.sent.find(s => s.id === last.id).orderId, left.order.id);
+  const combined = (await call('pier.orders.read', { show: 'sent', orderId: left.order.id })).result;
+  assert.match(combined.filterNotice, /orderId does not filter/);
+  assert.deepEqual(combined.sent, sent.sent);
+  assert.deepEqual(sent.coverage, { shown: 4, total: 4, omitted: 0, partial: false });
   const detail = (await call('pier.orders.read', { orderId: left.order.id })).result;
   assert.equal(detail.orders[0].channelReference, left.feed.id);
   for (const hidden of ['stallPeriods', 'stallSales', 'channelPayment', 'channelRefunds', 'exportA1', 'PIER-CR-', 'pi_export']) {
@@ -436,4 +443,4 @@ test('Stall cutover: an empty agent queue cannot confirm an export or identify t
   assert.equal(held.length, 2);
   for (const row of held) assert.match(row.fix, /bookkeeper/);
   assert.equal((await pantry.view('sales')).invoices.length, 8);
-});
+}

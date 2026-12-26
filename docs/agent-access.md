@@ -81,10 +81,20 @@ arrives with a delivery, or a count finds it, which the policy may hold.
 An owner's agent can call `pier.books.read` with `{}`. It reads Pier's queue.
 The owner decides what to enter or skip on **Books**.
 
+Check `coverage` on the Books queue and on sent shipments. It gives `shown`,
+`total`, `omitted` and `partial` for that list in the sponsor's current view.
+If `partial` is true, give the manager both counts and the place named in
+`check`. Neither list has a next page. For example, “I saw 200 of 203 queue
+entries and 100 of 101 shipments. The three unseen entries and the older
+parcel could belong to this sale.” Even with zero omitted, the list covers
+only what Pier knows and the sponsor can see.
+
 - `connected`, `problem` and `lastCheckedAt` describe the connection and last sync.
   They cannot confirm when each record was checked. `missingCount` counts
   pending, review and uncertain entries. `missing` lists the oldest 200 at
-  most, with no next page. An `orderId` argument does not filter this tool.
+  most. Ask the owner to check **Books → Accounting documents** for all
+  statuses and **Review queue** for review and uncertain entries. An
+  `orderId` argument does not filter this tool. Read `_notice`.
 - Each row gives a Pier job `id`, `reference`, `kind`, `status`, `currency` and
   `asksOwner`. The `document`, `total`, `reason` and `fix` can be null.
   A refund waiting on another parcel can show the order and amount in the
@@ -92,7 +102,9 @@ The owner decides what to enter or skip on **Books**.
   reason. `counts.inBooks` and `counts.skipped` give counts only.
 - `pier.orders.read` normally lists waiting orders. With `{"show":"sent"}` it
   returns up to 100 recent shipments in `sent`, with `orderId`, `order` and
-  `trackingNumber`. Use `{"orderId":"…"}` separately to read even a shipped
+  `trackingNumber`. Check **Sales orders → Shipments and returns** for older
+  parcels. Adding `orderId` to `show: "sent"` leaves the list unfiltered
+  (`filterNotice`). Use `{"orderId":"…"}` separately to read even a shipped
   order. Look for `reference` and, when linked, `channelReference`. A goods
   total can exclude postage. Report `shopTrouble` and its `lastReadAt` if
   present. A successful shop read can still have incomplete data.
@@ -102,8 +114,10 @@ no recorder history, payment or refund list, or mapping of posted credits to
 invoices. The shop's `sales.exportDays` belongs to its separate connection.
 Ask the owner for [the sale dates and parcel records](books.md#who-enters-a-sale-after-a-switch).
 Check [each refund ID against its exact credits and sale](books.md#when-the-money-moves)
-with the shop and Pantry records. Without those records or with a discrepancy,
-stop for the bookkeeper. Never repeat a refund or payout to clear a queue.
+with the original seller's records and Pantry. A rebooked payout can still
+point to the wrong credit. If a link is missing or uncertain, stop and give
+the bookkeeper the records and the gap. Never repeat a transfer, refund or
+payout to clear a queue.
 
 ## Cancelling and returns
 

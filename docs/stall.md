@@ -44,7 +44,9 @@ A shop also sells at a market or on another platform, and those goods leave the 
 
 **Your yes comes first.** A key that moves stock says nothing about money until you allow it, also after an update. On the Stall card under **Channels**, select **Let Stall say what was paid**. **Stop Stall saying what was paid** takes it back, and what was told before stays. Without your yes the shop still takes the goods off your stock, and the amount stays unknown. A new key for the same connection keeps your choice; **Remove Stall's key** ends it. An older Stall that sends a price with an order, as it always could, needs no yes.
 
-Every such sale has one id, the same in Pier, in your books and in Stall's own sales export:
+Keep the selling shop and its receipt with the sale ID. Two shops can use the same place and number, producing the same ID. Check [the original seller and any renumbered entries](books.md#who-enters-a-sale-after-a-switch) before matching a refund.
+
+For that shop, the same ID follows the sale through Pier, your books and Stall's own sales export.
 
 - The command that enters the sale is `stall-elsewhere-` and 64 characters, `0` to `9` and `a` to `f`, always the same for the same sale.
 - The sale id is `E-` and the first 32 of those characters. Pantry's invoice shows the first 18 characters of that id as its number when the export enters it.
@@ -88,9 +90,9 @@ On the Pier path, check **Books → Review queue** for these exceptions.
 
 For a shop sale waiting in **Books → Review queue**, check the order as a whole. There can be a line for each parcel.
 
-1. Look for the whole order in Pantry, including every parcel, credits and entries made by hand. The export's invoice number in the queue may be shortened. Verify the full sale ID. If the whole sale is confirmed once, the owner can choose **Skip** on the waiting entries with a reason.
+1. Look for the whole order in Pantry, including every parcel, credits and entries made by hand. The export's invoice number in the queue may be shortened. Verify the seller, full sale ID and every refund against its linked credits. Leave any missing link for the bookkeeper.
 2. Check [who enters that sale](books.md#who-enters-a-sale-after-a-switch). Read the sale and refund days even across a switch. Never record an export over a Pier or manual entry. If a parcel is pending, only part is present or a day mixes recorders, stop for the bookkeeper.
-3. Use **Price this order** only for an unbooked USD sale that Pier will enter. If neither route will enter the sale, have the bookkeeper verify it and record it once before choosing **Skip**. Check each refund separately [against its own sale and credits](books.md#when-the-money-moves).
+3. If the whole sale is confirmed once, the owner can choose **Skip** on the waiting entries with a reason. Use **Price this order** only for an unbooked USD sale that Pier will enter. If neither route will enter the sale, have the bookkeeper verify it and record it once before choosing **Skip**. Check each refund separately [against its own sale and credits](books.md#when-the-money-moves).
 
 ### Outside sales from Pier 0.1.11 or earlier
 

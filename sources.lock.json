@@ -385,7 +385,7 @@
       "executable": false
     },
     "docs/agent-access.md": {
-      "sha256": "8785c8aa0c06f05437e26aef7039d06049037e4f9d467d8b0d7ed314b59ea2ae",
+      "sha256": "bb7af7f674198c81d23d7fb938a1e0d4a5d9b5010bd37623a21b803b3cf2ded4",
       "executable": false
     },
     "docs/amazon.md": {
@@ -397,11 +397,11 @@
       "executable": false
     },
     "docs/books-developer.md": {
-      "sha256": "f6346167ce32975764ea8f32dbac3be393b5e597496164251b1f44e77c7ae4f1",
+      "sha256": "ecd618da508e0df4e1a330a8aa4a74a080d2815fd94b01ee1901781847f79718",
       "executable": false
     },
     "docs/books.md": {
-      "sha256": "c4dd73b687e21a18d124d3b41ea97387e3ff6dce9fceb19b414ea38d155bf3cc",
+      "sha256": "1aa2101b2e62c231e6359ac9f73b71a72b02eaba22f001e26e690c51499b31f7",
       "executable": false
     },
     "docs/business-documents.md": {
@@ -529,7 +529,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "14febcd98a82127b8dd6afe4d58b034595f867b04db372622fb7f145246a6018",
+      "sha256": "846b77061d4be523de60af760f0b5edd7cb623101e01297c0ac25f99deaabbf8",
       "executable": false
     },
     "docs/traceability.md": {
@@ -4065,7 +4065,7 @@
       "executable": false
     },
     "src/pier/agent-door/read-tools.ts": {
-      "sha256": "06e6bbdb148c7de288f4818c48acd8b890272aa8d31132263a9eb3b302fc8519",
+      "sha256": "bbe25cfba03fd54e394d9087992a5c0682990da0d3782b27c88e26b3cd3b93a3",
       "executable": false
     },
     "src/pier/agent-door/repeats.ts": {
@@ -6085,7 +6085,7 @@
       "executable": false
     },
     "tests/api/agent-door.mjs": {
-      "sha256": "b75c0ef8289efffde7a1dc1c34f03f622d1d880e9daae1c01a10d5b94194cff2",
+      "sha256": "c5d80289a127f24135ca5636d740131f6e7f38600149da2d462d0a3f9c8e658a",
       "executable": false
     },
     "tests/api/agent-fixture.mjs": {
@@ -6101,7 +6101,7 @@
       "executable": false
     },
     "tests/api/books-shop.test.mjs": {
-      "sha256": "198f98f7d78f81203e02d5e40c7ae57b376da996f0e1e723dd49497c930c8c72",
+      "sha256": "eb8424d5fdbc1997a9e44ffda90b99b10952509a052c4ac25817fdbd599909c9",
       "executable": false
     },
     "tests/api/books.test.mjs": {

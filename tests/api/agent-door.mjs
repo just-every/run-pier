@@ -247,6 +247,45 @@ export async function agentShopTrouble(t) {
   const member = async () => (await h.request('/api/pier/state', { as })).json();
   await h.command('role.set', { operatorId: (await member()).actor.id, role: 'sales' });
   assert.deepEqual((await member()).channels, []);
+  await limitedReads(t);
+}
+
+/** One sale spans more parcels and accounting entries than the agent can see at once. */
+async function limitedReads(t) {
+  const h = await installation({ outboundService: () => Response.error() });
+  t.after(() => h.close());
+  const b = await basics(h), { call } = await ownKey(h, 'look');
+  const sent = async () => done(await call('pier.orders.read', { show: 'sent' }));
+  const books = async () => done(await call('pier.books.read'));
+  assert.deepEqual((await books()).coverage, { shown: 0, total: 0, omitted: 0, partial: false });
+  await receive(h, b, await buy(h, b, '101'), '101');
+  const order = await h.command('order.create', { customerId: b.customer.id, warehouse: 'North', lines: [{ itemId: b.item.id, quantity: '101', price: '9' }] });
+  const parcel = i => h.command('dispatch.create', { orderId: order.id, shipmentReference: 'OUT-' + i, lines: [{ orderLineId: order.lines[0].id, quantity: '1' }] });
+  for (let i = 1; i <= 100; i++) await parcel(i);
+  assert.deepEqual((await sent()).coverage, { shown: 100, total: 100, omitted: 0, partial: false });
+  await parcel(101);
+  await h.command('book.connect', { baseUrl: 'http://127.0.0.1:9', integrationToken: 'pantry_integration_synthetic', inventoryAccountId: 'inventory', cogsAccountId: 'cogs', revenueAccountId: 'sales', taxCode: 'exempt' });
+  await h.command('book.sync', {});
+  const state = await h.invariant(), queue = await books(), recent = await sent();
+  // Two entries per parcel plus inventory reconciliation. The item and valuation snapshots are evidence only.
+  const outstanding = state.bookJobs.filter(job => /^(invoice:|cogs:|inventory-reconciliation$)/.test(job.key));
+  assert.ok(outstanding.every(job => job.status === 'review'));
+  assert.equal(outstanding.length, 203);
+  assert.deepEqual([queue.missing.length, queue.missingCount, queue.counts.needsReview], [200, 203, 203]);
+  const { check: checkQueue, ...entries } = queue.coverage;
+  assert.deepEqual(entries, { shown: 200, total: 203, omitted: 3, partial: true });
+  assert.match(checkQueue, /Books → Accounting documents/);
+  assert.deepEqual(queue.missing.map(row => row.id), outstanding.slice(0, 200).map(job => job.id));
+  assert.deepEqual([recent.sent.length, state.shipments.length], [100, 101]);
+  const { check: checkShipments, ...shipments } = recent.coverage;
+  assert.deepEqual(shipments, { shown: 100, total: 101, omitted: 1, partial: true });
+  assert.match(checkShipments, /Sales orders → Shipments and returns/);
+  assert.deepEqual(recent.sent.map(row => row.trackingNumber), Array.from({ length: 100 }, (_, i) => 'OUT-' + (101 - i)));
+  assert.doesNotMatch(JSON.stringify([recent, queue]), /pantry_integration/);
+  await h.restart();
+  assert.deepEqual(await books(), queue);
+  assert.deepEqual(await sent(), recent);
+  assert.equal((await h.state()).version, state.version);
 }
 
 /** DATA-002: erasing a customer also clears what an agent's calls kept about them. */
