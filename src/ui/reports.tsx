@@ -37,9 +37,9 @@ const today = () => new Date().toISOString().slice(0, 10)
 
 // Keep exact decimal text in exports. Quoting handles delimiters; the prefix
 // protects names/channel text from spreadsheet formula interpretation.
-function downloadCsv(name: string, rows: object[], parameters: object) {
-  const data = rows.map(row => ({ ...parameters, ...row }))
-  if (!data.length) return
+// With no rows, the file still says what was looked at and that nothing was found.
+function downloadCsv(name: string, rows: object[], parameters: object, none = 'Nothing to list.') {
+  const data = rows.length ? rows.map(row => ({ ...parameters, ...row })) : [{ ...parameters, result: none }]
   const keys = [...new Set(data.flatMap(row => Object.keys(row)))]
   const cell = (value: unknown) => {
     let valueText = value === null ? 'Unknown' : typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')
@@ -48,7 +48,7 @@ function downloadCsv(name: string, rows: object[], parameters: object) {
   }
   const csv = [keys.map(cell).join(','), ...data.map(row => keys.map(key => cell((row as Record<string, unknown>)[key])).join(','))].join('\r\n')
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a'); link.href = url; link.download = `${name}.csv`; link.click(); URL.revokeObjectURL(url)
+  const link = document.createElement('a'); link.href = url; link.download = `${name}${rows.length ? '' : '-none'}.csv`; link.click(); URL.revokeObjectURL(url)
 }
 
 function MarginGroups({ title, rows, name, exportRows }: { title: string; rows: MarginGroup[]; name: (key: string) => ReactNode; exportRows: () => void }) {
@@ -107,7 +107,20 @@ export function Reports({ state, run, busy, refresh }: { state: PierState; run: 
     return () => controller.abort()
   }, [query, state.version, refresh])
   const parameters = report ? { currency: report.currency, asOf: report.asOf, timezone: 'UTC', method: report.method, from: report.from, to: report.to, deadStockDays: report.deadStock.days, revenueBasis: 'Actual shipments; excludes tax and financial refunds' } : {}
-  const exportRows = (name: string, rows: object[]) => downloadCsv(`pier-${name}-${report?.asOf}`, rows, parameters)
+  const exportRows = (name: string, rows: object[], none?: string) => report && downloadCsv(`pier-${name}-${report.asOf}`, rows,
+    rows.length ? parameters : { ...parameters, generatedAt: report.generatedAt, sourceVersion: report.sourceVersion }, none)
+  // Low stock is the stock when the report ran, whatever date the valuation uses.
+  const exportLowStock = ({ generatedAt, sourceVersion, currency, filters, inventoryAging, lowStock }: Report) => {
+    const asOf = generatedAt.slice(0, 10), items = records(state, 'items')
+    downloadCsv(`pier-low-stock-${asOf}-${generatedAt.slice(11, 16).replace(':', '')}-utc`, lowStock.map(row => {
+      const item = items.find(item => item.id === row.itemId)
+      return { sku: item?.sku, itemName: item?.name, ...row }
+    }), {
+      asOf, timezone: 'UTC', generatedAt, sourceVersion, currency,
+      filterWarehouse: filters.warehouse || 'All warehouses', filterSku: inventoryAging.filterSku || 'All SKUs', filterVariantFamily: filters.variantFamily || 'All variant families',
+      basis: 'Stock and reorder points when the report ran. The valuation date does not apply.',
+    }, 'No low stock: no item with a reorder point was at or below it.')
+  }
   const warningPolicy = records(state, 'slowStockPolicies')[0]
   useEffect(() => { if (warningPolicy) setQuery(q => ({ ...q, days: String(warningPolicy.deadDays) })) }, [warningPolicy?.version])
   return <><div className="page-title"><h1>Reports</h1></div>
@@ -128,7 +141,13 @@ export function Reports({ state, run, busy, refresh }: { state: PierState; run: 
     {report && <><p className="muted">{report.filterBasis}</p>
       <section className="panel"><h2>Report basis</h2><Facts values={[{ label: 'As of UTC day', value: day(report.asOf) }, { label: 'Cost method', value: methodName(report.method) }, { label: 'Currency', value: report.currency }, { label: 'Sales period (UTC)', value: `${day(report.from)} – ${day(report.to)}` }]} /><p className="muted">Revenue is recognized from actual shipments at saved order prices; COGS uses the stock costs consumed by those shipments. Tax and financial refunds are excluded; financial credit notes are not built. This is operational reporting, without general-ledger reconciliation. Unknown prices and costs make affected totals incomplete; they are never treated as zero. Amounts display to cents; CSV downloads retain exact decimals.</p></section>
       <InventoryAging state={state} report={report} />
-      <section className="panel"><h2>Current low-stock report</h2><p>Current planning scope and position; this list follows the reorder list even when the valuation date is historical.</p><button onClick={() => exportRows('low-stock', report.lowStock)}>Download low-stock CSV</button><Table headings={['SKU', 'Destination', 'Position', 'Reorder point', 'Suggestion']}>{report.lowStock.map(row => <tr key={`${row.itemId}-${row.warehouse}`}><td><ItemName state={state} id={row.itemId} /></td><td>{row.scope === 'company' ? 'Company-wide → ' : ''}{row.warehouse}</td><td>{row.position}</td><td>{row.applied.reorderPoint}</td><td>{row.suggestedQuantity}</td></tr>)}</Table></section>
+      <section className="panel"><h2>Current low-stock report</h2><p>Current planning scope and position on {day(report.generatedAt.slice(0, 10))} at {report.generatedAt.slice(11, 16)} UTC; this list follows the reorder list even when the valuation date is historical.</p>
+        {state.replenishmentProblem ? <p role="alert">{state.replenishmentProblem}</p> : <>
+          <button onClick={() => exportLowStock(report)}>Download low-stock CSV</button>
+          {!report.lowStock.length ? <Empty>No item with a reorder point is at or below it.</Empty> :
+            <Table headings={['SKU', 'Destination', 'Position', 'Reorder point', 'Suggestion']}>{report.lowStock.map(row => <tr key={`${row.itemId}-${row.warehouse}`}><td><ItemName state={state} id={row.itemId} /></td><td>{row.scope === 'company' ? 'Company-wide → ' : ''}{row.warehouse}</td><td>{row.position}</td><td>{row.applied.reorderPoint}</td><td>{row.suggestedQuantity}</td></tr>)}</Table>}
+        </>}
+      </section>
       <section className="panel"><h2>Overdue sales and purchase lines</h2><p className="muted">{report.overdueLines.basis}</p>
         {report.overdueLines.rows.length ? <>
           <button onClick={() => downloadCsv(`pier-overdue-lines-${report.asOf}`, report.overdueLines.rows.map(row => ({ ...row, sourceUrl: new URL(row.sourceUrl, window.location.origin).href })), { asOf: report.asOf, filters: query, basis: report.overdueLines.basis })}>Download overdue lines CSV</button>
@@ -143,7 +162,7 @@ export function Reports({ state, run, busy, refresh }: { state: PierState; run: 
           </Table>
         </> : <Empty>No overdue sales or purchase lines.</Empty>}
       </section>
-      <section className="panel"><h2>Overdue orders</h2><p className="muted">Unfinished orders due before the as-of day, with retained day-close misses for reconciliation. Current fulfillment state is shown; closed-day records preserve the state at closing.</p><button onClick={() => exportRows('overdue-orders', report.overdueOrders.rows)}>Download overdue orders CSV</button>{report.overdueOrders.rows.length ? <Table headings={['Order', 'Warehouse', 'Due', 'Current state', 'Reason']}>{report.overdueOrders.rows.map(row => <tr key={row.orderId}><td><a href={`#sales/${row.orderId}`}>{row.order}</a></td><td>{row.warehouse || 'Unassigned'}</td><td>{day(row.dueDate)}</td><td>{row.state}</td><td>{row.reason}</td></tr>)}</Table> : <Empty>No overdue orders.</Empty>}<h3>Retained dispatch closes</h3><button onClick={() => exportRows('dispatch-closes', report.overdueOrders.closedDays)}>Download dispatch closes CSV</button>{report.overdueOrders.closedDays.map(close => <article key={close.id}><h4>{day(close.date)} · {close.warehouse || 'All warehouses'}</h4><p>{close.ordersShipped} orders · {close.units} units · last out {close.lastShipmentAt || 'None'} ({close.timeZone})</p>{close.missed.map((miss: any) => <p key={miss.orderId}>{miss.order}: {miss.boardReason || miss.reason}</p>)}</article>)}</section>
+      <section className="panel"><h2>Overdue orders</h2><p className="muted">Unfinished orders due before the as-of day, with retained day-close misses for reconciliation. Current fulfillment state is shown; closed-day records preserve the state at closing.</p><button onClick={() => exportRows('overdue-orders', report.overdueOrders.rows, `No unfinished order had a promise or ship-by date before ${report.asOf} in ${report.filters.warehouse || 'any warehouse'}.`)}>Download overdue orders CSV</button>{report.overdueOrders.rows.length ? <Table headings={['Order', 'Warehouse', 'Due', 'Current state', 'Reason']}>{report.overdueOrders.rows.map(row => <tr key={row.orderId}><td><a href={`#sales/${row.orderId}`}>{row.order}</a></td><td>{row.warehouse || 'Unassigned'}</td><td>{day(row.dueDate)}</td><td>{row.state}</td><td>{row.reason}</td></tr>)}</Table> : <Empty>No overdue orders.</Empty>}<h3>Retained dispatch closes</h3><button onClick={() => exportRows('dispatch-closes', report.overdueOrders.closedDays, `No dispatch day was closed on or before ${report.asOf}.`)}>Download dispatch closes CSV</button>{report.overdueOrders.closedDays.map(close => <article key={close.id}><h4>{day(close.date)} · {close.warehouse || 'All warehouses'}</h4><p>{close.ordersShipped} orders · {close.units} units · last out {close.lastShipmentAt || 'None'} ({close.timeZone})</p>{close.missed.map((miss: any) => <p key={miss.orderId}>{miss.order}: {miss.boardReason || miss.reason}</p>)}</article>)}</section>
       <section className="panel"><h2>Stock valuation</h2><p className="muted">Remaining FIFO layers or moving-average cost by SKU, location and status. Includes all owned sellable, quarantine and in-transit stock; reservations remain owned stock. Unknown cost quantities are listed separately.</p><Facts values={[{ label: 'Inventory value USD', value: <Amount value={report.valuation.total} unknown="Incomplete" /> }, { label: 'Unvalued quantity (base units)', value: report.valuation.unvaluedQuantity }]} />{!report.valuation.rows.length ? <Empty>No owned stock at this cutoff.</Empty> : <><button onClick={() => exportRows('valuation', report.valuation.rows)}>Download valuation CSV</button><Table numeric={[3, 4, 5]} headings={['Item', 'Location', 'Status', 'Quantity', 'Value USD', 'Unvalued quantity']}>{report.valuation.rows.map(row => <tr key={`${row.itemId}-${row.locationId}-${row.status}`}><td><ItemName state={state} id={row.itemId} /></td><td>{label(locations, row.locationId)}</td><td>{words(row.status)}</td><td>{row.quantity} {unit(state, row.itemId)}</td><td><Amount value={row.value} /></td><td>{row.unvaluedQuantity} {unit(state, row.itemId)}</td></tr>)}</Table></>}
         <h3>Operational value reconciliation</h3><p className="muted">Openings + receipts + returns + signed adjustments − COGS = closing inventory. Differences and unknown amounts need review.</p><button onClick={() => exportRows('reconciliation', [report.valuation.reconciliation])}>Download reconciliation CSV</button><Facts values={Object.entries(report.valuation.reconciliation).map(([key, value]) => ({ label: `${key === 'cogs' ? 'COGS' : words(key)} USD`, value: <Amount value={value} unknown="Incomplete" /> }))} />
       </section>

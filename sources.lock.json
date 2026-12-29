@@ -341,7 +341,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "fd3256b656f996b937b8d2bc27e63debfdb699b6000cfc55913c12500738af3a",
+      "sha256": "d27f7a62885c1838efeffc2497607740b515be579e313f765367cba40ac751e2",
       "executable": false
     },
     "base-copies.json": {
@@ -5925,7 +5925,7 @@
       "executable": false
     },
     "src/ui/reports.tsx": {
-      "sha256": "aee8702b43c28fec6194a31307842f10951ba5673498e9c2995b675713ed2d64",
+      "sha256": "9f50686f98559535871a244bc9a5ca2924de88838508187e2a68b4b925ce1f2f",
       "executable": false
     },
     "src/ui/shell.tsx": {
@@ -6465,7 +6465,7 @@
       "executable": false
     },
     "tests/browser/reorder-list.spec.ts": {
-      "sha256": "178f42a7ade6883f8ba6ea3a034b8bce160c15275d2191fca5679fa734349123",
+      "sha256": "963c90ec21c197cb5de716663014e82500951a814a0f7549aa28e212b751bf23",
       "executable": false
     },
     "tests/browser/role-access-journey.ts": {
