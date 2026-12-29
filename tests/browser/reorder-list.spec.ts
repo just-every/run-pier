@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { ownerEntry } from './session'
@@ -143,6 +143,23 @@ test('BUY-005: buyer selects suppliers and quantities, saves SKU defaults, chang
   await expect(report).toContainText(a.sku); await expect(report).not.toContainText(e.sku)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   if (shots) await report.screenshot({ path: join(shots, `${width}-reorder-report.png`) })
+  // A historical valuation date leaves the low-stock file dated by the stock it lists.
+  const dates = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Report dates', exact: true }) }).last()
+  const downloadLowStock = async (sku: string) => {
+   await dates.getByLabel('As of', { exact: true }).fill('2026-01-31')
+   await dates.getByLabel('Report SKU', { exact: true }).selectOption(sku)
+   const loaded = page.waitForResponse(response => { const url = new URL(response.url()); return url.pathname === '/api/pier/reports' && url.searchParams.get('asOf') === '2026-01-31' && url.searchParams.get('itemId') === sku })
+   await dates.getByRole('button', { name: 'Run reports', exact: true }).click()
+   const { generatedAt } = await (await loaded).json()
+   const [file] = await Promise.all([page.waitForEvent('download'), report.getByRole('button', { name: 'Download low-stock CSV', exact: true }).click()])
+   const csv = await readFile((await file.path())!, 'utf8')
+   expect(file.suggestedFilename()).toContain(generatedAt.slice(0, 10)); expect(csv).toContain(generatedAt)
+   expect(file.suggestedFilename() + csv).not.toContain('2026-01-31')
+   return csv
+  }
+  expect(await downloadLowStock(a.id)).toContain(a.id)
+  const nothingLow = await downloadLowStock(e.id)
+  expect(nothingLow.split('\r\n')).toHaveLength(2); expect(nothingLow).toContain(e.sku); expect(nothingLow).not.toContain(e.id)
   await command('channel.save', { ...channel, enabled: false })
   await command('item.save', { ...a, archived: true }); await command('item.save', { ...e, archived: true })
   await command('item.save', { ...b, archived: true }); await command('item.save', { ...c, archived: true })
