@@ -20,7 +20,15 @@ The key permits shop stock reads and that customer's own order reservations and 
 
 Several buyers can share the same Pier customer. Pier uses the reservation to link a paid order and leaves the buyer’s email out of new channel records. In **Retention and erasure**, both linked orders and orders still waiting to link block erasure of the corresponding Pier customer.
 
-Older channel records can still contain buyer email in Pier and its business export. Sync does not remove those copies, even if Stall stops sending the address or omits the order. Review the original order and any copies in Stall, Pier and previous exports separately. Pier’s customer erasure cannot erase an individual shop buyer or rewrite an archive.
+**Copies from Pier 0.1.12 or earlier stay.** Those versions stored the buyer's email with each Stall order, and could report a customer's erasure as complete while the copy was still there on a waiting order. Updating removes no copy and corrects no earlier receipt. Nor does sync, even if Stall stops sending the address or omits the order. To see what is left:
+
+1. In **Activity**, choose **Export records, costs and provenance** and open the file. Each entry under `channelOrders` with an email address in `source.customer` is such a copy.
+2. In **Activity → Retention and erasure**, choose **Customer** and inspect each **Anonymous customer**. If the review names an older Stall order that retains buyer contact data, the earlier receipt was wrong about that copy.
+3. Look at the original order in Stall, and at exports and backups you made before.
+
+Pier has no step yet that removes such a copy, erases an individual shop buyer or rewrites an archive. Do not tell a buyer that everything is deleted while one remains.
+
+If Stall names another reservation for an older order that is still waiting, Pier keeps it waiting and says so under **Channel orders**, so that the copy does not move to another customer.
 
 ## Hold stock while a buyer pays
 

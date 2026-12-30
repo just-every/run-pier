@@ -397,11 +397,11 @@
       "executable": false
     },
     "docs/books-developer.md": {
-      "sha256": "ecd618da508e0df4e1a330a8aa4a74a080d2815fd94b01ee1901781847f79718",
+      "sha256": "07911b3fbfba801334b8ccef4bb87d28f4d8381ff9e3fcad6014dd90b3bc0b6c",
       "executable": false
     },
     "docs/books.md": {
-      "sha256": "1aa2101b2e62c231e6359ac9f73b71a72b02eaba22f001e26e690c51499b31f7",
+      "sha256": "ddbe136f452b2dd1fd1764652b2912e953bc7c8c4ca7b016d794cabcc0e7ca6c",
       "executable": false
     },
     "docs/business-documents.md": {
@@ -529,7 +529,7 @@
       "executable": false
     },
     "docs/stall.md": {
-      "sha256": "846b77061d4be523de60af760f0b5edd7cb623101e01297c0ac25f99deaabbf8",
+      "sha256": "8420116fbf99393477bfd5497ea11a6a7065744fa508af1e6f390c8f4578d27c",
       "executable": false
     },
     "docs/traceability.md": {
