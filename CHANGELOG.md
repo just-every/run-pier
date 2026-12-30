@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.13 — 2026-12-30
+
+The low-stock download now says which day and which stock it describes. The email of a Stall buyer no longer comes into Pier with new orders. The guide for matching Stall refunds in Pantry is corrected. There are no migrations.
+
+Do this first:
+
+- **If a script or a fixed spreadsheet reads the low-stock file:** its name and its columns changed. The other downloads are the same as before whenever they have rows.
+- **If you kept low-stock files made with a past As of date:** they list the stock of the day they were made, not of the date in their name. `through` in their `windows` column shows that day.
+- **If you connected Stall, check for older copies of buyers' emails.** The update removes none. [Review buyer information](docs/stall.md#review-buyer-information) says where to look, also after an erasure that 0.1.12 or earlier reported as complete.
+- **If you record card payouts with refunds in Pantry, update Pantry to 0.3.42 or later first.** Version 0.3.41 can book a refund against another credit of the same amount and still show the payout as booked. Updating mends no earlier match, so compare each refund in earlier payouts once with the processor and the shop.
+
+What is new:
+
+- **Low stock, dated by the stock it lists.** The file from **Reports → Download low-stock CSV** carries the day and time the report ran, in UTC, in its name and in every row. Before, it carried the **As of** date although it always listed current stock. Each row now names the item's SKU and name, and the warehouse, SKU and variant filters that were set.
+- **Nothing low.** You now get a file ending in `-none` that says so. Before, the button did nothing. Overdue orders and dispatch closes do the same.
+- **Buyers' emails stay in Stall.** Pier links a paid order by its reservation and no longer stores the buyer's email with it.
+- **Erasure waits when it should.** A customer with a Stall order that is not linked yet could be erased, and the receipt said complete although a copy of the email remained. Such an order now blocks the erasure, and the review names it.
+- **Refunds in Pantry, step by step.** [When the money moves](docs/books.md#when-the-money-moves) says who enters a refund after you change who enters shop sales, how to match each refund to its own credit, what a waiting line in Pantry 0.3.42 means, and when to stop for your bookkeeper. The hints in Books say the same.
+- **Your agent says what it did not see.** The accounting queue and the list of sent parcels show the agent at most 200 and 100 rows. Its answer now counts the rows left out and says where you find them. An empty queue is no longer described as proof that everything is in the books.
+
+Known limits:
+
+- **Older copies and receipts stay.** Pier has no step yet that removes a buyer's email stored by an earlier version. Such a copy blocks the erasure of the Pier customer it belongs to. An earlier receipt keeps saying complete.
+- **Any Stall order blocks erasing its Pier customer**, linked or waiting, also without an email. That is unchanged for linked orders. Pier cannot erase a single shop buyer.
+- **An older waiting order can stay waiting.** If Stall names another reservation for it, Pier does not link it, so that the stored email does not move to another customer. **Channel orders** gives the reason.
+- **How Pier enters sales, credits and payments in Pantry has not changed.** The payout steps were tried with invented sales, not with a live Stripe account.
+- An empty download has one row, so a script that counts rows must read `result`. Overdue orders keep the chosen date in their name although they show the current state.
+
+Going back to 0.1.12 works on the same database and loses no record. Before you do, pause the Stall connection and leave erasures alone. At its next sync 0.1.12 stores buyers' emails again, also for orders that are waiting then, and it can again report such a customer as erased. Updating once more does not remove those copies. The low-stock file goes back to its old name and columns.
+
 ## 0.1.12 — 2026-12-25
 
 A sale your shop made, in another place or at its own checkout, enters your books once, at the amount the buyer paid. What Pier cannot enter rightly waits for you: a sale whose amount nobody has said, one with sales tax, and every sale while your books are not kept in USD. There are no migrations.
